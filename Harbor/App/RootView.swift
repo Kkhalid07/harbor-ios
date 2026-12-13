@@ -4,185 +4,193 @@ import UIKit
 private enum HarborTab: String, CaseIterable, Identifiable {
     case home = "Home"
     case discover = "Discover"
+    case movies = "Movies"
+    case series = "Series"
     case library = "Library"
     case settings = "Settings"
 
-    var id: String { rawValue }
-    var localizedTitle: String { HarborLocalization.text(rawValue) }
+    var id: String { rawValue.lowercased() }
+    var title: String { HarborLocalization.text(rawValue) }
 
-    var icon: String {
+    var icons: (normal: String, selected: String) {
         switch self {
-        case .home: return "house"
-        case .discover: return "safari"
-        case .library: return "books.vertical"
-        case .settings: return "gearshape"
+        case .home: return ("house", "house.fill")
+        case .discover: return ("safari", "safari.fill")
+        case .movies: return ("film", "film.fill")
+        case .series: return ("tv", "tv.fill")
+        case .library: return ("books.vertical", "books.vertical.fill")
+        case .settings: return ("gearshape", "gearshape.fill")
         }
+    }
+}
+
+private struct HarborTabActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var harborTabActive: Bool {
+        get { self[HarborTabActiveKey.self] }
+        set { self[HarborTabActiveKey.self] = newValue }
     }
 }
 
 struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var selectedTab: HarborTab = .home
     @Environment(\.locale) private var locale
-
-    private var adaptiveLayout: HarborAdaptiveLayout {
-        .resolve(
-            userInterfaceIdiom: UIDevice.current.userInterfaceIdiom,
-            horizontalSizeClass: horizontalSizeClass
-        )
-    }
+    @State private var selection: HarborTab = .home
 
     var body: some View {
         if auth.isSignedIn {
-            tabs.id(locale.identifier)
+            HarborTabs(selection: $selection).id(locale.identifier)
         } else {
             LoginView()
         }
     }
+}
 
-    private var tabs: some View {
-        Group {
-            if adaptiveLayout == .pad {
-                regularLayout
-            } else {
-                compactLayout
-            }
-        }
+private struct HarborTabs: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @StateObject private var catalog = HomeViewModel()
+    @Binding var selection: HarborTab
+    @State private var opened: Set<HarborTab> = [.home]
+    @Namespace private var indicator
+
+    private var isPad: Bool {
+        HarborAdaptiveLayout.resolve(
+            userInterfaceIdiom: UIDevice.current.userInterfaceIdiom,
+            horizontalSizeClass: horizontalSizeClass
+        ) == .pad
     }
 
-    private var compactLayout: some View {
-        TabView(selection: $selectedTab) {
-            HomeView()
-                .tag(HarborTab.home)
-                .tabItem {
-                    Label(HarborTab.home.localizedTitle, systemImage: "house.fill")
-                }
-            SearchView()
-                .tag(HarborTab.discover)
-                .tabItem {
-                    Label(HarborTab.discover.localizedTitle, systemImage: "safari.fill")
-                }
-            LibraryView()
-                .tag(HarborTab.library)
-                .tabItem {
-                    Label(HarborTab.library.localizedTitle, systemImage: "books.vertical.fill")
-                }
-            SettingsView()
-                .tag(HarborTab.settings)
-                .tabItem {
-                    Label(HarborTab.settings.localizedTitle, systemImage: "gearshape.fill")
-                }
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            customTabBar
-        }
-    }
-
-    private var regularLayout: some View {
+    var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 22) {
-                HarborWordmark(compact: true)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-
-                VStack(spacing: 7) {
-                    ForEach(HarborTab.allCases) { tab in
-                        Button {
-                            selectedTab = tab
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: selectedTab == tab ? "\(tab.icon).fill" : tab.icon)
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .frame(width: 24)
-                                Text(HarborLocalization.text(tab.rawValue))
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                            }
-                            .foregroundColor(selectedTab == tab ? .white : Theme.textSecondary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 46)
-                            .background(
-                                selectedTab == tab ? Theme.surfaceSelected : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 13)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("harbor.sidebar.\(tab.rawValue.lowercased())")
-                        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+            if isPad { sidebar }
+            ZStack {
+                ForEach(HarborTab.allCases) { tab in
+                    if opened.contains(tab) || tab == selection {
+                        page(tab)
+                            .environment(\.harborTabActive, tab == selection)
+                            .opacity(tab == selection ? 1 : 0)
+                            .allowsHitTesting(tab == selection)
+                            .accessibilityHidden(tab != selection)
+                            .zIndex(tab == selection ? 1 : 0)
                     }
                 }
-
-                Spacer()
-
-                Text(HarborLocalization.text("HARBOR FOR IPAD"))
-                    .font(.system(size: 9, weight: .heavy))
-                    .tracking(1.6)
-                    .foregroundColor(Theme.textSecondary)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
             }
-            .padding(10)
-            .frame(width: 220)
-            .background(Theme.surface)
-            .overlay(alignment: .trailing) {
-                Rectangle().fill(Theme.border).frame(width: 1)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isPad { floatingBar }
             }
-
-            selectedContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Theme.background)
+        .background(Theme.background.ignoresSafeArea())
     }
 
     @ViewBuilder
-    private var selectedContent: some View {
-        switch selectedTab {
-        case .home: HomeView()
+    private func page(_ tab: HarborTab) -> some View {
+        switch tab {
+        case .home:
+            HomeView(catalog: catalog, onSearch: { select(.discover) },
+                     onSettings: { select(.settings) }, onLibrary: { select(.library) })
         case .discover: SearchView()
+        case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie)
+        case .series: HarborMediaBrowser(catalog: catalog, kind: .series)
         case .library: LibraryView()
         case .settings: SettingsView()
         }
     }
 
-    private var customTabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(HarborTab.allCases) { tab in
-                Button {
-                    selectedTab = tab
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: selectedTab == tab ? "\(tab.icon).fill" : tab.icon)
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(HarborLocalization.text(tab.rawValue))
-                            .font(.system(size: 9, weight: .semibold))
+    private func select(_ tab: HarborTab) {
+        guard selection != tab else { return }
+        opened.insert(selection)
+        opened.insert(tab)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            selection = tab
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                HarborWordmark(compact: true)
+                    .padding(.vertical, 20)
+                    .padding(.horizontal, 14)
+                ForEach(HarborTab.allCases) { tab in
+                    Button {
+                        select(tab)
+                    } label: {
+                        Label(tab.title, systemImage: tab == selection ? tab.icons.selected : tab.icons.normal)
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .background(tab == selection ? Theme.surfaceSelected : .clear, in: Capsule())
                     }
-                    .foregroundColor(selectedTab == tab ? .white : Theme.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(
-                        selectedTab == tab ? Theme.surfaceRaised : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 14)
-                    )
+                    .buttonStyle(.plain)
+                    .foregroundStyle(tab == selection ? .white : Theme.textSecondary)
+                    .accessibilityIdentifier("harbor.sidebar.\(tab.id)")
+                    .accessibilityAddTraits(tab == selection ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("harbor.tab.\(tab.rawValue.lowercased())")
-                .accessibilityLabel(HarborLocalization.text(tab.rawValue))
-                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+            }
+            .padding(.horizontal, 14)
+        }
+        .frame(width: 218)
+        .background(Theme.surface)
+    }
+
+    private var floatingBar: some View {
+        Group {
+            if #available(iOS 26.0, *), !reduceTransparency {
+                GlassEffectContainer(spacing: 0) {
+                    tabButtons.glassEffect(.regular, in: Capsule())
+                }
+            } else {
+                tabButtons.background {
+                    if reduceTransparency {
+                        Capsule().fill(Theme.surfaceRaised)
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                    }
+                }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(Theme.background.opacity(0.98))
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
-        }
+        .frame(maxWidth: 540)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+        .accessibilityIdentifier("harbor.navigation.floating")
     }
-}
 
-#Preview {
-    RootView()
+    private var tabButtons: some View {
+        HStack(spacing: 0) {
+            ForEach(HarborTab.allCases) { tab in
+                Button {
+                    select(tab)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: selection == tab ? tab.icons.selected : tab.icons.normal)
+                            .font(.system(size: 17, weight: .semibold))
+                        Text(tab.title)
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(selection == tab ? .white : Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background {
+                        if selection == tab {
+                            Capsule().fill(.white.opacity(0.17))
+                                .matchedGeometryEffect(id: "selection", in: indicator)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("harbor.tab.\(tab.id)")
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+            }
+        }
+        .padding(4)
+    }
 }

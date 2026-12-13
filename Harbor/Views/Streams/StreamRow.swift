@@ -5,7 +5,7 @@ struct StreamRow: View {
     let tierColor: Color
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 14) {
             Text(scored.tierLabel)
                 .font(.system(size: 11, weight: .heavy))
                 .frame(width: 44)
@@ -15,7 +15,7 @@ struct StreamRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(StreamScorer.cleanTitle(scored.raw.title ?? scored.raw.description ?? HarborLocalization.text("Stream")))
-                    .font(.footnote.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(2)
 

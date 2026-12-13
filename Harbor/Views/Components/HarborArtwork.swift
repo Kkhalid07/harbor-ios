@@ -45,11 +45,18 @@ actor ArtworkLoader {
             task = request.task
         } else {
             task = Task { [session] in
-                let (data, response) = try await session.data(from: url)
+                let data: Data
+                #if DEBUG
+                if url.isFileURL && HarborFixture.usesGalleryData {
+                    data = try Data(contentsOf: url)
+                } else {
+                    data = try await Self.download(url, using: session)
+                }
+                #else
+                data = try await Self.download(url, using: session)
+                #endif
                 try Task.checkCancellation()
-                guard let response = response as? HTTPURLResponse,
-                      (200..<300).contains(response.statusCode),
-                      data.count <= 16 * 1024 * 1024,
+                guard data.count <= 16 * 1024 * 1024,
                       let source = CGImageSourceCreateWithData(data as CFData, [
                           kCGImageSourceShouldCache: false
                       ] as CFDictionary),
@@ -77,6 +84,12 @@ actor ArtworkLoader {
         }
     }
 
+    private static func download(_ url: URL, using session: URLSession) async throws -> Data {
+        let (data, response) = try await session.data(from: url)
+        try HTTPResponse.validate(response)
+        return data
+    }
+
     private func release(_ waiter: UUID, for key: Key) {
         guard var request = requests[key], request.waiters.remove(waiter) != nil else { return }
         if request.waiters.isEmpty {
@@ -100,6 +113,7 @@ struct HarborArtwork<Content: View>: View {
     }
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.harborTabActive) private var active
     @State private var loaded: (key: RequestKey, phase: AsyncImagePhase)?
 
     private struct RequestKey: Equatable {
@@ -110,8 +124,9 @@ struct HarborArtwork<Content: View>: View {
     var body: some View {
         let key = RequestKey(url: url, pixels: Int(pointLimit * displayScale))
         content(loaded?.key == key ? loaded?.phase ?? .empty : .empty)
-            .task(id: key) {
-                guard let url = key.url else { return }
+            .task(id: active ? key : nil) {
+                guard active, let url = key.url else { return }
+                if loaded?.key == key, loaded?.phase.image != nil { return }
                 do {
                     let bitmap = try await ArtworkLoader.shared.image(at: url, pixels: key.pixels)
                     try Task.checkCancellation()

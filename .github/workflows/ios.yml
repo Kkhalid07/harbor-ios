@@ -13,11 +13,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Firebase-supported Xcode
+      - name: Select Xcode for iOS 26
         run: |
-          # Firebase 12.15+ needs Swift tools 6.1 (Xcode 16.3+). Pick the newest
-          # installed Xcode that qualifies instead of pinning an image-specific
-          # path, so a runner image refresh cannot break the IPA build.
+          # Pick the newest Xcode 26 toolchain installed on the runner.
           best=""
           best_major=0
           best_minor=0
@@ -29,7 +27,7 @@ jobs:
             rest=${v#*.}
             minor=${rest%%.*}
             [ "${minor}" = "${v}" ] && minor=0
-            if [ "${major}" -gt 16 ] || { [ "${major}" -eq 16 ] && [ "${minor}" -ge 3 ]; }; then
+            if [ "${major}" -eq 26 ]; then
               if [ "${major}" -gt "${best_major}" ] || { [ "${major}" -eq "${best_major}" ] && [ "${minor}" -gt "${best_minor}" ]; }; then
                 best="${app}"
                 best_major="${major}"
@@ -40,9 +38,16 @@ jobs:
           if [ -n "${best}" ]; then
             sudo xcode-select --switch "${best}/Contents/Developer"
           else
-            echo "No Xcode 16.3+ found; continuing with the default toolchain"
+            echo "Xcode 26 was not found on this runner"
+            exit 1
           fi
           xcodebuild -version
+
+      - name: Verify iOS SDK for Liquid Glass
+        run: |
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK: ${sdk}"
+          test "${sdk%%.*}" -eq 26
 
       - name: Restore Firebase configuration (optional)
         env:
@@ -70,13 +75,18 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild -workspace Harbor.xcworkspace \
+          if ! xcodebuild -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
             -resultBundlePath build/HarborTests.xcresult \
             test \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/HarborTests.log; then
+            while IFS= read -r issue; do
+              echo "::error::${issue//%/%25}"
+            done < <(grep -E 'error:|failed \(' build/HarborTests.log | head -30 || true)
+            exit 1
+          fi
 
       - name: Run iPad design smoke test
         run: |
@@ -95,6 +105,27 @@ jobs:
             test \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
+      - name: Capture fallback navigation when a pre-iOS 26 simulator is available
+        run: |
+          legacy="$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices = json.load(sys.stdin)["devices"]
+          legacy = [(int(key.split("iOS-")[-1].split("-")[0]), device["udid"])
+                    for key, entries in devices.items() if ".iOS-" in key
+                    for device in entries if device["name"].startswith("iPhone")
+                    and 16 <= int(key.split("iOS-")[-1].split("-")[0]) < 26]
+          print(max(legacy)[1] if legacy else "")
+          ')"
+          if [ -z "$legacy" ]; then
+            echo "No compatible pre-iOS 26 iPhone simulator installed"
+          else
+            xcodebuild -workspace Harbor.xcworkspace -scheme Harbor -configuration Debug \
+              -destination "platform=iOS Simulator,id=$legacy" \
+              -resultBundlePath build/HarborLegacyTests.xcresult \
+              -only-testing:HarborUITests/ExperienceGalleryTests/testLegacyNavigationGallery \
+              test CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          fi
+
       - name: Upload test results and design screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -108,10 +139,17 @@ jobs:
         if: always()
         run: |
           if [ -d build/HarborTests.xcresult ]; then
-            mkdir -p build/arabic-screenshots
+            mkdir -p build/design-screenshots
             xcrun xcresulttool export attachments \
               --path build/HarborTests.xcresult \
-              --output-path build/arabic-screenshots
+              --output-path build/design-screenshots
+          fi
+
+          if [ -d build/HarborLegacyTests.xcresult ]; then
+            mkdir -p build/design-screenshots/legacy
+            xcrun xcresulttool export attachments \
+              --path build/HarborLegacyTests.xcresult \
+              --output-path build/design-screenshots/legacy
           fi
 
       - name: Upload UI screenshots
@@ -119,7 +157,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Harbor-experience-screenshots
-          path: build/arabic-screenshots/
+          path: build/design-screenshots/
           if-no-files-found: warn
           retention-days: 14
 

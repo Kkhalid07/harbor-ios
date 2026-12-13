@@ -13,7 +13,7 @@ struct HarborWordmark: View {
                 .foregroundColor(.white)
 
             Text("Harbor")
-                .font(.system(size: compact ? 23 : 29, weight: .bold, design: .serif))
+                .font(.system(size: compact ? 23 : 29, weight: .bold))
                 .tracking(-0.8)
                 .foregroundColor(Theme.textPrimary)
         }
@@ -158,5 +158,41 @@ extension View {
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+}
+
+private struct HarborControlSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else if reduceTransparency {
+            content.background(Theme.surfaceRaised, in: Capsule())
+        } else {
+            content.background(.regularMaterial, in: Capsule())
+        }
+    }
+}
+
+extension View {
+    func harborControlSurface() -> some View { modifier(HarborControlSurface()) }
+}
+
+struct HarborIconButton: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: Theme.touchTarget, height: Theme.touchTarget)
+                .harborControlSurface()
+        }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }

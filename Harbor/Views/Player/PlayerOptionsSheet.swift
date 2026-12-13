@@ -58,7 +58,7 @@ struct PlayerOptionsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text(HarborLocalization.text("Playback Options"))
-                        .font(.system(size: 17, weight: .bold, design: .serif))
+                        .font(.headline)
                         .foregroundColor(Theme.textPrimary)
                 }
                 ToolbarItem(placement: .confirmationAction) {

@@ -9,6 +9,7 @@ struct DetailView: View {
     @State private var didLogOpen = false
     @State private var moviePlaybackSessionId = UUID()
 
+    @Environment(\.harborTabActive) private var active
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(nav: MetaNavigation) {
@@ -60,7 +61,7 @@ struct DetailView: View {
         .navigationDestination(for: StreamTarget.self) { target in
             StreamsSheet(target: target)
         }
-        .task { await viewModel.load() }
+        .task(id: active) { if active { await viewModel.load() } }
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.detail, screenClass: "DetailView")
             if !didLogOpen {
@@ -169,29 +170,26 @@ struct DetailView: View {
 
     private var episodesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HarborSectionHeader(
-                title: HarborLocalization.text("Episodes"),
-                subtitle: HarborLocalization.text("Season %@", activeSeason)
-            )
-                .padding(.horizontal, 16)
-
-            if seasons.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 8) {
+            HStack(spacing: 8) {
+                HarborSectionHeader(title: HarborLocalization.text("Episodes"))
+                if seasons.count > 1 {
+                    Menu {
                         ForEach(seasons, id: \.self) { season in
-                            HarborFilterPill(
-                                title: HarborLocalization.text("Season %@", season),
-                                selected: season == activeSeason
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedSeason = season
-                                }
+                            Button { selectedSeason = season } label: {
+                                Label(HarborLocalization.text("Season %@", season),
+                                      systemImage: season == activeSeason ? "checkmark" : "rectangle.stack")
                             }
                         }
+                    } label: {
+                        Label(HarborLocalization.text("Season %@", activeSeason), systemImage: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: Theme.touchTarget)
+                            .harborControlSurface()
                     }
-                    .padding(.horizontal, 16)
                 }
             }
+            .padding(.horizontal, Theme.contentPadding)
 
             if viewModel.isLoading && videos.isEmpty {
                 ProgressView()

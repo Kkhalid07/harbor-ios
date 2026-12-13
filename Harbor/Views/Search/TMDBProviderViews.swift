@@ -35,14 +35,14 @@ private struct TMDBProviderCard: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             LinearGradient(
-                colors: [Color(harborHex: provider.tintHex).opacity(0.95), Theme.surface],
+                colors: [Color(harborHex: provider.tintHex).opacity(0.42), Theme.surface],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             VStack(alignment: .leading, spacing: 10) {
                 Text(provider.shortMark)
                     .font(.system(size: provider.shortMark.count <= 2 ? 30 : 21, weight: .black, design: .rounded))
-                    .foregroundColor(provider.id == "apple" ? .black : .white)
+                    .foregroundColor(.white)
                 Spacer(minLength: 0)
                 Text(provider.name)
                     .font(.subheadline.weight(.bold))
@@ -54,8 +54,8 @@ private struct TMDBProviderCard: View {
             .padding(14)
         }
         .frame(
-            width: horizontalSizeClass == .regular ? 190 : 152,
-            height: horizontalSizeClass == .regular ? 118 : 96
+            width: horizontalSizeClass == .regular ? 230 : 176,
+            height: horizontalSizeClass == .regular ? 129 : 99
         )
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1))
@@ -104,7 +104,7 @@ struct TMDBGenreRow: View {
                 .offset(x: width * 0.52, y: -20)
             HStack(alignment: .bottom) {
                 Text(HarborLocalization.text(genre.name))
-                    .font(.system(size: horizontalSizeClass == .regular ? 24 : 20, weight: .bold, design: .serif))
+                    .font(.system(size: horizontalSizeClass == .regular ? 24 : 20, weight: .bold))
                     .foregroundColor(.white)
                 Spacer()
                 Image(systemName: "chevron.forward")

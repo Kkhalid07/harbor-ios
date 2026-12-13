@@ -24,6 +24,8 @@ struct SettingsView: View {
 
                 Section {
                     HarborLanguagePicker()
+                } header: {
+                    Label(HarborLocalization.text("Language"), systemImage: "globe")
                 }
                 .listRowBackground(Theme.surface)
 
@@ -75,7 +77,7 @@ struct SettingsView: View {
                 .listRowBackground(Theme.surface)
 
                 if auth.isSignedIn {
-                    Section(HarborLocalization.text("Library")) {
+                    Section(HarborLocalization.text("Services")) {
                         NavigationLink {
                             AddonsView()
                         } label: {

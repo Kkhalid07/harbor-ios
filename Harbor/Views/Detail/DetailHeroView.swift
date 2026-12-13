@@ -11,10 +11,7 @@ struct DetailHeroView: View {
         if layout == .pad {
             expandedHero
         } else {
-            VStack(spacing: 0) {
-                compactHero
-                compactTitleBlock
-            }
+            compactHero
         }
     }
 
@@ -68,53 +65,35 @@ struct DetailHeroView: View {
     }
 
     private var compactHero: some View {
-        GeometryReader { geometry in
-            ZStack {
-                backdropImage
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-
-                LinearGradient(
-                    colors: [.clear, Theme.background.opacity(0.98)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 220)
-        .clipped()
-        .ignoresSafeArea(edges: .top)
-        .accessibilityIdentifier("harbor.detail.banner")
-    }
-
-    private var compactTitleBlock: some View {
-        HStack(alignment: .top, spacing: 14) {
-            PosterCard(meta: posterMeta, width: 92, showTitle: false)
-
-            VStack(alignment: .leading, spacing: 8) {
-                mediaEyebrow
-
-                Text(meta.name)
-                    .font(.system(size: 26, weight: .bold, design: .serif))
-                    .tracking(-0.5)
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(3)
-
-                metadataBadges
-
-                if let genres = meta.genres, !genres.isEmpty {
-                    Text(genres.prefix(3).map { HarborLocalization.text($0) }.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 10) {
+            GeometryReader { geometry in
+                ZStack(alignment: .bottomLeading) {
+                    backdropImage
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                    LinearGradient(colors: [.clear, .black.opacity(0.95)], startPoint: .center, endPoint: .bottom)
+                    mediaEyebrow
+                        .padding(Theme.contentPadding)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 22))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .aspectRatio(1.68, contentMode: .fit)
+            .accessibilityIdentifier("harbor.detail.banner")
+
+            Text(meta.name)
+                .font(Theme.pageTitle)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+
+            metadataBadges
+            if let genres = meta.genres, !genres.isEmpty {
+                Text(genres.prefix(3).map { HarborLocalization.text($0) }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, -44)
+        .padding(.horizontal, Theme.contentPadding)
     }
 
     private var backdropImage: some View {
@@ -166,10 +145,10 @@ struct DetailHeroView: View {
                 HStack(spacing: 3) {
                     Text("IMDb")
                         .font(.system(size: 8, weight: .black))
-                        .foregroundColor(.black)
+                        .foregroundColor(.white)
                         .padding(.horizontal, 3)
                         .padding(.vertical, 2)
-                        .background(Color.yellow, in: RoundedRectangle(cornerRadius: 2))
+                        .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 2))
                     Text(rating).font(.caption.weight(.semibold))
                 }
                 .padding(.horizontal, 8)
@@ -181,7 +160,7 @@ struct DetailHeroView: View {
 
     private var detailTitle: some View {
         Text(meta.name)
-            .font(.system(size: 36, weight: .bold, design: .serif))
+            .font(.system(size: 36, weight: .bold))
             .tracking(-1)
             .foregroundColor(Theme.textPrimary)
             .lineLimit(3)

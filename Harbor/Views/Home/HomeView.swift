@@ -2,13 +2,20 @@ import SwiftUI
 import UIKit
 
 struct HomeView: View {
-    @StateObject private var viewModel = HomeViewModel()
+    @ObservedObject var catalog: HomeViewModel
+    let onSearch: () -> Void
+    let onSettings: () -> Void
+    let onLibrary: () -> Void
+    @Environment(\.harborTabActive) private var active
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
     @AppStorage("harbor.region") private var region = "US"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
+    @State private var path = NavigationPath()
+    @State private var pendingHero: MetaNavigation?
 
     private var adaptiveLayout: HarborAdaptiveLayout {
         .resolve(
@@ -19,10 +26,10 @@ struct HomeView: View {
 
     private var usesExpandedMetrics: Bool { adaptiveLayout == .pad }
     private var horizontalPadding: CGFloat { usesExpandedMetrics ? 28 : 16 }
-    private var heroHeight: CGFloat { usesExpandedMetrics ? 530 : 450 }
+    private var heroRatio: CGFloat { 1.46 }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     homeHeader
@@ -31,9 +38,9 @@ struct HomeView: View {
                         featuredCarousel
                     }
 
-                    if viewModel.rails.isEmpty && viewModel.isLoading && tmdbCatalog.homeTrending.isEmpty {
+                    if catalog.rails.isEmpty && catalog.isLoading && tmdbCatalog.homeTrending.isEmpty {
                         loadingState
-                    } else if viewModel.rails.isEmpty
+                    } else if catalog.rails.isEmpty
                                 && library.continueWatching.isEmpty
                                 && tmdbCatalog.homeTrending.isEmpty {
                         ContentUnavailableCompat(
@@ -64,11 +71,11 @@ struct HomeView: View {
                                 source: .home,
                                 ranked: true
                             )
-                        } else if let firstRail = viewModel.rails.first {
+                        } else if let firstRail = catalog.rails.first {
                             TopTenRailRow(rail: firstRail)
                         }
 
-                        ForEach(Array(viewModel.rails.dropFirst())) { rail in
+                        ForEach(Array(catalog.rails.dropFirst())) { rail in
                             RailRow(rail: rail)
                         }
                     }
@@ -78,7 +85,7 @@ struct HomeView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable {
-                await viewModel.load(forceAddonRefresh: true)
+                await catalog.load(forceAddonRefresh: true)
                 await tmdbCatalog.loadHome(
                     apiKey: tmdbSettings.apiKey,
                     region: region,
@@ -88,15 +95,30 @@ struct HomeView: View {
                     await LibraryStore.shared.refresh(authKey: authKey, force: true)
                 }
             }
-            .task(id: [tmdbSettings.apiKey, region]) {
+            .task(id: [String(active), tmdbSettings.apiKey, region]) {
+                guard active else { return }
                 await tmdbCatalog.loadHome(apiKey: tmdbSettings.apiKey, region: region)
             }
-            .task {
-                await viewModel.loadIfNeeded()
+            .task(id: active) {
+                guard active else { return }
+                await catalog.loadIfNeeded()
                 if let authKey = AuthStore.shared.authKey {
                     await LibraryStore.shared.refresh(authKey: authKey)
                 }
             }
+            .onChange(of: active) { if !$0 { pendingHero = nil } }
+            .task(id: pendingHero) {
+                guard let pendingHero, active else { return }
+                let detailed = try? await TMDBClient.shared.detailMeta(apiKey: tmdbSettings.apiKey, meta: pendingHero.meta)
+                guard !Task.isCancelled, self.pendingHero == pendingHero else { return }
+                if let detailed, !detailed.id.hasPrefix("tmdb:") {
+                    path.append(movieTarget(detailed, base: pendingHero.base))
+                } else {
+                    path.append(pendingHero)
+                }
+                self.pendingHero = nil
+            }
+            .navigationDestination(for: StreamTarget.self) { StreamsSheet(target: $0) }
             .navigationDestination(for: MetaNavigation.self) { nav in
                 DetailView(nav: nav)
             }
@@ -116,12 +138,8 @@ struct HomeView: View {
             HarborWordmark()
                 .accessibilityIdentifier("harbor.home.wordmark")
             Spacer()
-            Image(systemName: "sparkles")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(Theme.accent)
-                .frame(width: 38, height: 38)
-                .background(Theme.surface, in: Circle())
-                .overlay(Circle().stroke(Theme.border, lineWidth: 1))
+            HarborIconButton(title: HarborLocalization.text("Search"), icon: "magnifyingglass", action: onSearch)
+            HarborIconButton(title: HarborLocalization.text("Settings"), icon: "gearshape", action: onSettings)
         }
         .padding(.horizontal, horizontalPadding)
     }
@@ -132,7 +150,7 @@ struct HomeView: View {
                 MetaNavigation(meta: $0, base: nil, source: .home)
             }
         }
-        guard let rail = viewModel.rails.first else { return [] }
+        guard let rail = catalog.rails.first else { return [] }
         return rail.metas.prefix(4).map {
             MetaNavigation(meta: $0, base: rail.base, source: .home)
         }
@@ -142,12 +160,13 @@ struct HomeView: View {
         VStack(spacing: 9) {
             TabView(selection: $featuredIndex) {
                 ForEach(Array(featuredNavigations.enumerated()), id: \.element.meta.id) { index, navigation in
-                    featuredHero(navigation)
+                    featuredHero(navigation, loadsArtwork: abs(index - featuredIndex) <= 1)
                         .tag(index)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: heroHeight)
+            .aspectRatio(heroRatio, contentMode: .fit)
+            .padding(.horizontal, horizontalPadding)
 
             if featuredNavigations.count > 1 {
                 HStack(spacing: 6) {
@@ -155,7 +174,7 @@ struct HomeView: View {
                         Capsule()
                             .fill(index == featuredIndex ? Color.white : Color.white.opacity(0.3))
                             .frame(width: index == featuredIndex ? 24 : 7, height: 4)
-                            .animation(.easeInOut(duration: 0.2), value: featuredIndex)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: featuredIndex)
                     }
                 }
                 .accessibilityHidden(true)
@@ -163,100 +182,98 @@ struct HomeView: View {
         }
     }
 
-    private func featuredHero(_ navigation: MetaNavigation) -> some View {
+    private func featuredHero(_ navigation: MetaNavigation, loadsArtwork: Bool) -> some View {
         let meta = navigation.meta
-        return ZStack(alignment: .bottomLeading) {
-            HarborArtwork(url: URL(string: meta.background ?? meta.poster ?? ""), pointLimit: 640) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    LinearGradient(
-                        colors: [Theme.surfaceRaised, Theme.surface, Theme.background],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: heroHeight)
-            .clipped()
-
-            LinearGradient(
-                colors: [.black.opacity(0.04), .black.opacity(0.2), Theme.background.opacity(0.98)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            LinearGradient(
-                colors: [Theme.background.opacity(0.7), .clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-
-            VStack(alignment: .leading, spacing: 11) {
-                Text(HarborLocalization.text(meta.type == "series" ? "FEATURED SHOW" : "FEATURED MOVIE"))
-                    .font(.system(size: 9, weight: .heavy))
-                    .tracking(2.2)
-                    .foregroundColor(Theme.accent)
-
-                if let logo = meta.logo, !logo.isEmpty {
-                    HarborArtwork(url: URL(string: logo), pointLimit: 640) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFit()
-                        } else {
-                            Text(meta.name)
-                                .font(.system(size: 34, weight: .bold, design: .serif))
-                        }
+        return GeometryReader { proxy in
+            ZStack(alignment: .bottomLeading) {
+                HarborArtwork(url: loadsArtwork ? URL(string: meta.background ?? meta.poster ?? "") : nil,
+                              pointLimit: 740) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Theme.surfaceRaised
                     }
-                    .frame(maxWidth: 245, maxHeight: 82, alignment: .leading)
-                } else {
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0.15), .init(color: .black.opacity(0.90), location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    heroMetadata(meta)
                     Text(meta.name)
-                        .font(.system(size: usesExpandedMetrics ? 44 : 34, weight: .bold, design: .serif))
-                        .tracking(-1)
+                        .font(.system(usesExpandedMetrics ? .largeTitle : .title2).bold())
                         .lineLimit(2)
-                }
-
-                heroMetadata(meta)
-
-                if let description = meta.description, !description.isEmpty {
-                    Text(description)
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.74))
-                        .lineLimit(3)
-                        .frame(maxWidth: usesExpandedMetrics ? 510 : 330, alignment: .leading)
-                }
-
-                HStack(spacing: 10) {
-                    NavigationLink(value: navigation) {
-                        Label(HarborLocalization.text("Play"), systemImage: "play.fill")
+                    if let description = meta.description, !description.isEmpty {
+                        Text(description)
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(2)
                     }
-                    .buttonStyle(HarborPrimaryButtonStyle())
 
-                    Button { toggleHeroBookmark(meta) } label: {
-                        Label(
-                            isBookmarked(meta) ? HarborLocalization.text("Saved") : HarborLocalization.text("Watchlist"),
-                            systemImage: isBookmarked(meta) ? "checkmark" : "plus"
-                        )
+                    HStack(spacing: 8) {
+                        if meta.type == "movie", meta.id.hasPrefix("tmdb:") {
+                            Button { pendingHero = navigation } label: {
+                                if pendingHero == navigation {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    playLabel
+                                }
+                            }
+                            .disabled(pendingHero != nil)
+                            .buttonStyle(HarborPrimaryButtonStyle())
+                        } else if meta.type == "movie" {
+                            NavigationLink(value: movieTarget(meta, base: navigation.base)) { playLabel }
+                                .buttonStyle(HarborPrimaryButtonStyle())
+                        } else {
+                            NavigationLink(value: navigation) { playLabel }
+                                .buttonStyle(HarborPrimaryButtonStyle())
+                        }
+                        NavigationLink(value: navigation) {
+                            Image(systemName: "info")
+                                .frame(width: Theme.touchTarget, height: Theme.touchTarget)
+                                .harborControlSurface()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(HarborLocalization.text("More information"))
+                        Button { toggleHeroBookmark(meta) } label: {
+                            Image(systemName: isBookmarked(meta) ? "checkmark" : "plus")
+                                .frame(width: Theme.touchTarget, height: Theme.touchTarget)
+                                .harborControlSurface()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(HarborLocalization.text(isBookmarked(meta) ? "Saved" : "Watchlist"))
                     }
-                    .buttonStyle(HarborSecondaryButtonStyle())
+                    .padding(.top, 2)
                 }
+                .foregroundStyle(.white)
+                .padding(usesExpandedMetrics ? 24 : 14)
             }
-            .padding(usesExpandedMetrics ? 28 : 18)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
         }
-        .frame(height: heroHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.border, lineWidth: 1))
-        .padding(.horizontal, usesExpandedMetrics ? 28 : 12)
+    }
+
+    private func movieTarget(_ meta: Meta, base: String?) -> StreamTarget {
+        StreamTarget(metaId: meta.id, type: meta.type, title: meta.name, videoId: nil,
+                     base: base, metaName: meta.name, poster: meta.poster, background: meta.background,
+                     analyticsSource: .home)
+    }
+
+    private var playLabel: some View {
+        Label(HarborLocalization.text("Play"), systemImage: "play.fill")
     }
 
     private func heroMetadata(_ meta: Meta) -> some View {
         HStack(spacing: 7) {
             if let rating = meta.imdbRating, !rating.isEmpty {
                 Text("IMDb \(rating)")
-                    .foregroundColor(.black)
+                    .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
+                    .background(Theme.surfaceRaised, in: Capsule())
             }
             if let year = meta.releaseInfo, !year.isEmpty { Text(year) }
             if let runtime = meta.runtime, !runtime.isEmpty { Text(runtime) }
@@ -300,26 +317,55 @@ struct HomeView: View {
 
     private var continueWatchingRow: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HarborSectionHeader(
-                title: HarborLocalization.text("Continue Watching"),
-                subtitle: HarborLocalization.text("Pick up exactly where you left off")
-            )
-                .padding(.horizontal, horizontalPadding)
+            HStack {
+                HarborSectionHeader(title: HarborLocalization.text("Continue Watching"))
+                Button(action: onLibrary) {
+                    Label(HarborLocalization.text("Library"), systemImage: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .frame(minHeight: Theme.touchTarget)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.textSecondary)
+            }
+            .padding(.horizontal, horizontalPadding)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(library.continueWatching.prefix(20)) { item in
-                        NavigationLink(value: MetaNavigation(
-                            meta: item.asMeta(),
-                            base: nil,
-                            source: .continueWatching
-                        )) {
-                            ContinueWatchingCard(item: item)
-                        }
+                        resumeLink(item)
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button { path.append(MetaNavigation(meta: item.asMeta(), base: nil, source: .continueWatching)) } label: {
+                                Label(HarborLocalization.text("More information"), systemImage: "info.circle")
+                            }
+                            Button(role: .destructive) {
+                                guard let authKey = AuthStore.shared.authKey else { return }
+                                Task { await library.removeContinueWatching(authKey: authKey, id: item.id) }
+                            } label: {
+                                Label(HarborLocalization.text("Hide from Continue Watching"), systemImage: "eye.slash")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
+            }
+        }
+    }
+    @ViewBuilder
+    private func resumeLink(_ item: LibraryItem) -> some View {
+        let width: CGFloat = usesExpandedMetrics ? 270 : 225
+        if (item.type == "series" && item.episodeFromVideoId == nil) || item.id.hasPrefix("tmdb:") {
+            NavigationLink(value: MetaNavigation(meta: item.asMeta(), base: nil, source: .continueWatching)) {
+                ContinueWatchingCard(item: item, width: width)
+            }
+        } else {
+            NavigationLink(value: StreamTarget(
+                metaId: item.id, type: item.type, title: item.name,
+                videoId: item.type == "series" ? item.state?.videoId : nil,
+                base: nil, metaName: item.name, poster: item.poster, background: item.background,
+                analyticsSource: .continueWatching
+            )) {
+                ContinueWatchingCard(item: item, width: width)
             }
         }
     }

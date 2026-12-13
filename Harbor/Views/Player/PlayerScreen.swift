@@ -134,6 +134,8 @@ struct PlayerScreen: View {
         }
         .sheet(isPresented: $showPlaybackOptions) {
             PlayerOptionsSheet(player: player, subtitleEngine: subtitleEngine, subtitleUse: subtitleUse)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 

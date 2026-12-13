@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AddonsView: View {
+    @Environment(\.harborTabActive) private var active
     @ObservedObject private var manager = AddonManager.shared
     @State private var newAddonURL = ""
 
@@ -74,7 +75,7 @@ struct AddonsView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .harborNavigationChrome()
-        .task { await reload() }
+        .task(id: active) { if active { await reload() } }
         .refreshable { await reload() }
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.addons, screenClass: "AddonsView")
@@ -110,7 +111,7 @@ struct AddonsView: View {
                 }
             }
             .frame(width: 34, height: 34)
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(addon.displayName)
@@ -136,6 +137,8 @@ struct AddonsView: View {
                         .foregroundColor(.red.opacity(0.85))
                 }
                 .buttonStyle(.borderless)
+                .frame(minWidth: Theme.touchTarget, minHeight: Theme.touchTarget)
+                .accessibilityLabel(HarborLocalization.text("Remove Addon"))
             } else {
                 Image(systemName: "lock.fill")
                     .font(.caption)

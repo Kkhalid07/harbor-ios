@@ -6,6 +6,15 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var rails: [Rail] = []
     @Published private(set) var isLoading = false
 
+    init() {
+        #if DEBUG
+        if HarborFixture.usesGalleryData {
+            rails = HarborFixture.galleryRails()
+            loadedOnce = true
+        }
+        #endif
+    }
+
     private var loadedOnce = false
     private var requestID = UUID()
 
@@ -15,6 +24,9 @@ final class HomeViewModel: ObservableObject {
     }
 
     func load(forceAddonRefresh: Bool = false) async {
+        #if DEBUG
+        if HarborFixture.usesGalleryData { return }
+        #endif
         let requestID = UUID()
         self.requestID = requestID
         isLoading = true

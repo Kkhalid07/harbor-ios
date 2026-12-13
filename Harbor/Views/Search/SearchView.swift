@@ -6,6 +6,7 @@ struct SearchView: View {
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
     @AppStorage("harbor.region") private var region = "US"
+    @Environment(\.harborTabActive) private var active
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var columns: [GridItem] {
@@ -25,19 +26,21 @@ struct SearchView: View {
                     )
                     .accessibilityIdentifier("harbor.discover.header")
 
-                    HarborSearchField(prompt: HarborLocalization.text("Movies, series and more"), text: $viewModel.query)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        HarborSearchField(prompt: HarborLocalization.text("Movies, series and more"), text: $viewModel.query)
+                        Menu {
                             ForEach(CatalogSearchScope.allCases) { scope in
-                                HarborFilterPill(
-                                    title: HarborLocalization.text(scope.rawValue),
-                                    selected: viewModel.scope == scope
-                                ) {
-                                    viewModel.scope = scope
+                                Button { viewModel.scope = scope } label: {
+                                    Label(HarborLocalization.text(scope.rawValue),
+                                          systemImage: viewModel.scope == scope ? "checkmark" : "line.3.horizontal.decrease")
                                 }
                             }
+                        } label: {
+                            Image(systemName: "line.3.horizontal.decrease")
+                                .frame(width: Theme.touchTarget, height: Theme.touchTarget)
+                                .harborControlSurface()
                         }
+                        .accessibilityLabel(HarborLocalization.text("Filters"))
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -68,7 +71,11 @@ struct SearchView: View {
                 viewModel.resume()
                 AnalyticsService.shared.setCurrentScreen(.search, screenClass: "SearchView")
             }
-            .task(id: [tmdbSettings.apiKey, region]) {
+            .onChange(of: active) { visible in
+                if visible { viewModel.resume() } else { viewModel.suspend() }
+            }
+            .task(id: [String(active), tmdbSettings.apiKey, region]) {
+                guard active else { return }
                 if tmdbSettings.hasAPIKey {
                     await tmdbCatalog.loadDiscovery(apiKey: tmdbSettings.apiKey, region: region)
                 } else {

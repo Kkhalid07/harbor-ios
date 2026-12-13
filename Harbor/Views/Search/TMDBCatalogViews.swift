@@ -5,6 +5,7 @@ struct TMDBCollectionView: View {
 
     @StateObject private var viewModel = TMDBCollectionViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
+    @Environment(\.harborTabActive) private var active
     @AppStorage("harbor.region") private var region = "US"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -27,9 +28,10 @@ struct TMDBCollectionView: View {
             .padding(.vertical, 16)
         }
         .background(Theme.background)
-        .navigationTitle(definition.title)
+        .navigationTitle(HarborLocalization.text(definition.title))
         .harborNavigationChrome()
-        .task {
+        .task(id: [String(active), settings.apiKey, region]) {
+            guard active else { return }
             await viewModel.load(
                 definition: definition,
                 apiKey: settings.apiKey,
@@ -78,6 +80,7 @@ struct TMDBServiceView: View {
 
     @StateObject private var viewModel = TMDBServiceViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
+    @Environment(\.harborTabActive) private var active
     @AppStorage("harbor.region") private var region = "US"
     @State private var scope: Scope = .all
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -94,7 +97,8 @@ struct TMDBServiceView: View {
         .background(Theme.background)
         .navigationTitle(provider.name)
         .harborNavigationChrome()
-        .task {
+        .task(id: [String(active), settings.apiKey, region]) {
+            guard active else { return }
             await viewModel.load(
                 provider: provider,
                 apiKey: settings.apiKey,

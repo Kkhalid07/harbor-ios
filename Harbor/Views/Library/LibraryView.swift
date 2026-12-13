@@ -3,6 +3,7 @@ import SwiftUI
 struct LibraryView: View {
     @ObservedObject private var library = LibraryStore.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.harborTabActive) private var active
     @State private var segment = 0
 
     private var columns: [GridItem] {
@@ -20,15 +21,11 @@ struct LibraryView: View {
                     )
                     .accessibilityIdentifier("harbor.library.header")
 
-                    HStack(spacing: 8) {
-                        HarborFilterPill(title: HarborLocalization.text("Watchlist"), selected: segment == 0) {
-                            withAnimation(.easeInOut(duration: 0.2)) { segment = 0 }
-                        }
-                        HarborFilterPill(title: HarborLocalization.text("Continue Watching"), selected: segment == 1) {
-                            withAnimation(.easeInOut(duration: 0.2)) { segment = 1 }
-                        }
-                        Spacer()
+                    Picker(HarborLocalization.text("Library"), selection: $segment) {
+                        Text(HarborLocalization.text("Watchlist")).tag(0)
+                        Text(HarborLocalization.text("Continue Watching")).tag(1)
                     }
+                    .pickerStyle(.segmented)
 
                     if let error = library.errorMessage {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -63,7 +60,7 @@ struct LibraryView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await sync(force: true) }
-            .task { await sync() }
+            .task(id: active) { if active { await sync() } }
             .navigationDestination(for: MetaNavigation.self) { nav in
                 DetailView(nav: nav)
             }

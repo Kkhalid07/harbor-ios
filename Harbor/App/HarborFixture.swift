@@ -1,6 +1,7 @@
 #if DEBUG
 import AVFoundation
 import SwiftUI
+import UIKit
 
 enum HarborFixture {
     static var route: String? {
@@ -10,6 +11,42 @@ enum HarborFixture {
     }
 
     static let id = "harbor-local-fixture"
+
+    static var usesGalleryData: Bool {
+        ProcessInfo.processInfo.arguments.contains("-HarborDesignGallery")
+    }
+
+    @MainActor
+    static func galleryRails() -> [Rail] {
+        let items = [false, true].compactMap { series -> Meta? in
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(series ? "harbor-gallery-series.png" : "harbor-gallery-film.png")
+            if !FileManager.default.fileExists(atPath: url.path) {
+                let size = CGSize(width: 720, height: 480)
+                let data = UIGraphicsImageRenderer(size: size).pngData { ctx in
+                    let colors = [
+                        UIColor(red: 0.09, green: 0.15, blue: 0.26, alpha: 1).cgColor,
+                        UIColor(red: series ? 0.53 : 0.32, green: 0.24, blue: 0.17, alpha: 1).cgColor
+                    ] as CFArray
+                    guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) else { return }
+                    ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 720, y: 480), options: [])
+                    ctx.cgContext.setFillColor(UIColor.white.withAlphaComponent(0.14).cgColor)
+                    ctx.cgContext.fillEllipse(in: CGRect(x: series ? 300 : 420, y: 42, width: 190, height: 190))
+                }
+                try? data.write(to: url, options: .atomic)
+            }
+            let sample = meta(series: series)
+            return Meta(
+                id: series ? "\(id)-series" : id, type: sample.type, name: sample.name,
+                poster: url.absoluteString, background: url.absoluteString, logo: nil,
+                description: sample.description, releaseInfo: sample.releaseInfo,
+                imdbRating: nil, genres: nil, runtime: nil, country: nil, network: nil,
+                videos: sample.videos
+            )
+        }
+        return [Rail(id: "gallery", title: "Trending This Week", type: "movie",
+                     metas: items, base: AddonClient.cinemetaBase, catalogId: "gallery", extras: nil)]
+    }
 
     static func meta(series: Bool) -> Meta {
         let title = series ? "Harbor · Chapter One" : "Harbor · A Quiet Coast"

@@ -76,13 +76,43 @@ struct PlayerControlsView: View {
                     .background(.black.opacity(0.45), in: Capsule())
             }
 
-            Button(action: onShowOptions) {
-                Image(systemName: "captions.bubble.fill")
+            Menu {
+                Button(action: onShowOptions) {
+                    Label(HarborLocalization.text("Playback Options"), systemImage: "slider.horizontal.3")
+                }
+                if !player.audioTracks.isEmpty {
+                    Menu {
+                        ForEach(player.audioTracks) { track in
+                            Button { player.selectAudioTrack(track) } label: {
+                                Label(track.name, systemImage: track.id == player.selectedAudioTrackId ? "checkmark" : "speaker.wave.2")
+                            }
+                        }
+                    } label: {
+                        Label(HarborLocalization.text("Audio track"), systemImage: "speaker.wave.2")
+                    }
+                }
+                Menu {
+                    Button { player.disableSubtitles() } label: {
+                        Label(HarborLocalization.text("Off"), systemImage: "captions.bubble")
+                    }
+                    ForEach(player.subtitleTracks.filter { $0.id >= 0 }) { track in
+                        Button { player.selectEmbeddedSubtitle(track) } label: {
+                            Label(track.name, systemImage: track.id == player.selectedSubtitleTrackId && player.selectedExternalSubtitleLabel == nil ? "checkmark" : "captions.bubble")
+                        }
+                    }
+                } label: {
+                    Label(HarborLocalization.text("Subtitle language"), systemImage: "captions.bubble")
+                }
+            } label: {
+                Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 40, height: 40)
-                    .background(.black.opacity(0.45), in: Circle())
+                    .background(.black.opacity(0.6), in: Circle())
+            } primaryAction: {
+                onShowOptions()
             }
+            .accessibilityLabel(HarborLocalization.text("Playback Options"))
             .accessibilityIdentifier("harbor.player.options")
         }
         .padding(.top, 8)

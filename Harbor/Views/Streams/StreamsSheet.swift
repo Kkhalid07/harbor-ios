@@ -10,6 +10,7 @@ private struct PlaybackSelection: Identifiable {
 struct StreamsSheet: View {
     let target: StreamTarget
 
+    @Environment(\.harborTabActive) private var active
     @StateObject private var engine = StreamEngine()
     @State private var playbackSelection: PlaybackSelection?
     @State private var playbackAttemptCount = 0
@@ -42,7 +43,8 @@ struct StreamsSheet: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .harborNavigationChrome()
-        .task(id: target) {
+        .task(id: active) {
+            guard active else { return }
             await engine.load(target: target)
         }
         .onAppear {
@@ -105,9 +107,8 @@ struct StreamsSheet: View {
                 .font(.caption.weight(.semibold))
                 .foregroundColor(Theme.textPrimary)
                 .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(Theme.surface.opacity(0.9), in: Capsule())
-                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                .frame(minHeight: Theme.touchTarget)
+                .harborControlSurface()
         }
         .disabled(engine.availableAddons.count < 2)
     }
@@ -141,7 +142,7 @@ struct StreamsSheet: View {
                     .tracking(2.1)
                     .foregroundColor(Theme.accent)
                 Text(target.title)
-                    .font(.system(size: 26, weight: .bold, design: .serif))
+                    .font(.title2.bold())
                     .tracking(-0.6)
                     .lineLimit(2)
                 HStack {
@@ -220,11 +221,13 @@ struct StreamsSheet: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 ForEach(displayedStreams) { scored in
-                    StreamRow(scored: scored, tierColor: tierColors[scored.tierLabel] ?? Color(white: 0.3))
-                        .onTapGesture {
-                            guard scored.playable else { return }
-                            select(scored)
-                        }
+                    Button {
+                        select(scored)
+                    } label: {
+                        StreamRow(scored: scored, tierColor: tierColors[scored.tierLabel] ?? Color(white: 0.3))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!scored.playable)
                 }
 
                 if engine.isLoading {

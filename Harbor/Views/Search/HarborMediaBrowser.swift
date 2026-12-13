@@ -1,0 +1,92 @@
+import SwiftUI
+
+struct HarborMediaBrowser: View {
+    @ObservedObject var catalog: HomeViewModel
+    let kind: TMDBMediaKind
+    @ObservedObject private var tmdb = TMDBCatalogStore.shared
+    @ObservedObject private var settings = TMDBSettingsStore.shared
+    @AppStorage("harbor.region") private var region = "US"
+    @Environment(\.harborTabActive) private var active
+    @State private var selectedRail: String?
+    @State private var query = ""
+
+    private var title: String {
+        HarborLocalization.text(kind == .movie ? "Movies" : "Series")
+    }
+
+    private var rails: [Rail] {
+        catalog.rails.filter { $0.metas.contains { $0.type == kind.harborType } }
+    }
+
+    private var items: [MetaNavigation] {
+        var ids = Set<String>()
+        let trending = selectedRail == nil
+            ? tmdb.homeTrending.map { MetaNavigation(meta: $0, base: nil, source: .home) }
+            : []
+        let local = rails.filter { selectedRail == nil || selectedRail == $0.id }.flatMap { rail in
+            rail.metas.map { MetaNavigation(meta: $0, base: rail.base, source: .home) }
+        }
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trending + local).filter {
+            $0.meta.type == kind.harborType &&
+                (needle.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(needle)) &&
+                ids.insert($0.meta.id).inserted
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HarborPageHeader(title: title)
+                    HarborSearchField(prompt: title, text: $query)
+                    if !rails.isEmpty {
+                        Menu {
+                            Button { selectedRail = nil } label: {
+                                Label(HarborLocalization.text("All"), systemImage: selectedRail == nil ? "checkmark" : "square.grid.2x2")
+                            }
+                            ForEach(rails) { rail in
+                                Button { selectedRail = rail.id } label: {
+                                    Label(HarborLocalization.text(rail.title), systemImage: selectedRail == rail.id ? "checkmark" : "film")
+                                }
+                            }
+                        } label: {
+                            Label(rails.first(where: { $0.id == selectedRail }).map { HarborLocalization.text($0.title) }
+                                  ?? HarborLocalization.text("All"), systemImage: "line.3.horizontal.decrease")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: Theme.touchTarget)
+                                .harborControlSurface()
+                        }
+                    }
+                    if items.isEmpty {
+                        if catalog.isLoading || tmdb.isLoadingHome {
+                            ProgressView().frame(maxWidth: .infinity, minHeight: 180)
+                        } else {
+                            ContentUnavailableCompat(icon: "film", title: HarborLocalization.text("No results"), message: "")
+                        }
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 108, maximum: 164), spacing: 12)], spacing: 18) {
+                            ForEach(items, id: \.meta.id) { navigation in
+                                NavigationLink(value: navigation) {
+                                    PosterCard(meta: navigation.meta, width: 106)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(Theme.contentPadding)
+            }
+            .background(Theme.background)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: MetaNavigation.self) { DetailView(nav: $0) }
+            .task(id: [String(active), settings.apiKey, region]) {
+                guard active else { return }
+                async let browse: Void = catalog.loadIfNeeded()
+                async let trending: Void = tmdb.loadHome(apiKey: settings.apiKey, region: region)
+                _ = await (browse, trending)
+            }
+        }
+    }
+}

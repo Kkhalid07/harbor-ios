@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DebridSetupView: View {
+    @Environment(\.harborTabActive) private var active
     @ObservedObject private var manager = AddonManager.shared
 
     @State private var keys: [DebridProvider: String] = [:]
@@ -83,8 +84,8 @@ struct DebridSetupView: View {
             loadKeys()
             AnalyticsService.shared.setCurrentScreen(.debridSetup, screenClass: "DebridSetupView")
         }
-        .task {
-            if let authKey = AuthStore.shared.authKey {
+        .task(id: active) {
+            if active, let authKey = AuthStore.shared.authKey {
                 await manager.reload(authKey: authKey)
             }
         }

@@ -26,6 +26,14 @@ struct LoginView: View {
 
             ScrollView {
                 VStack(spacing: 26) {
+                    HStack {
+                        HarborWordmark(compact: true)
+                        Spacer(minLength: 12)
+                        HarborLanguagePicker()
+                            .padding(.horizontal, 9)
+                            .frame(minHeight: Theme.touchTarget)
+                            .harborControlSurface()
+                    }
                     header
                     form
                     if let errorMessage {
@@ -38,8 +46,9 @@ struct LoginView: View {
                             .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
                     }
                     footnote
-                    HarborLanguagePicker()
                 }
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
                 .id(locale.identifier)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 28)
@@ -51,24 +60,16 @@ struct LoginView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 13) {
-            HarborWordmark()
-                .scaleEffect(1.2)
-                .padding(.bottom, 20)
-            Text(HarborLocalization.text("WELCOME ABOARD"))
-                .font(.system(size: 9, weight: .heavy))
-                .tracking(2.4)
-                .foregroundColor(Theme.accent)
+        VStack(alignment: .leading, spacing: 12) {
             Text(HarborLocalization.text("Your watchlist.\nYour streams. One harbor."))
-                .font(.system(size: 31, weight: .bold, design: .serif))
-                .tracking(-0.8)
-                .multilineTextAlignment(.center)
+                .font(Theme.pageTitle)
+                .accessibilityAddTraits(.isHeader)
             Text(HarborLocalization.text("Sign in with Stremio to sync your library and installed addons."))
                 .font(.subheadline)
-                .foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.textSecondary)
         }
-        .padding(.top, 54)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 18)
     }
 
     private var form: some View {

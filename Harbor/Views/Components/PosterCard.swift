@@ -46,10 +46,10 @@ struct PosterCard: View {
                     HStack(spacing: 3) {
                         Text("IMDb")
                             .font(.system(size: 7, weight: .black))
-                            .foregroundColor(.black)
+                            .foregroundColor(.white)
                             .padding(.horizontal, 3)
                             .padding(.vertical, 2)
-                            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 2))
+                            .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 2))
                         Text(rating)
                             .font(.system(size: 9, weight: .bold))
                             .foregroundColor(.white)

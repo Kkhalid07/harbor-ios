@@ -4,6 +4,17 @@ final class ExperienceGalleryTests: XCTestCase {
     func testEnglishExperienceGallery() { captureGallery(language: "en") }
     func testArabicExperienceGallery() { captureGallery(language: "ar") }
 
+    func testLegacyNavigationGallery() {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        defer { app.terminate() }
+        for language in ["en", "ar"] {
+            launch(app, language: language)
+            guard wait(app.buttons["harbor.tab.home"]), wait(app.buttons["harbor.tab.series"]) else { return }
+            capture("\(language)-Navigation-\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)", app)
+        }
+    }
+
     private func captureGallery(language: String) {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait
@@ -12,9 +23,29 @@ final class ExperienceGalleryTests: XCTestCase {
             XCUIDevice.shared.orientation = .portrait
         }
 
+        launch(app, language: language, signedIn: false)
+        guard wait(app.textFields.firstMatch), wait(app.secureTextFields.firstMatch) else { return }
+        capture("\(language)-Login", app)
+
         launch(app, language: language)
         guard wait(app.buttons["harbor.tab.home"]) else { return }
-        capture("\(language)-Home", app)
+        let home = app.buttons["harbor.tab.home"]
+        let settings = app.buttons["harbor.tab.settings"]
+        guard wait(settings) else { return }
+        if language == "ar" {
+            XCTAssertGreaterThan(home.frame.midX, settings.frame.midX)
+        } else {
+            XCTAssertLessThan(home.frame.midX, settings.frame.midX)
+        }
+        XCTAssertLessThanOrEqual(home.frame.maxY, app.windows.firstMatch.frame.maxY)
+        capture("\(language)-Home-Navigation", app)
+        for tab in ["movies", "series"] {
+            let button = app.buttons["harbor.tab.\(tab)"]
+            guard wait(button) else { return }
+            button.tap()
+            XCTAssertTrue(button.isSelected)
+            capture("\(language)-\(tab)-Tab", app)
+        }
         app.buttons["harbor.tab.discover"].tap()
         guard wait(element("harbor.discover.header", in: app)) else { return }
         capture("\(language)-Discover", app)
@@ -77,9 +108,10 @@ final class ExperienceGalleryTests: XCTestCase {
         }
     }
 
-    private func launch(_ app: XCUIApplication, language: String, fixture: String? = nil) {
+    private func launch(_ app: XCUIApplication, language: String, fixture: String? = nil, signedIn: Bool = true) {
         app.terminate()
-        app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", language]
+        app.launchArguments = ["-HarborDesignGallery", "-harbor.language", language]
+        if signedIn { app.launchArguments.append("-HarborUITestSignedIn") }
         if let fixture { app.launchArguments += ["-HarborFixture", fixture] }
         app.launch()
     }
