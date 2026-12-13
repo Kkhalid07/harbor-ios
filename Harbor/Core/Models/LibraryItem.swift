@@ -162,7 +162,7 @@ extension LibraryItem {
     func asMeta() -> Meta {
         Meta(
             id: id,
-            type: type == "series" ? "series" : "movie",
+            type: type,
             name: name,
             poster: poster,
             background: background,

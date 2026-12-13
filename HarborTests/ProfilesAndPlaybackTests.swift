@@ -2,6 +2,23 @@ import XCTest
 @testable import Harbor
 
 final class ProfilesAndPlaybackTests: XCTestCase {
+    func testLegacyProfileDecodesWithoutContentSettings() throws {
+        let original = HarborProfile(id: HarborProfile.primaryID, name: "Old", symbol: "person.fill", palette: 0)
+        let encoded = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(HarborProfile.self, from: encoded)
+        XCTAssertEqual(decoded.enabledKinds, [.cinema])
+        XCTAssertEqual(decoded.id, original.id)
+    }
+
+    func testCustomProfileAndLiveTargetsPreserveSemantics() throws {
+        let profile = HarborProfile(id: UUID(), name: "Mixed", symbol: "book", palette: 0,
+                                    contentKind: .custom, customKinds: [.reading, .live])
+        let decoded = try JSONDecoder().decode(HarborProfile.self, from: JSONEncoder().encode(profile))
+        XCTAssertEqual(decoded.enabledKinds, [.reading, .live])
+        let channel = StreamTarget(metaId: "channel", type: "channel", title: "Channel",
+                                   videoId: nil, base: nil, metaName: "Channel", poster: nil, background: nil)
+        XCTAssertTrue(channel.isLive)
+    }
     @MainActor
     func testExistingKeysStayWithPrimaryProfileAndNewProfileRestores() throws {
         let name = "HarborProfileTests.\(UUID())"

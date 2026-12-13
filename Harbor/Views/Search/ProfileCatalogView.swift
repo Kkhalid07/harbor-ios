@@ -135,23 +135,36 @@ private struct ProfileReaderView: View {
     let base: String?
     @StateObject private var engine = StreamEngine()
     @State private var chapter: MetaVideo?
+    @State private var selectedDocument: URL?
+    @State private var restored = false
+    @ObservedObject private var library = LibraryStore.shared
     @State private var document: Document?
     @State private var unavailable = false
     @ScaledMetric(relativeTo: .body) private var textSize = 17.0
 
     private enum Document { case text(String), image(UIImage) }
 
+    private var chapterKey: String {
+        HarborProfiles.scoped("harbor.reader." + (AuthStore.shared.user?.id ?? "unverified") + "." + meta.type + "." + meta.id)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(meta.videos ?? []) { video in
-                    Button(video.displayTitle) { chapter = video; document = nil; unavailable = false }
+                    Button(video.displayTitle) {
+                        selectedDocument = nil
+                        chapter = video
+                        document = nil
+                        unavailable = false
+                        UserDefaults.standard.set(video.id, forKey: chapterKey)
+                    }
                 }
                 if engine.isLoading { ProgressView() }
                 ForEach(engine.streams.filter(\.playable)) { entry in
                     if let request = try? StreamPlaybackRequest.resolve(entry.raw).get() {
                         Button(entry.raw.addonName ?? HarborLocalization.text("Addon")) {
-                            Task { await open(request.url) }
+                            selectedDocument = request.url
                         }
                     }
                 }
@@ -166,6 +179,25 @@ private struct ProfileReaderView: View {
         }
         .background(Color.black)
         .navigationTitle(meta.name)
+        .toolbar {
+            Button {
+                guard let key = AuthStore.shared.authKey else { return }
+                Task { await library.toggleBookmark(authKey: key, meta: meta) }
+            } label: {
+                Image(systemName: library.item(id: meta.id)?.isBookmarked == true ? "bookmark.fill" : "bookmark")
+            }
+            .accessibilityLabel(HarborLocalization.text("Library"))
+        }
+        .onAppear {
+            guard !restored else { return }
+            restored = true
+            let stored = UserDefaults.standard.string(forKey: chapterKey)
+            chapter = meta.videos?.first { $0.id == stored }
+        }
+        .task(id: selectedDocument) {
+            guard let selectedDocument else { return }
+            await open(selectedDocument)
+        }
         .task(id: chapter?.id) {
             await engine.load(target: StreamTarget(metaId: meta.id, type: meta.type, title: meta.name,
                                                   videoId: chapter?.id, base: base, metaName: meta.name,
@@ -189,6 +221,7 @@ private struct ProfileReaderView: View {
                 guard data.count < 8 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
                 data.append(byte)
             }
+            guard !Task.isCancelled else { return }
             if type == "text/plain", let text = String(data: data, encoding: .utf8) { document = .text(text) }
             else if type != "text/plain", let image = UIImage(data: data) { document = .image(image) }
             else { throw URLError(.cannotDecodeContentData) }
