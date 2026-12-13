@@ -57,6 +57,8 @@ struct StreamTarget: Hashable {
         hasher.combine(playbackSessionId)
     }
 
+    var isLive: Bool { ["tv", "channel"].contains(type.lowercased()) }
+
     var episodeCoordinates: EpisodeCoordinates? { EpisodeCoordinates(videoID: videoId) }
     var seasonNumber: Int? { analyticsSeasonNumber ?? episodeCoordinates?.season }
     var episodeNumber: Int? { analyticsEpisodeNumber ?? episodeCoordinates?.episode }

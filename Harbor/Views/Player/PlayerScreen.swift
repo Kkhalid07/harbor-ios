@@ -1,7 +1,12 @@
+import OSLog
 import SwiftUI
 import UIKit
 
 struct PlayerScreen: View {
+    private static let startupLog = Logger(subsystem: "site.harbor.ios", category: "playback-startup")
+    private let sourceSelectedAt: Date
+    @State private var startupClock: TimeInterval?
+    @State private var playbackGeneration: UUID?
     let streamURL: URL
     let userAgent: String?
     let onReloadSources: (() -> Void)?
@@ -42,6 +47,7 @@ struct PlayerScreen: View {
         onReloadSources: (() -> Void)? = nil
     ) {
         self.streamURL = streamURL
+        self.sourceSelectedAt = playbackRequestedAt
         self.userAgent = userAgent
         self.onReloadSources = onReloadSources
         _activeTitle = State(initialValue: title)
@@ -148,6 +154,12 @@ struct PlayerScreen: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear { begin() }
+        .onChange(of: player.hasRenderedVideoFrame) { rendered in
+            guard rendered, let startupClock else { return }
+            let playerMs = Int((ProcessInfo.processInfo.systemUptime - startupClock) * 1_000)
+            let selectionMs = max(0, Int(Date().timeIntervalSince(sourceSelectedAt) * 1_000))
+            Self.startupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")
+        }
         .onDisappear {
             controlsHideTask?.cancel()
             nextPlaybackTask?.cancel()
@@ -189,11 +201,13 @@ struct PlayerScreen: View {
         guard !resumeApplied else { return }
         resumeApplied = true
         playbackAuthKey = AuthStore.shared.authKey
+        playbackGeneration = AuthStore.shared.generation
 
         AnalyticsService.shared.setCurrentScreen(.player, screenClass: "PlayerScreen")
         let resume = resumeContext()
         analyticsSession.prepareForResume(offset: resume.offset, knownDuration: resume.duration)
         analyticsSession.begin()
+        startupClock = ProcessInfo.processInfo.systemUptime
         player.load(url: streamURL, startAt: resume.offset, userAgent: userAgent)
 
         scheduleControlsHide()
@@ -201,7 +215,7 @@ struct PlayerScreen: View {
     }
 
     private func resumeContext() -> (offset: TimeInterval, duration: TimeInterval) {
-        guard let item = LibraryStore.shared.item(id: activeTarget.metaId),
+        guard !activeTarget.isLive, let item = LibraryStore.shared.item(id: activeTarget.metaId),
               let state = item.state else { return (0, 0) }
         let sameVideo: Bool
         if let videoId = activeTarget.videoId {
@@ -327,6 +341,7 @@ struct PlayerScreen: View {
     }
 
     private func persistProgress(force: Bool) {
+        guard !activeTarget.isLive, AuthStore.shared.generation == playbackGeneration else { return }
         guard player.duration > 5, player.state != .errored else { return }
         guard !markedWatched else { return }
         guard force || player.currentTime > 5 else { return }
