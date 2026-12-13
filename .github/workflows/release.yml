@@ -155,12 +155,16 @@ jobs:
           path: ~/Library/Developer/Xcode/DerivedData/HarborCI/SourcePackages
           key: ${{ steps.swift-packages-cache.outputs.cache-primary-key }}
 
+      - name: Prepare playback test media
+        run: |
+          # Regenerate with .github/scripts/playback-fixtures.sh.
+          printf '%s  %s\n' '2625a6e0bf9b03cb90767c3c4e2e04084a100b48b62e81263214312eec4159aa' '.github/fixtures/harbor-playback.zip' | shasum -a 256 -c -
+          mkdir -p build/playback-media
+          unzip -qo .github/fixtures/harbor-playback.zip -d build/playback-media
+
       - name: Run tests
         run: |
           set -o pipefail
-          if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
-          mkdir -p build
-          bash .github/scripts/playback-fixtures.sh build/playback-media
           python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
