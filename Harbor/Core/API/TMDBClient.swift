@@ -143,6 +143,25 @@ final class TMDBClient: @unchecked Sendable {
     }
 
 
+    func similarTitles(apiKey: String, meta: Meta) async throws -> [Meta] {
+        let language = HarborLanguage.stored().tmdbLanguage
+        var reference = TMDBReference(metaID: meta.id)
+        if reference == nil, meta.id.range(of: "^tt[0-9]+$", options: .regularExpression) != nil {
+            let matches: TMDBExternalMatch = try await request(
+                path: "find/\(meta.id)", apiKey: apiKey,
+                parameters: ["external_source": "imdb_id", "language": language]
+            )
+            let kind: TMDBMediaKind = meta.type == "series" ? .series : .movie
+            if let match = (kind == .series ? matches.series : matches.movies).first {
+                reference = TMDBReference(kind: kind, id: match.id)
+            }
+        }
+        guard let reference else { return [] }
+        return try await catalog(path: "\(reference.kind.rawValue)/\(reference.id)/similar",
+                                 apiKey: apiKey, parameters: ["page": "1"],
+                                 language: language, kind: reference.kind)
+    }
+
     func detailMeta(apiKey: String, meta: Meta) async throws -> Meta {
         let language = HarborLanguage.stored().tmdbLanguage
         let reference: TMDBReference

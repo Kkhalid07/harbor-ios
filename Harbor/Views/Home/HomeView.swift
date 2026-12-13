@@ -15,6 +15,8 @@ struct HomeView: View {
     @State private var featuredIndex = 0
     @State private var path = NavigationPath()
     @State private var pendingHero: MetaNavigation?
+    @State private var similarTitles: [Meta] = []
+    @State private var suggestionRefresh = UUID()
 
     private var adaptiveLayout: HarborAdaptiveLayout {
         .resolve(
@@ -71,8 +73,15 @@ struct HomeView: View {
                             TopTenRailRow(rail: firstRail)
                         }
 
-                        ForEach(Array(catalog.rails.dropFirst())) { rail in
-                            RailRow(rail: rail)
+                        let series = suggestions(type: "series")
+                        let movies = suggestions(type: "movie")
+                        if !series.isEmpty {
+                            AdaptiveMediaRail(title: HarborLocalization.text("Series you may like"),
+                                              metas: series, source: .home)
+                        }
+                        if !movies.isEmpty {
+                            AdaptiveMediaRail(title: HarborLocalization.text("Movies you may like"),
+                                              metas: movies, source: .home)
                         }
                     }
                 }
@@ -86,6 +95,7 @@ struct HomeView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable {
+                suggestionRefresh = UUID()
                 await catalog.load(forceAddonRefresh: true)
                 await tmdbCatalog.loadHome(
                     apiKey: tmdbSettings.apiKey,
@@ -105,6 +115,15 @@ struct HomeView: View {
                 await catalog.loadIfNeeded()
                 if let authKey = AuthStore.shared.authKey {
                     await LibraryStore.shared.refresh(authKey: authKey)
+                }
+            }
+            .task(id: suggestionRequestKey) {
+                guard active, tmdbSettings.hasAPIKey else { return }
+                await refreshSuggestions()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    await refreshSuggestions()
                 }
             }
             .onChange(of: active) { if !$0 { pendingHero = nil } }
@@ -132,6 +151,50 @@ struct HomeView: View {
                 AnalyticsService.shared.setCurrentScreen(.home, screenClass: "HomeView")
             }
         }
+    }
+
+    private var recommendationSeeds: [LibraryItem] {
+        library.items.filter { $0.isBookmarked || $0.isContinueWatching || $0.isWatchedFlagged }
+            .sorted { $0.sortTimestamp > $1.sortTimestamp }
+    }
+
+    private var suggestionRequestKey: String {
+        [String(active), String(tmdbSettings.hasAPIKey), suggestionRefresh.uuidString]
+            .joined(separator: "|") + recommendationSeeds.prefix(8).map { $0.id + $0.mtime }.joined(separator: "|")
+    }
+
+    private func refreshSuggestions() async {
+        let generation = AuthStore.shared.generation
+        let cacheKey = HarborProfiles.scoped("harbor.similar.v1." + (AuthStore.shared.user?.id ?? "unverified"))
+        if similarTitles.isEmpty, let data = UserDefaults.standard.data(forKey: cacheKey),
+           let snapshot = try? JSONDecoder().decode([Meta].self, from: data) {
+            similarTitles = snapshot
+        }
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        guard !Task.isCancelled else { return }
+        let key = tmdbSettings.apiKey
+        var results: [Meta] = []
+        for kind in ["series", "movie"] {
+            for seed in recommendationSeeds.filter({ $0.type == kind }).prefix(2) {
+                guard !Task.isCancelled, generation == AuthStore.shared.generation else { return }
+                if let matches = try? await TMDBClient.shared.similarTitles(apiKey: key, meta: seed.asMeta()) {
+                    results += matches.prefix(8)
+                }
+            }
+        }
+        guard !Task.isCancelled, generation == AuthStore.shared.generation,
+              key == tmdbSettings.apiKey, !results.isEmpty else { return }
+        similarTitles = results
+        if let data = try? JSONEncoder().encode(results) { UserDefaults.standard.set(data, forKey: cacheKey) }
+    }
+
+    private func suggestions(type: String) -> [Meta] {
+        let existing = Set(recommendationSeeds.map(\.id))
+        let fallbacks = tmdbCatalog.homeTrending + catalog.rails.flatMap(\.metas)
+        var seen = Set<String>()
+        return Array((similarTitles + fallbacks).lazy.filter {
+            $0.type == type && !existing.contains($0.id) && seen.insert($0.id).inserted
+        }.prefix(12))
     }
 
     private var homeHeader: some View {
