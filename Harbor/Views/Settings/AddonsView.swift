@@ -10,7 +10,7 @@ struct AddonsView: View {
             HarborPageHeader(
                 title: HarborLocalization.text("Addons"),
                 eyebrow: HarborLocalization.text("Extend Harbor"),
-                subtitle: HarborLocalization.text("Everything installed in your Stremio collection")
+                subtitle: HarborLocalization.text("Profile addons")
             )
             .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
             .listRowBackground(Color.clear)
@@ -39,6 +39,20 @@ struct AddonsView: View {
                 } else {
                     ForEach(manager.cloudAddons) { addon in
                         addonRow(addon)
+                            .swipeActions(edge: .leading) {
+                                let disabled = manager.disabledIDs.contains(addon.id)
+                                Button {
+                                    manager.setEnabled(disabled, for: addon)
+                                } label: {
+                                    Image(systemName: disabled ? "checkmark.circle" : "pause.circle")
+                                }
+                                .accessibilityLabel(HarborLocalization.text(disabled ? "Enable addon" : "Disable addon"))
+                            }
+                    }
+                    .onMove { offsets, destination in
+                        var reordered = manager.cloudAddons
+                        reordered.move(fromOffsets: offsets, toOffset: destination)
+                        manager.setOrder(reordered)
                     }
                 }
             }
@@ -62,7 +76,7 @@ struct AddonsView: View {
             .listRowBackground(Theme.surface)
 
             Section {
-                Text(HarborLocalization.text("Addons installed or configured in Stremio on your PC sync here automatically. Add a URL only when the addon is not already in your Stremio account."))
+                Text(HarborLocalization.text("Changes to addons affect this profile only."))
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)
             }
@@ -73,6 +87,7 @@ struct AddonsView: View {
             .scrollContentBackground(.hidden)
         .background(Theme.background)
         .tint(Theme.accent)
+        .toolbar { EditButton() }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .harborNavigationChrome()

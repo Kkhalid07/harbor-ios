@@ -36,12 +36,11 @@ final class CatalogStore: ObservableObject {
         }
 
         loadTask?.task.cancel()
-        let existing = loadedAuthKey == authKey ? addons : []
         loadGeneration &+= 1
         let generation = loadGeneration
         let task = Task<[Addon], Never> { @MainActor [weak self] in
             guard let self else { return [] }
-            return await self.fetchAddons(authKey: authKey, existing: existing)
+            return await self.fetchAddons(authKey: authKey)
         }
         loadTask = InFlightLoad(key: key, generation: generation, task: task)
         let result = await task.value
@@ -51,27 +50,11 @@ final class CatalogStore: ObservableObject {
         return result
     }
 
-    private func fetchAddons(authKey: String?, existing: [Addon]) async -> [Addon] {
-        var collected: [Addon] = []
-        if let authKey {
-            do {
-                collected = try await AddonClient.shared.addonCollection(authKey: authKey)
-                guard !Task.isCancelled, authKey == AuthStore.shared.authKey else { return [] }
-                errorMessage = nil
-                AddonManager.shared.applySyncedAddons(collected, authKey: authKey)
-            } catch {
-                guard !Task.isCancelled, authKey == AuthStore.shared.authKey else { return [] }
-                errorMessage = error.localizedDescription
-                // A transient refresh failure should not discard a collection
-                // that was already synced during this session.
-                collected = AddonManager.shared.cloudAddons
-                if collected.isEmpty {
-                    collected = existing.filter { $0.manifest.id != Cinemeta.manifest.id }
-                }
-            }
-        } else {
-            errorMessage = nil
-        }
+    private func fetchAddons(authKey: String?) async -> [Addon] {
+        if let authKey { await AddonManager.shared.reload(authKey: authKey) }
+        guard !Task.isCancelled, authKey == AuthStore.shared.authKey else { return [] }
+        var collected = AddonManager.shared.enabledAddons
+        errorMessage = AddonManager.shared.errorMessage
         let cinemeta = Addon(
             transportUrl: AddonClient.cinemetaBase + "/manifest.json",
             manifest: Cinemeta.manifest,

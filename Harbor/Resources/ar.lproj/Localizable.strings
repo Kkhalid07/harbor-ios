@@ -338,3 +338,7 @@
 "Other audio is playing." = "يُشغّل صوت آخر حاليًا.";
 "The opening sound could not be played." = "تعذّر تشغيل صوت الافتتاح.";
 "Profiles share one Stremio account. Libraries and progress stay on this device." = "تستخدم الملفات حساب Stremio واحدًا، وتُحفظ المكتبات والتقدم على هذا الجهاز.";
+"Changes to addons affect this profile only." = "تغييرات الإضافات تخص هذا الملف فقط.";
+"Disable addon" = "تعطيل الإضافة";
+"Enable addon" = "تفعيل الإضافة";
+"Profile addons" = "إضافات الملف الشخصي";

@@ -338,3 +338,7 @@
 "Other audio is playing." = "Other audio is playing.";
 "The opening sound could not be played." = "The opening sound could not be played.";
 "Profiles share one Stremio account. Libraries and progress stay on this device." = "Profiles share one Stremio account. Libraries and progress stay on this device.";
+"Changes to addons affect this profile only." = "Changes to addons affect this profile only.";
+"Disable addon" = "Disable addon";
+"Enable addon" = "Enable addon";
+"Profile addons" = "Profile addons";
