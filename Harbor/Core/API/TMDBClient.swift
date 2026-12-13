@@ -74,6 +74,18 @@ final class TMDBClient: @unchecked Sendable {
         )
     }
 
+    func serviceBackdrop(apiKey: String, provider: TMDBStreamingProvider, region: String) async throws -> URL? {
+        let selectedRegion = Self.normalizedRegion(region)
+        let titles = try await catalog(
+            path: "discover/movie", apiKey: apiKey,
+            parameters: ["page": "1", "sort_by": "popularity.desc", "watch_region": selectedRegion,
+                         "with_watch_monetization_types": "flatrate",
+                         "with_watch_providers": provider.providerIDs.map(String.init).joined(separator: "|")],
+            language: "en-US", kind: .movie
+        )
+        return titles.prefix(8).compactMap { $0.background.flatMap(URL.init(string:)) }.first
+    }
+
     func serviceCatalog(
         apiKey: String,
         provider: TMDBStreamingProvider,

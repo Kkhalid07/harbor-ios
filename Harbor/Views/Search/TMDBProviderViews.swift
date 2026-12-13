@@ -23,7 +23,8 @@ struct TMDBStreamingProvidersRow: View {
                         } label: {
                             TMDBProviderCard(
                                 provider: provider,
-                                logo: provider.providerIDs.compactMap { logos[$0] }.first
+                                logo: provider.providerIDs.compactMap { logos[$0] }.first,
+                                apiKey: settings.apiKey, region: region
                             )
                         }
                         .buttonStyle(.plain)
@@ -50,6 +51,17 @@ struct TMDBStreamingProvidersRow: View {
 private struct TMDBProviderCard: View {
     let provider: TMDBStreamingProvider
     let logo: URL?
+    let apiKey: String
+    let region: String
+    @Environment(\.harborTabActive) private var active
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var backdrop: URL?
+    @State private var zoom = false
+    @State private var loadedRegion: String?
+
+    private var mayAnimate: Bool { active && scenePhase == .active && !reduceMotion && !lowPower }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -69,10 +81,37 @@ private struct TMDBProviderCard: View {
         .frame(width: horizontalSizeClass == .regular ? 230 : 176,
                height: horizontalSizeClass == .regular ? 129 : 99)
         .background {
-            LinearGradient(
-                colors: [Color(harborHex: provider.tintHex).opacity(0.30), Theme.surface],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
+            GeometryReader { geometry in
+                ZStack {
+                    Theme.surface
+                    HarborArtwork(url: backdrop, pointLimit: 260) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .scaleEffect(zoom ? 1.09 : 1)
+                    LinearGradient(
+                        colors: [Color(harborHex: provider.tintHex).opacity(0.3), .black.opacity(0.82)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                }
+                .clipped()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .onDisappear { zoom = false }
+        .task(id: [region, String(active), String(apiKey.isEmpty)]) {
+            guard active, !apiKey.isEmpty, loadedRegion != region else { return }
+            let image = try? await TMDBClient.shared.serviceBackdrop(apiKey: apiKey, provider: provider, region: region)
+            guard !Task.isCancelled else { return }
+            withAnimation(mayAnimate ? .easeOut(duration: 0.35) : nil) { backdrop = image }
+            if image != nil { loadedRegion = region }
+        }
+        .task(id: mayAnimate && backdrop != nil) {
+            zoom = false
+            guard mayAnimate, backdrop != nil else { return }
+            withAnimation(.easeInOut(duration: 9)) { zoom = true }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .contentShape(Rectangle())
