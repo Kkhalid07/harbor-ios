@@ -40,13 +40,24 @@ struct RootView: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.locale) private var locale
     @State private var selection: HarborTab = .home
+    @State private var selectedForSession = false
 
     var body: some View {
-        if auth.isSignedIn {
+        if auth.isSignedIn && !selectedForSession && !skipsPickerForExistingTestFixtures {
+            HarborProfilesSheet(onSelection: { selectedForSession = true })
+        } else if auth.isSignedIn {
             HarborTabs(selection: $selection).id(profiles.activeID.uuidString + locale.identifier)
         } else {
             LoginView().id(profiles.activeID)
         }
+    }
+    private var skipsPickerForExistingTestFixtures: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-HarborUITestSignedIn")
+            && !ProcessInfo.processInfo.arguments.contains("-HarborTestProfilePicker")
+        #else
+        false
+        #endif
     }
 }
 

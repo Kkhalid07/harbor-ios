@@ -1,3 +1,6 @@
+## Use one Stremio session and preserve local profile libraries
+أضيف حساب رئيسي واختيار عند بدء الجلسة ومكتبة محلية مع استيراد أحادي من جلسات قديمة محفوظة. فحص diff فقط؛ الاختبارات الجهازية وأنواع الملفات وإدارة الإضافات ما زالت تتطلب التنفيذ أو التحقق.
+
 # ترقية multimedia-profiles
 بدأ الفرع من d76bc5e وحافظ على 316a1ac و1f9a60d. المرحلة الأولى: تعديل HarborLaunchOverlay.swift وSettingsView.swift وملفي الترجمة وProfilesAndPlaybackTests.swift وإضافة HarborLaunchCue.wav. جرى تجهيز المورد وزر المعاينة والتهيئة الصريحة للصوت؛ التحقق السمعي على الجهاز معلق.
 

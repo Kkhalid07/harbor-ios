@@ -33,7 +33,8 @@ private extension HarborProfile {
     }
 }
 
-private struct HarborProfilesSheet: View {
+struct HarborProfilesSheet: View {
+    var onSelection: (() -> Void)? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
@@ -54,8 +55,8 @@ private struct HarborProfilesSheet: View {
                             Button {
                                 if editing { editor = Editor(profile: profile) }
                                 else {
-                                    dismiss()
                                     AuthStore.shared.switchProfile(to: profile.id)
+                                    if let onSelection { onSelection() } else { dismiss() }
                                 }
                             } label: {
                                 tile(profile)
@@ -85,7 +86,7 @@ private struct HarborProfilesSheet: View {
                         Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
                     }
-                    Text(HarborLocalization.text("Use a different Stremio account for each profile to keep libraries and watch history separate."))
+                    Text(HarborLocalization.text("Profiles share one Stremio account. Libraries and progress stay on this device."))
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -97,7 +98,7 @@ private struct HarborProfilesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(HarborLocalization.text("Close")) { dismiss() }
+                    if onSelection == nil { Button(HarborLocalization.text("Close")) { dismiss() } }
                 }
             }
             .sheet(item: $editor) { item in HarborProfileEditor(profile: item.profile) }

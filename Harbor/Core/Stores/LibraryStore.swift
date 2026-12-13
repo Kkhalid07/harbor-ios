@@ -12,7 +12,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var errorMessage: String?
 
-    private var mutationTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    private var loadedKey: String?
     private var metadataTask: Task<Void, Never>?
     private var itemsById: [String: LibraryItem] = [:]
     private var continueWatchingCache: [LibraryItem] = []
@@ -21,10 +21,9 @@ final class LibraryStore: ObservableObject {
     private init() {}
 
     func reset() {
-        mutationTasks.values.forEach { $0.task.cancel() }
+        loadedKey = nil
         metadataTask?.cancel()
         metadataTask = nil
-        mutationTasks = [:]
         items = []
         isLoading = false
         lastSync = nil
@@ -57,37 +56,50 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Sync
 
-    func refresh(authKey: String, force: Bool = false) async {
-        guard AuthStore.shared.authKey == authKey, !Task.isCancelled, !isLoading else { return }
-        let generation = AuthStore.shared.generation
-        if !force, let lastSync, Date().timeIntervalSince(lastSync) < 60 { return }
-        isLoading = true
-        errorMessage = nil
-        defer {
-            if AuthStore.shared.generation == generation { isLoading = false }
+    private func openLocalLibrary() -> String {
+        let account = AuthStore.shared.user?.id ?? "unverified"
+        let key = HarborProfiles.scoped("harbor.local-library.v1." + account)
+        if loadedKey != key {
+            loadedKey = key
+            items = UserDefaults.standard.data(forKey: key).flatMap {
+                try? JSONDecoder().decode([LibraryItem].self, from: $0)
+            } ?? []
         }
+        return key
+    }
 
+    private func persist(_ entries: [LibraryItem], key: String) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+        items = entries
+    }
+
+    func refresh(authKey: String, force: Bool = false) async {
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey, AuthStore.shared.user != nil else { return }
+        let key = openLocalLibrary()
+        let profile = HarborProfiles.shared.activeID
+        let importKey = key + ".imported"
+        if UserDefaults.standard.bool(forKey: importKey) || isLoading {
+            return
+        }
+        guard let sourceKey = profile == HarborProfile.primaryID ? authKey : AuthStore.shared.legacySession(for: profile) else { return }
+        let generation = AuthStore.shared.generation
+        isLoading = true
+        defer { if AuthStore.shared.generation == generation { isLoading = false } }
         do {
-            // This is Stremio's full-library pull contract. datastoreMeta
-            // returns heterogeneous [id, millisecondTimestamp] tuples and is
-            // intended for clients that maintain their own incremental cache.
             let response: LossyArray<LibraryItem> = try await AuthStore.shared.withProfileRequest {
-                try await StremioAPI.shared.call(
-                    "datastoreGet",
-                    body: [
-                        "authKey": authKey,
-                        "collection": "libraryItem",
-                        "ids": [],
-                        "all": true,
-                    ]
-                )
+                try await StremioAPI.shared.call("datastoreGet", body: [
+                    "authKey": sourceKey, "collection": "libraryItem", "ids": [], "all": true
+                ])
             }
-            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
-            items = response.elements
+            guard !Task.isCancelled, AuthStore.shared.generation == generation, loadedKey == key else { return }
+            let localIDs = Set(items.map(\.id))
+            persist(items + response.elements.filter { !localIDs.contains($0.id) }, key: key)
+            UserDefaults.standard.set(true, forKey: importKey)
+            errorMessage = nil
             lastSync = Date()
             scheduleMetadataEnrichment(authKey: authKey)
         } catch {
-            // Keep stale data and allow the next refresh to retry immediately.
             if !Task.isCancelled, AuthStore.shared.generation == generation {
                 errorMessage = error.localizedDescription
             }
@@ -155,7 +167,7 @@ final class LibraryStore: ObservableObject {
                 changed = true
             }
         }
-        if changed { items = updated }
+        if changed, let loadedKey { persist(updated, key: loadedKey) }
     }
 
     // MARK: - Mutations
@@ -192,51 +204,11 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// Fetch-or-create the cloud item, apply mutation, persist via datastorePut,
-    /// and update local cache optimistically.
-    private func mutate(
-        authKey: String,
-        id: String,
-        change: @escaping (inout LibraryItem) -> Void
-    ) async {
-        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
-        let generation = AuthStore.shared.generation
-        let previous = mutationTasks[id]?.task
-        let token = UUID()
-        let task = Task { @MainActor in
-            await previous?.value
-            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
-            await performMutation(authKey: authKey, id: id, change: change)
-        }
-        mutationTasks[id] = (token, task)
-        await task.value
-        if mutationTasks[id]?.token == token {
-            mutationTasks[id] = nil
-        }
-    }
-
-    private func performMutation(
-        authKey: String,
-        id: String,
-        change: @escaping (inout LibraryItem) -> Void
-    ) async {
-        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
-        let generation = AuthStore.shared.generation
+    private func mutate(authKey: String, id: String, change: (inout LibraryItem) -> Void) async {
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey, AuthStore.shared.user != nil else { return }
+        let key = openLocalLibrary()
         let now = HarborDate.timestamp()
-        var target = item(id: id)
-
-        if target == nil {
-            // Pull from cloud before creating fresh (another device may have it).
-            let remote: LossyArray<LibraryItem>? = try? await AuthStore.shared.withProfileRequest {
-                try await StremioAPI.shared.call(
-                    "datastoreGet",
-                    body: ["authKey": authKey, "collection": "libraryItem", "ids": [id], "all": false]
-                )
-            }
-            target = remote?.elements.first
-        }
-
-        guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
+        let target = item(id: id)
         var item = target ?? LibraryItem(
             id: id,
             type: "movie",
@@ -258,33 +230,12 @@ final class LibraryStore: ObservableObject {
         if item.behaviorHints == nil { item.behaviorHints = LibraryBehaviorHints() }
         if item.posterShape == nil { item.posterShape = "poster" }
 
-        do {
-            // JSONSerialization cannot encode an arbitrary Codable struct
-            // embedded in [String: Any], so bridge it through JSONEncoder.
-            let object = try JSONObject.encode(item)
-            try await AuthStore.shared.withProfileRequest {
-                try await StremioAPI.shared.callIgnoringResult(
-                    "datastorePut",
-                    body: [
-                        "authKey": authKey,
-                        "collection": "libraryItem",
-                        "changes": [object],
-                    ]
-                )
-            }
-
-            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
-            errorMessage = nil
-            if let index = items.firstIndex(where: { $0.id == id }) {
-                items[index] = item
-            } else {
-                items.append(item)
-            }
-        } catch {
-            // Do not claim a local success when the cloud write failed.
-            if !Task.isCancelled, AuthStore.shared.generation == generation {
-                errorMessage = error.localizedDescription
-            }
+        var updated = items
+        if let index = updated.firstIndex(where: { $0.id == id }) {
+            updated[index] = item
+        } else {
+            updated.append(item)
         }
+        persist(updated, key: key)
     }
 }

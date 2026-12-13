@@ -46,19 +46,11 @@ final class AuthStore: ObservableObject {
         guard !Task.isCancelled, expected == generation, id == HarborProfiles.shared.activeID else {
             throw CancellationError()
         }
-        let otherProfiles = HarborProfiles.shared.profiles.filter { $0.id != id }
-        guard !otherProfiles.contains(where: {
-            Self.accountID(for: $0.id) == nil &&
-                Keychain.string(for: HarborProfiles.scoped(Self.authKeyAccount, for: $0.id)) != nil
-        }) else { throw ProfileSessionError.unverifiedExistingAccount }
-        guard !otherProfiles.contains(where: {
-            Self.accountID(for: $0.id) == response.user.id
-        }) else { throw ProfileSessionError.accountAlreadyLinked }
-        guard Keychain.set(response.authKey, for: HarborProfiles.scoped(Self.authKeyAccount, for: id)) else {
+        guard Keychain.set(response.authKey, for: Self.authKeyAccount) else {
             throw ProfileSessionError.couldNotSave
         }
         generation = UUID()
-        remember(response.user, for: id)
+        remember(response.user, for: HarborProfile.primaryID)
         user = response.user
         authKey = response.authKey
     }
@@ -73,16 +65,15 @@ final class AuthStore: ObservableObject {
         restoreSession()
     }
 
+    func legacySession(for id: UUID) -> String? {
+        guard id != HarborProfile.primaryID else { return nil }
+        return Keychain.string(for: HarborProfiles.scoped(Self.authKeyAccount, for: id))
+    }
+
     func deleteProfile(_ id: UUID) {
         guard id != HarborProfile.primaryID else { return }
         if id == HarborProfiles.shared.activeID { switchProfile(to: HarborProfile.primaryID) }
-        guard HarborProfiles.shared.remove(id) else { return }
-        for key in [Self.authKeyAccount, "tmdb-api-key"] + DebridProvider.allCases.map({ "debrid.\($0.rawValue)" }) {
-            Keychain.delete(account: HarborProfiles.scoped(key, for: id))
-        }
-        for key in [Self.userCacheKey, Self.linkedAccountKey, "harbor.playback.preferences", "harbor.region"] {
-            UserDefaults.standard.removeObject(forKey: HarborProfiles.scoped(key, for: id))
-        }
+        _ = HarborProfiles.shared.remove(id)
     }
 
     func signOut() {
@@ -106,7 +97,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func clearCurrentSession() {
-        let profile = HarborProfiles.shared.activeID
+        let profile = HarborProfile.primaryID
         Keychain.delete(account: HarborProfiles.scoped(Self.authKeyAccount, for: profile))
         UserDefaults.standard.removeObject(forKey: HarborProfiles.scoped(Self.userCacheKey, for: profile))
         invalidateInMemorySession()
@@ -122,7 +113,7 @@ final class AuthStore: ObservableObject {
         }
         #endif
 
-        let profile = HarborProfiles.shared.activeID
+        let profile = HarborProfile.primaryID
         user = Self.cachedUser(for: profile)
         authKey = Keychain.string(for: HarborProfiles.scoped(Self.authKeyAccount, for: profile))
         guard let key = authKey else { user = nil; return }
