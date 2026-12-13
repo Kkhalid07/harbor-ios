@@ -80,7 +80,8 @@ jobs:
           fi
 
       - name: Cache XcodeGen
-        uses: actions/cache@v4
+        id: xcodegen-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/harbor/xcodegen-2.49.0
           key: xcodegen-2.49.0-${{ runner.os }}-${{ runner.arch }}
@@ -99,6 +100,13 @@ jobs:
           "$tool/xcodegen/bin/xcodegen" --version
           echo "$tool/xcodegen/bin" >> "$GITHUB_PATH"
 
+      - name: Save XcodeGen cache
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/harbor/xcodegen-2.49.0
+          key: ${{ steps.xcodegen-cache.outputs.cache-primary-key }}
+
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -110,7 +118,8 @@ jobs:
           echo "pods=$(pod --version)" >> "$GITHUB_OUTPUT"
 
       - name: Cache CocoaPods and MobileVLCKit downloads
-        uses: actions/cache@v4
+        id: cocoapods-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/CocoaPods
@@ -118,7 +127,8 @@ jobs:
           key: cocoa-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ steps.dependency-environment.outputs.pods }}-${{ hashFiles('Podfile') }}
 
       - name: Cache Firebase and Swift packages
-        uses: actions/cache@v4
+        id: swift-packages-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/Library/Developer/Xcode/DerivedData/HarborCI/SourcePackages
           key: swift-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ hashFiles('project.yml') }}
@@ -131,8 +141,37 @@ jobs:
             pod install --repo-update
           fi
 
+      - name: Save CocoaPods downloads
+        if: steps.cocoapods-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            Podfile.lock
+          key: ${{ steps.cocoapods-cache.outputs.cache-primary-key }}
+
       - name: Resolve Swift packages
-        run: xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI"
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/harbor-swift-packages.log"
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor \
+                -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'could not resolve host|connection reset|timed out|HTTP (429|5[0-9]{2})|remote end hung up' "$log"; then
+              exit 1
+            fi
+            echo "Retrying after a temporary dependency network error (attempt $attempt)"
+            sleep "$((attempt * 15))"
+          done
+
+      - name: Save Firebase and Swift packages
+        if: steps.swift-packages-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/HarborCI/SourcePackages
+          key: ${{ steps.swift-packages-cache.outputs.cache-primary-key }}
 
       - name: Run tests
         if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
