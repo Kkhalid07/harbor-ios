@@ -7,22 +7,40 @@ enum HarborLaunchSound {
 
     @MainActor private static var player: AVAudioPlayer?
 
-    @MainActor static func playIfAppropriate() {
+    enum PlaybackResult {
+        case started, otherAudio, unavailable
+    }
+
+    @MainActor @discardableResult
+    static func playIfAppropriate() -> PlaybackResult {
         let session = AVAudioSession.sharedInstance()
-        guard !session.isOtherAudioPlaying, !session.secondaryAudioShouldBeSilencedHint else { return }
+        guard !session.isOtherAudioPlaying, !session.secondaryAudioShouldBeSilencedHint else {
+            return .otherAudio
+        }
+
         do {
-            // Ambient respects the silent switch and mixes with other audio.
-            try session.setCategory(.ambient)
             let sound = try AVAudioPlayer(data: originalCue())
-            sound.volume = 0.22
+            sound.volume = 0.35
+            try session.setCategory(.ambient)
+            try session.setActive(true)
+            guard sound.prepareToPlay(), sound.play() else { return .unavailable }
             player = sound
-            sound.play()
+            return .started
         } catch {
-            player = nil
+            return .unavailable
         }
     }
 
+    static var bundledCueURL: URL? {
+        Bundle.main.url(forResource: "HarborLaunchCue", withExtension: "wav")
+    }
+
     static func originalCue() -> Data {
+        if let url = bundledCueURL, let data = try? Data(contentsOf: url) { return data }
+        return synthesizedCue()
+    }
+
+    private static func synthesizedCue() -> Data {
         let rate: UInt32 = 22_050
         let samples: UInt32 = 9_261
         var wave = Data()
@@ -58,6 +76,8 @@ struct HarborLaunchArtwork: View {
                     .scaledToFit()
                     .frame(width: 96, height: 96)
                     .scaleEffect(revealed ? 1 : 0.86)
+                    .opacity(revealed ? 1 : 0.35)
+                    .shadow(color: .white.opacity(revealed ? 0.17 : 0), radius: 18)
                     .offset(y: revealed ? 0 : 14)
                 Text("Harbor")
                     .font(.largeTitle.bold())
@@ -91,9 +111,9 @@ struct HarborLaunchOverlay: ViewModifier {
             guard !didStart else { return }
             didStart = true
             guard !isUITest else { visible = false; return }
+            if !reduceMotion { withAnimation(.easeOut(duration: 0.72)) { revealed = true } }
             if soundEnabled { HarborLaunchSound.playIfAppropriate() }
             guard !reduceMotion else { visible = false; return }
-            withAnimation(.easeOut(duration: 0.72)) { revealed = true }
             try? await Task.sleep(nanoseconds: 880_000_000)
             guard !Task.isCancelled else { visible = false; return }
             withAnimation(.easeInOut(duration: 0.27)) { visible = false }

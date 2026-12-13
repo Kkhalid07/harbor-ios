@@ -334,3 +334,6 @@
 "Audio is playing, but no video track is visible." = "Audio is playing, but no video track is visible.";
 "No selectable audio track was detected." = "No selectable audio track was detected.";
 "Harbor uses the TMDB API and is not endorsed or certified by TMDB." = "Harbor uses the TMDB API and is not endorsed or certified by TMDB.";
+"Preview opening sound" = "Preview opening sound";
+"Other audio is playing." = "Other audio is playing.";
+"The opening sound could not be played." = "The opening sound could not be played.";

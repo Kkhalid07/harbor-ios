@@ -38,6 +38,7 @@ final class ProfilesAndPlaybackTests: XCTestCase {
         defer { storage.removePersistentDomain(forName: suite) }
         storage.set(false, forKey: HarborLaunchSound.preferenceKey)
         XCTAssertFalse(try XCTUnwrap(UserDefaults(suiteName: suite)).bool(forKey: HarborLaunchSound.preferenceKey))
+        XCTAssertNotNil(HarborLaunchSound.bundledCueURL)
         let bytes = HarborLaunchSound.originalCue()
         XCTAssertEqual(String(decoding: bytes.prefix(4), as: UTF8.self), "RIFF")
         XCTAssertEqual(String(decoding: bytes[8..<12], as: UTF8.self), "WAVE")

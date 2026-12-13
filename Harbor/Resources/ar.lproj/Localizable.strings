@@ -334,3 +334,6 @@
 "Audio is playing, but no video track is visible." = "يعمل الصوت، لكن لا تظهر صورة الفيديو.";
 "No selectable audio track was detected." = "لم يُكتشف مسار صوتي قابل للاختيار.";
 "Harbor uses the TMDB API and is not endorsed or certified by TMDB." = "يستخدم Harbor واجهة TMDB البرمجية، ولا ترعاه TMDB ولا تعتمده.";
+"Preview opening sound" = "تجربة صوت الافتتاح";
+"Other audio is playing." = "يُشغّل صوت آخر حاليًا.";
+"The opening sound could not be played." = "تعذّر تشغيل صوت الافتتاح.";

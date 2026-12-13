@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @AppStorage(AnalyticsService.collectionPreferenceKey) private var analyticsEnabled = true
+    @State private var launchPreviewMessage: String?
     @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @State private var confirmSignOut = false
 
@@ -128,6 +129,20 @@ struct SettingsView: View {
                         Label(HarborLocalization.text("Startup sound"), systemImage: "speaker.wave.2")
                     }
                     .accessibilityIdentifier("harbor.settings.launchSound")
+                    Button {
+                        switch HarborLaunchSound.playIfAppropriate() {
+                        case .started: launchPreviewMessage = nil
+                        case .otherAudio: launchPreviewMessage = "Other audio is playing."
+                        case .unavailable: launchPreviewMessage = "The opening sound could not be played."
+                        }
+                    } label: {
+                        Label(HarborLocalization.text("Preview opening sound"), systemImage: "speaker.wave.2")
+                    }
+                    if let launchPreviewMessage {
+                        Text(HarborLocalization.text(launchPreviewMessage))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .listRowBackground(Theme.surface)
 
