@@ -2,6 +2,10 @@ import SwiftUI
 import UIKit
 
 final class HarborAppDelegate: NSObject, UIApplicationDelegate {
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        Task { await ArtworkLoader.shared.purgeMemory() }
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -19,7 +23,17 @@ struct HarborApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                #if DEBUG
+                if let route = HarborFixture.route {
+                    HarborFixtureView(route: route)
+                } else {
+                    RootView()
+                }
+                #else
+                RootView()
+                #endif
+            }
                 .environment(\.locale, language.locale)
                 .environment(\.layoutDirection, language.layoutDirection)
                 .preferredColorScheme(.dark)

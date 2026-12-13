@@ -40,6 +40,15 @@ final class StreamEngine: ObservableObject {
     }
 
     func load(target: StreamTarget) async {
+        #if DEBUG
+        if target.metaId == HarborFixture.id {
+            let raw = RawStream(title: "Harbor 720p", description: "Local preview source",
+                                url: "https://harbor.invalid/fixture.mp4", infoHash: nil,
+                                fileIdx: nil, behaviorHints: nil, sources: nil, addonName: "Harbor")
+            streams = StreamScorer.score(raw: raw, id: 0).map { [$0] } ?? []
+            return
+        }
+        #endif
         activeTrace?.stop(outcome: "cancelled", metrics: [.success: 0])
         loadToken = UUID()
         let token = loadToken

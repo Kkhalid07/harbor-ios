@@ -11,7 +11,7 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: URL(string: meta.poster ?? "")) { phase in
+                HarborArtwork(url: URL(string: meta.poster ?? ""), pointLimit: 320) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else if phase.error != nil {

@@ -10,6 +10,9 @@ struct PlayerControlsView: View {
     let onClose: () -> Void
     let onShowOptions: () -> Void
     let onPlayNext: () -> Void
+    let onScrubbing: (Bool) -> Void
+
+    @State private var scrubbedPosition: Double?
 
     private let speeds: [Float] = [
         0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0,
@@ -45,6 +48,11 @@ struct PlayerControlsView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.white)
                     .lineLimit(1)
+                if player.videoSize.width > 0 && player.videoSize.height > 0 {
+                    Text("\(Int(player.videoSize.width)) × \(Int(player.videoSize.height))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundColor(.white.opacity(0.8))
+                }
                 if let episode {
                     Text(episode.label)
                         .font(.caption2)
@@ -75,6 +83,7 @@ struct PlayerControlsView: View {
                     .frame(width: 40, height: 40)
                     .background(.black.opacity(0.45), in: Circle())
             }
+            .accessibilityIdentifier("harbor.player.options")
         }
         .padding(.top, 8)
     }
@@ -115,15 +124,27 @@ struct PlayerControlsView: View {
         VStack(spacing: 6) {
             Slider(
                 value: Binding(
-                    get: { player.duration > 0 ? player.currentTime / player.duration : 0 },
-                    set: { player.seek(to: $0 * player.duration) }
+                    get: { scrubbedPosition ?? playbackPosition },
+                    set: { value in
+                        if scrubbedPosition != nil { scrubbedPosition = value }
+                        else { player.seek(to: value * player.duration) }
+                    }
                 ),
-                in: 0...1
+                in: 0...1,
+                onEditingChanged: { editing in
+                    if editing {
+                        scrubbedPosition = playbackPosition
+                    } else if let value = scrubbedPosition {
+                        scrubbedPosition = nil
+                        player.seek(to: value * player.duration)
+                    }
+                    onScrubbing(editing)
+                }
             )
             .tint(Theme.accent)
 
             HStack {
-                Text(Self.timeString(player.currentTime))
+                Text(Self.timeString(scrubbedPosition.map { $0 * player.duration } ?? player.currentTime))
                 Spacer()
                 if let nextVideo {
                     Button(HarborLocalization.text("Next: %@", nextVideo.displayTitle), action: onPlayNext)
@@ -138,6 +159,10 @@ struct PlayerControlsView: View {
             .foregroundColor(.white.opacity(0.85))
         }
         .padding(.bottom, 14)
+    }
+
+    private var playbackPosition: Double {
+        player.duration > 0 ? min(max(player.currentTime / player.duration, 0), 1) : 0
     }
 
     private static func timeString(_ interval: TimeInterval) -> String {

@@ -61,7 +61,7 @@ struct EpisodeRow: View {
 
     private var thumbnail: some View {
         ZStack {
-            AsyncImage(url: URL(string: video.thumbnail ?? "")) { phase in
+            HarborArtwork(url: URL(string: video.thumbnail ?? ""), pointLimit: 320) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {

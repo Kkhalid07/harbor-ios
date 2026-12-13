@@ -98,7 +98,7 @@ struct AddonsView: View {
 
     private func addonRow(_ addon: Addon) -> some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: addon.manifest.logo ?? "")) { phase in
+            HarborArtwork(url: URL(string: addon.manifest.logo ?? ""), pointLimit: 64) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {

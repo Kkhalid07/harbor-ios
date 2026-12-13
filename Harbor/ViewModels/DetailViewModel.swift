@@ -75,6 +75,9 @@ final class DetailViewModel: ObservableObject {
     }
 
     func load() async {
+        #if DEBUG
+        if navigation.meta.id == HarborFixture.id { return }
+        #endif
         guard fullMeta == nil, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }

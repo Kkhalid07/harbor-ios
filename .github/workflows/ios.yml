@@ -104,22 +104,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Export Arabic UI screenshots
+      - name: Export UI screenshots
         if: always()
         run: |
           if [ -d build/HarborTests.xcresult ]; then
             mkdir -p build/arabic-screenshots
             xcrun xcresulttool export attachments \
               --path build/HarborTests.xcresult \
-              --output-path build/arabic-screenshots \
-              --test-id 'LaunchSmokeTests/testLanguageChangesTabLabelsAndReadingOrder()'
+              --output-path build/arabic-screenshots
           fi
 
-      - name: Upload Arabic UI screenshots
+      - name: Upload UI screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Harbor-arabic-screenshots
+          name: Harbor-experience-screenshots
           path: build/arabic-screenshots/
           if-no-files-found: warn
           retention-days: 14

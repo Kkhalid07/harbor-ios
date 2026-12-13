@@ -30,7 +30,8 @@ final class CatalogStore: ObservableObject {
             return addons
         }
         let key = LoadKey(authKey: authKey, force: force)
-        if let loadTask, loadTask.key == key {
+        if let loadTask, loadTask.key.authKey == authKey,
+           !force || loadTask.key.force {
             return await loadTask.task.value
         }
 
@@ -59,7 +60,7 @@ final class CatalogStore: ObservableObject {
                 errorMessage = nil
                 AddonManager.shared.applySyncedAddons(collected, authKey: authKey)
             } catch {
-                guard authKey == AuthStore.shared.authKey else { return [] }
+                guard !Task.isCancelled, authKey == AuthStore.shared.authKey else { return [] }
                 errorMessage = error.localizedDescription
                 // A transient refresh failure should not discard a collection
                 // that was already synced during this session.

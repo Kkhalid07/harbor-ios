@@ -5,6 +5,7 @@ struct PlayerScreen: View {
     let streamURL: URL
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var player = VLCPlayerController.shared
     @StateObject private var subtitleEngine = SubtitleEngine()
@@ -13,8 +14,14 @@ struct PlayerScreen: View {
     @State private var activeTarget: StreamTarget
     @State private var analyticsSession: PlaybackAnalyticsSession
     @State private var showControls = true
+    @State private var subtitleUse = SubtitleUse()
+    @State private var controlsLocked = false
+    @State private var initialBrightness: CGFloat?
+    @State private var nextPlaybackTask: Task<Void, Never>?
     @State private var controlsHideTask: Task<Void, Never>?
     @State private var syncCounter = 0
+    @State private var lastProgressQueued: TimeInterval?
+    @State private var didDismissNextPrompt = false
     @State private var markedWatched = false
     @State private var resumeApplied = false
     @State private var nextVideo: MetaVideo?
@@ -58,19 +65,48 @@ struct PlayerScreen: View {
                 errorOverlay
             }
 
-            if showControls {
+            if showControls, !controlsLocked, player.state != .errored {
                 controlsOverlay
+            }
+
+            if (showControls || controlsLocked), player.state != .errored {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button {
+                            controlsLocked.toggle()
+                            if controlsLocked {
+                                controlsHideTask?.cancel()
+                            } else {
+                                scheduleControlsHide()
+                            }
+                        } label: {
+                            Image(systemName: controlsLocked ? "lock.fill" : "lock.open")
+                                .frame(width: 44, height: 44)
+                                .background(.black.opacity(0.64), in: Circle())
+                        }
+                        .accessibilityLabel(HarborLocalization.text(controlsLocked ? "Unlock playback controls" : "Lock playback controls"))
+                    }
+                }
+                .padding(.trailing, 16)
+                .padding(.bottom, showControls && !controlsLocked ? 76 : 16)
             }
 
             if showNextPrompt, let _ = nextVideo {
                 nextEpisodePrompt
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showControls)
+        .task(id: activeTarget) { await subtitleEngine.load(target: activeTarget) }
+        .task(id: activeTarget) { await loadNextEpisodeCandidate() }
+        .task(id: automaticSubtitleTrigger) { await preferArabicSubtitleIfAvailable() }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear { begin() }
         .onDisappear {
             controlsHideTask?.cancel()
+            nextPlaybackTask?.cancel()
             persistProgress(force: true)
             analyticsSession.stop(
                 reason: playbackStopReason,
@@ -78,6 +114,7 @@ struct PlayerScreen: View {
                 duration: player.duration
             )
             player.stop()
+            subtitleUse.close()
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
@@ -96,7 +133,7 @@ struct PlayerScreen: View {
             }
         }
         .sheet(isPresented: $showPlaybackOptions) {
-            PlayerOptionsSheet(player: player, subtitleEngine: subtitleEngine)
+            PlayerOptionsSheet(player: player, subtitleEngine: subtitleEngine, subtitleUse: subtitleUse)
         }
     }
 
@@ -113,11 +150,7 @@ struct PlayerScreen: View {
         player.load(url: streamURL, startAt: resume.offset)
 
         scheduleControlsHide()
-        loadNextEpisodeCandidate()
-        let target = activeTarget
-        Task {
-            await subtitleEngine.load(target: target)
-        }
+
     }
 
     private func resumeContext() -> (offset: TimeInterval, duration: TimeInterval) {
@@ -133,22 +166,55 @@ struct PlayerScreen: View {
         return (offset / 1000, (state.duration ?? 0) / 1000)
     }
 
-    private func loadNextEpisodeCandidate() {
+    private func loadNextEpisodeCandidate() async {
         guard activeTarget.type == "series", let currentVideoId = activeTarget.videoId else { return }
         let candidateTarget = activeTarget
-        Task {
-            let meta = try? await AddonClient.shared.metaDetail(
-                base: candidateTarget.base, type: "series", id: candidateTarget.metaId
-            )
-            let videos = (meta?.videos ?? []).sorted {
-                ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0)
-            }
-            guard let currentIndex = videos.firstIndex(where: { $0.id == currentVideoId }),
-                  currentIndex + 1 < videos.count else { return }
-            await MainActor.run {
-                nextVideo = videos[currentIndex + 1]
-            }
+        let meta = try? await AddonClient.shared.metaDetail(
+            base: candidateTarget.base, type: "series", id: candidateTarget.metaId
+        )
+        let videos = (meta?.videos ?? []).sorted {
+            ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0)
         }
+        guard let currentIndex = videos.firstIndex(where: { $0.id == currentVideoId }),
+              currentIndex + 1 < videos.count else { return }
+        guard !Task.isCancelled, candidateTarget == activeTarget else { return }
+        nextVideo = videos[currentIndex + 1]
+    }
+
+    private struct AutomaticSubtitleTrigger: Equatable {
+        let target: StreamTarget
+        let ready: Bool
+        let subtitleIDs: [String]
+    }
+
+    private var automaticSubtitleTrigger: AutomaticSubtitleTrigger {
+        AutomaticSubtitleTrigger(
+            target: activeTarget,
+            ready: player.state == .playing || player.state == .paused,
+            subtitleIDs: subtitleEngine.options(for: "ar").map(\.id)
+        )
+    }
+
+    private func preferArabicSubtitleIfAvailable() async {
+        let trigger = automaticSubtitleTrigger
+        guard trigger.ready, player.allowsAutomaticSubtitle,
+              PlayerPreferences.load().preferredSubtitleLanguage == "ar" else { return }
+        let revision = player.subtitleSelectionRevision
+        if let track = player.subtitleTracks.first(where: {
+            $0.id >= 0 && SubtitleLanguages.code(forTrackName: $0.name) == "ar"
+        }) {
+            player.selectEmbeddedSubtitle(track)
+            return
+        }
+        guard subtitleEngine.loadedTarget == trigger.target,
+              let candidate = subtitleEngine.options(for: "ar").first,
+              let file = try? await subtitleEngine.cachedFile(for: candidate, use: subtitleUse),
+              !Task.isCancelled, activeTarget == trigger.target,
+              player.subtitleSelectionRevision == revision else { return }
+        player.selectExternalSubtitle(
+            url: file,
+            label: "\(SubtitleLanguages.displayName(for: "ar")) · \(candidate.addonName)"
+        )
     }
 
     // MARK: - Tick / sync
@@ -180,7 +246,7 @@ struct PlayerScreen: View {
             persistProgress(force: false)
         }
 
-        if player.state == .ended, nextVideo != nil {
+        if player.state == .ended, nextVideo != nil, !didDismissNextPrompt, nextPlaybackTask == nil {
             showNextPrompt = true
         }
 
@@ -197,7 +263,7 @@ struct PlayerScreen: View {
             if showControls { scheduleControlsHide() }
         case .paused, .ended, .errored:
             controlsHideTask?.cancel()
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 showControls = true
             }
         case .idle, .buffering, .stopped:
@@ -219,6 +285,8 @@ struct PlayerScreen: View {
         guard force || player.currentTime > 5 else { return }
         guard let authKey = AuthStore.shared.authKey else { return }
         let offset = player.currentTime
+        guard force || lastProgressQueued.map({ abs(offset - $0) >= 1 }) != false else { return }
+        lastProgressQueued = offset
         let duration = player.duration
         let progressTarget = activeTarget
         let previous = persistenceTask
@@ -239,20 +307,46 @@ struct PlayerScreen: View {
     /// gesture attached to PlayerHostView reaches SwiftUI. Keep a permanent,
     /// nearly transparent SwiftUI hit area above the video instead.
     private var playbackTapSurface: some View {
-        Color.black.opacity(0.001)
-            .contentShape(Rectangle())
-            .ignoresSafeArea()
-            .onTapGesture {
-                toggleControls()
-            }
-            .accessibilityLabel(HarborLocalization.text("Toggle playback controls"))
-            .accessibilityIdentifier("harbor.player.control_surface")
+        GeometryReader { proxy in
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .gesture(
+                    SpatialTapGesture(count: 2).exclusively(before: TapGesture())
+                        .onEnded { tap in
+                            guard !controlsLocked else { return }
+                            switch tap {
+                            case .first(let position):
+                                player.seek(by: position.location.x < proxy.size.width / 2 ? -10 : 10)
+                                if showControls { scheduleControlsHide() }
+                            case .second:
+                                toggleControls()
+                            }
+                        }
+                )
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24)
+                        .onChanged { drag in
+                            guard !controlsLocked, drag.startLocation.x > 24,
+                                  drag.startLocation.x < proxy.size.width * 0.35,
+                                  abs(drag.translation.height) > abs(drag.translation.width),
+                                  proxy.size.height > 0 else { return }
+                            let start = initialBrightness ?? UIScreen.main.brightness
+                            initialBrightness = start
+                            UIScreen.main.brightness = min(max(start - drag.translation.height / proxy.size.height, 0), 1)
+                        }
+                        .onEnded { _ in initialBrightness = nil }
+                )
+                .accessibilityLabel(HarborLocalization.text("Toggle playback controls"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { if !controlsLocked { toggleControls() } }
+                .accessibilityIdentifier("harbor.player.control_surface")
+        }
     }
 
     private func toggleControls() {
         controlsHideTask?.cancel()
         let willShow = !showControls
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             showControls = willShow
         }
         if willShow {
@@ -262,17 +356,20 @@ struct PlayerScreen: View {
 
     private func scheduleControlsHide() {
         controlsHideTask?.cancel()
+        #if DEBUG
+        if activeTarget.metaId == HarborFixture.id { return }
+        #endif
         controlsHideTask = Task {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.25)) {
+            guard !Task.isCancelled, !controlsLocked, !showPlaybackOptions, player.isPlaying else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                 showControls = false
             }
         }
     }
 
     private func playNext() {
-        guard let next = nextVideo else { return }
+        guard let next = nextVideo, nextPlaybackTask == nil else { return }
         persistProgress(force: true)
         showNextPrompt = false
         let nextTarget = StreamTarget(
@@ -300,9 +397,11 @@ struct PlayerScreen: View {
         )
         AnalyticsService.shared.log(.playClicked, parameters: nextParameters)
 
-        Task {
+        nextPlaybackTask = Task {
+            defer { nextPlaybackTask = nil }
             let streams = StreamEngine()
             await streams.load(target: nextTarget)
+            guard !Task.isCancelled else { return }
             guard let best = streams.streams.first(where: \.playable) else {
                 await recoverNextEpisodeSelection(
                     category: .noStreams,
@@ -336,6 +435,8 @@ struct PlayerScreen: View {
                 )
                 markedWatched = false
                 syncCounter = 0
+                lastProgressQueued = nil
+                didDismissNextPrompt = false
                 resumeApplied = true
                 nextVideo = nil
                 activeTitle = next.displayTitle
@@ -348,10 +449,7 @@ struct PlayerScreen: View {
                 player.load(url: url, startAt: 0)
                 showControls = true
                 scheduleControlsHide()
-                loadNextEpisodeCandidate()
-                Task {
-                    await subtitleEngine.load(target: nextTarget)
-                }
+                controlsLocked = false
             }
         }
     }
@@ -383,7 +481,11 @@ struct PlayerScreen: View {
                 controlsHideTask?.cancel()
                 showPlaybackOptions = true
             },
-            onPlayNext: playNext
+            onPlayNext: playNext,
+            onScrubbing: { editing in
+                if editing { controlsHideTask?.cancel() }
+                else { scheduleControlsHide() }
+            }
         )
     }
 
@@ -399,6 +501,8 @@ struct PlayerScreen: View {
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
+            Button(HarborLocalization.text("Retry playback")) { player.retry() }
+                .buttonStyle(HarborPrimaryButtonStyle())
             Button(HarborLocalization.text("Close")) { dismiss() }
                 .buttonStyle(HarborPrimaryButtonStyle())
         }
@@ -418,7 +522,10 @@ struct PlayerScreen: View {
                     .foregroundColor(.white.opacity(0.8))
             }
             HStack(spacing: 12) {
-                Button(HarborLocalization.text("Dismiss")) { showNextPrompt = false }
+                Button(HarborLocalization.text("Dismiss")) {
+                    didDismissNextPrompt = true
+                    showNextPrompt = false
+                }
                     .buttonStyle(HarborSecondaryButtonStyle())
                 Button(HarborLocalization.text("Play now")) { playNext() }
                     .buttonStyle(HarborPrimaryButtonStyle())

@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 import MobileVLCKit
 
@@ -32,6 +33,9 @@ final class VLCPlayerController: NSObject, ObservableObject {
     @Published private(set) var selectedAudioTrackId: Int32 = -1
     @Published private(set) var selectedSubtitleTrackId: Int32 = -1
     @Published private(set) var selectedExternalSubtitleLabel: String?
+    @Published private(set) var videoSize = CGSize.zero
+    @Published private(set) var subtitleColor: SubtitleTextColor = .white
+    @Published private(set) var aspectRatio: VideoAspectRatio = .original
     @Published private(set) var subtitleDelay: TimeInterval = 0
     @Published private(set) var subtitleScale: Double = 100
     @Published private(set) var subtitleVerticalPosition: Double = 0
@@ -48,9 +52,19 @@ final class VLCPlayerController: NSObject, ObservableObject {
     private var subtitlesDisabled = false
     private var pauseAfterReload = false
     private var lastProgressAt: Date?
+    private var lastTrackRefresh = Date.distantPast
+    private(set) var subtitleSelectionRevision = UUID()
+    private(set) var allowsAutomaticSubtitle = true
 
     override private init() {
         super.init()
+        let preferences = PlayerPreferences.load()
+        rate = preferences.rate
+        aspectRatio = preferences.aspectRatio
+        subtitleColor = preferences.subtitleColor
+        subtitleDelay = preferences.subtitleDelay
+        subtitleScale = preferences.subtitleScale
+        subtitleVerticalPosition = preferences.subtitlePosition
         mediaPlayer.delegate = self
     }
 
@@ -66,7 +80,24 @@ final class VLCPlayerController: NSObject, ObservableObject {
         mediaPlayer.drawable = view
     }
 
+    func detach(drawable view: UIView) {
+        if (mediaPlayer.drawable as? UIView) === view {
+            mediaPlayer.drawable = nil
+        }
+    }
+
+    func beginManualSubtitleSelection() {
+        subtitleSelectionRevision = UUID()
+        allowsAutomaticSubtitle = false
+    }
+
     func load(url: URL, startAt seconds: TimeInterval) {
+        subtitleSelectionRevision = UUID()
+        allowsAutomaticSubtitle = true
+        let preferences = PlayerPreferences.load()
+        subtitleScale = preferences.subtitleScale
+        subtitleVerticalPosition = preferences.subtitlePosition
+        subtitleColor = preferences.subtitleColor
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         selectedExternalSubtitleLabel = nil
@@ -74,7 +105,6 @@ final class VLCPlayerController: NSObject, ObservableObject {
         desiredEmbeddedSubtitleName = nil
         subtitlesDisabled = false
         subtitleError = nil
-        subtitleDelay = 0
         pauseAfterReload = false
         startPlayback(url: url, startAt: seconds)
     }
@@ -86,11 +116,17 @@ final class VLCPlayerController: NSObject, ObservableObject {
     ) {
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=2000")
+        if PlayerPreferences.load().preferredSubtitleLanguage == "ar" {
+            media.addOption(":sub-language=ara,ar")
+        }
         // MobileVLCKit 3.x uses VLC 3's inverse relative-font-size scale
         // (16 is approximately 100%; smaller values render larger text).
         let relativeFontSize = Int((1600 / subtitleScale).rounded())
         media.addOption(":freetype-rel-fontsize=\(relativeFontSize)")
         media.addOption(":sub-margin=\(Int(subtitleVerticalPosition.rounded()))")
+        if subtitleColor != .white {
+            media.addOption(":freetype-color=\(subtitleColor.rgb)")
+        }
         currentMediaURL = url
         mediaGeneration = UUID()
         externalSubtitleAppliedGeneration = nil
@@ -99,6 +135,8 @@ final class VLCPlayerController: NSObject, ObservableObject {
         let shouldSeek = seekBehavior == .preserveTimestamp ? seconds > 0 : seconds > 0.25
         pendingStart = shouldSeek ? PendingStart(time: seconds, behavior: seekBehavior) : nil
         lastProgressAt = nil
+        lastTrackRefresh = .distantPast
+        videoSize = .zero
         currentTime = 0
         duration = 0
         audioTracks = []
@@ -130,6 +168,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
         state = .paused
     }
 
+    func retry() {
+        guard let url = currentMediaURL, state == .errored else { return }
+        startPlayback(url: url, startAt: currentTime, seekBehavior: .preserveTimestamp)
+    }
+
     func stop() {
         pendingStart = nil
         lastProgressAt = nil
@@ -137,6 +180,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         mediaPlayer.stop()
+        mediaPlayer.media = nil
         state = .stopped
     }
 
@@ -155,6 +199,26 @@ final class VLCPlayerController: NSObject, ObservableObject {
         let clamped = max(0.25, min(newRate, 4.0))
         rate = clamped
         mediaPlayer.rate = clamped
+        var preferences = PlayerPreferences.load()
+        preferences.rate = clamped
+        preferences.save()
+    }
+
+    func setAspectRatio(_ ratio: VideoAspectRatio) {
+        aspectRatio = ratio
+        var preferences = PlayerPreferences.load()
+        preferences.aspectRatio = ratio
+        preferences.save()
+        applyAspectRatio()
+    }
+
+    private func applyAspectRatio() {
+        if aspectRatio == .original {
+            mediaPlayer.videoAspectRatio = nil
+        } else if let value = strdup(aspectRatio.rawValue) {
+            defer { free(value) }
+            mediaPlayer.videoAspectRatio = value
+        }
     }
 
     func poll() {
@@ -168,6 +232,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     func selectEmbeddedSubtitle(_ track: PlayerMediaTrack) {
+        beginManualSubtitleSelection()
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         selectedExternalSubtitleLabel = nil
@@ -179,6 +244,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     func selectExternalSubtitle(url: URL, label: String) {
+        beginManualSubtitleSelection()
         externalSubtitleURL = url
         externalSubtitleAppliedGeneration = nil
         selectedExternalSubtitleLabel = label
@@ -189,6 +255,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     func disableSubtitles() {
+        beginManualSubtitleSelection()
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         selectedExternalSubtitleLabel = nil
@@ -203,16 +270,22 @@ final class VLCPlayerController: NSObject, ObservableObject {
         let clamped = max(-10, min(seconds, 10))
         subtitleDelay = clamped
         mediaPlayer.currentVideoSubTitleDelay = Int(clamped * 1_000_000)
+        var preferences = PlayerPreferences.load()
+        preferences.subtitleDelay = clamped
+        preferences.save()
     }
 
-    func applySubtitleAppearance(scale: Double, verticalPosition: Double) {
+    func applySubtitleAppearance(scale: Double, verticalPosition: Double, textColor: SubtitleTextColor) {
         let newScale = max(50, min(scale, 200))
         let newPosition = max(0, min(verticalPosition, 300))
         guard abs(newScale - subtitleScale) > 0.1
-                || abs(newPosition - subtitleVerticalPosition) > 0.1 else { return }
+                || abs(newPosition - subtitleVerticalPosition) > 0.1
+                || textColor != subtitleColor else { return }
 
         subtitleScale = newScale
         subtitleVerticalPosition = newPosition
+        subtitleColor = textColor
+        saveSubtitleAppearance(scale: newScale, verticalPosition: newPosition, textColor: textColor)
         guard let currentMediaURL else { return }
         let resumeTime = currentTime
         pauseAfterReload = state == .paused
@@ -223,11 +296,22 @@ final class VLCPlayerController: NSObject, ObservableObject {
         )
     }
 
+    func saveSubtitleAppearance(scale: Double, verticalPosition: Double, textColor: SubtitleTextColor) {
+        var preferences = PlayerPreferences.load()
+        preferences.subtitleScale = PlayerPreferences.bounded(scale, to: 50...200, fallback: 100)
+        preferences.subtitlePosition = PlayerPreferences.bounded(verticalPosition, to: 0...300, fallback: 0)
+        preferences.subtitleColor = textColor
+        preferences.save()
+    }
+
     private func refreshFromPlayer() {
+        guard currentMediaURL != nil else { return }
         let mediaLength = mediaPlayer.media?.length.intValue ?? 0
         let previousTime = currentTime
-        duration = max(TimeInterval(mediaLength) / 1000, 0)
-        currentTime = max(TimeInterval(mediaPlayer.time.intValue) / 1000, 0)
+        let updatedDuration = max(TimeInterval(mediaLength) / 1000, 0)
+        let updatedTime = max(TimeInterval(mediaPlayer.time.intValue) / 1000, 0)
+        if updatedDuration != duration { duration = updatedDuration }
+        if updatedTime != currentTime { currentTime = updatedTime }
         let timeAdvanced = currentTime > previousTime + 0.02
         if timeAdvanced { lastProgressAt = Date() }
         let recentlyAdvanced = lastProgressAt.map { Date().timeIntervalSince($0) < 1.5 } ?? false
@@ -260,16 +344,28 @@ final class VLCPlayerController: NSObject, ObservableObject {
                 newState = state == .buffering ? .buffering : state
             }
         }
-        if newState != state {
+        let stateChanged = state != newState
+        if stateChanged {
             state = newState
+            if newState == .playing {
+                applyAspectRatio()
+                mediaPlayer.currentVideoSubTitleDelay = Int(subtitleDelay * 1_000_000)
+            }
             if newState == .playing && abs(mediaPlayer.rate - rate) > 0.01 {
                 mediaPlayer.rate = rate
             }
         }
 
         if newState == .playing || newState == .paused {
-            refreshTracks()
-            applyDesiredAccessories()
+            if stateChanged || Date().timeIntervalSince(lastTrackRefresh) >= 1 {
+                lastTrackRefresh = Date()
+                let dimensions = mediaPlayer.videoSize
+                if dimensions.width > 0, dimensions.height > 0, dimensions != videoSize {
+                    videoSize = dimensions
+                }
+                refreshTracks()
+                applyDesiredAccessories()
+            }
         }
 
         if pauseAfterReload, pendingStart == nil, newState == .playing {
@@ -290,9 +386,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
         if newAudioTracks != audioTracks { audioTracks = newAudioTracks }
         if newSubtitleTracks != subtitleTracks { subtitleTracks = newSubtitleTracks }
 
-        selectedAudioTrackId = mediaPlayer.currentAudioTrackIndex
-        if externalSubtitleURL == nil {
-            selectedSubtitleTrackId = mediaPlayer.currentVideoSubTitleIndex
+        let audioID = mediaPlayer.currentAudioTrackIndex
+        let subtitleID = mediaPlayer.currentVideoSubTitleIndex
+        if audioID != selectedAudioTrackId { selectedAudioTrackId = audioID }
+        if externalSubtitleURL == nil, subtitleID != selectedSubtitleTrackId {
+            selectedSubtitleTrackId = subtitleID
         }
     }
 

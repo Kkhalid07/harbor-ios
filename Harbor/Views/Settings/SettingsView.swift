@@ -30,7 +30,7 @@ struct SettingsView: View {
                 Section(HarborLocalization.text("Account")) {
                     if let user = auth.user {
                         HStack(spacing: 12) {
-                            AsyncImage(url: URL(string: user.avatar ?? "")) { phase in
+                            HarborArtwork(url: URL(string: user.avatar ?? ""), pointLimit: 64) { phase in
                                 if let image = phase.image {
                                     image.resizable().scaledToFill()
                                 } else {

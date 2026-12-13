@@ -41,7 +41,8 @@ struct HarborPageHeader: View {
                     .foregroundColor(Theme.accent)
             }
             Text(title)
-                .font(.system(size: 31, weight: .bold, design: .serif))
+                .font(Theme.pageTitle)
+                .accessibilityAddTraits(.isHeader)
                 .tracking(-0.8)
                 .foregroundColor(Theme.textPrimary)
             if let subtitle {
@@ -62,7 +63,8 @@ struct HarborSectionHeader: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 18, weight: .bold, design: .serif))
+                    .font(Theme.sectionTitle)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundColor(Theme.textPrimary)
                 if let subtitle {
                     Text(subtitle)
@@ -118,7 +120,7 @@ struct HarborSearchField: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 44)
+        .frame(minHeight: Theme.touchTarget)
         .background(Theme.surface, in: Capsule())
         .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
@@ -130,9 +132,9 @@ struct HarborPrimaryButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.bold))
             .foregroundColor(.black)
             .padding(.horizontal, 18)
-            .frame(minHeight: 43)
+            .frame(minHeight: Theme.touchTarget)
             .background(Color.white.opacity(configuration.isPressed ? 0.78 : 1), in: Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+
     }
 }
 
@@ -142,10 +144,10 @@ struct HarborSecondaryButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.semibold))
             .foregroundColor(Theme.textPrimary)
             .padding(.horizontal, 16)
-            .frame(minHeight: 43)
+            .frame(minHeight: Theme.touchTarget)
             .background(Theme.surface.opacity(configuration.isPressed ? 0.65 : 0.92), in: Capsule())
             .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+
     }
 }
 

@@ -46,13 +46,13 @@ final class TMDBCatalogStore: ObservableObject {
                 definition: trending,
                 region: region
             )
-            guard homeRequestID == requestID else { return }
+            guard !Task.isCancelled, homeRequestID == requestID else { return }
             guard !metas.isEmpty else { return }
             homeTrending = Array(metas.prefix(10))
             homeSignature = signature
             errorMessage = nil
         } catch {
-            guard homeRequestID == requestID else { return }
+            guard !Task.isCancelled, homeRequestID == requestID else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB is unavailable.")
         }
     }
@@ -104,7 +104,7 @@ final class TMDBCatalogStore: ObservableObject {
                 metas: Array(metas.prefix(24))
             )
         }
-        guard discoveryRequestID == requestID else { return }
+        guard !Task.isCancelled, discoveryRequestID == requestID else { return }
         guard !populated.isEmpty else {
             errorMessage = HarborLocalization.text("TMDB did not return any discovery collections.")
             return

@@ -9,20 +9,30 @@ final class SubtitleEngine: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private var loadToken = UUID()
+    private(set) var loadedTarget: StreamTarget?
 
     func load(target: StreamTarget) async {
+        #if DEBUG
+        if target.metaId == HarborFixture.id {
+            loadedTarget = target
+            subtitles = (try? HarborFixture.subtitleFiles()) ?? []
+            addonNames = ["Harbor"]
+            return
+        }
+        #endif
         let token = UUID()
         loadToken = token
+        loadedTarget = nil
         subtitles = []
         addonNames = []
         errorMessage = nil
         isLoading = true
 
+        defer { if loadToken == token { isLoading = false } }
         let addons = await subtitleAddons(for: target)
-        guard loadToken == token else { return }
+        guard !Task.isCancelled, loadToken == token else { return }
         addonNames = addons.map(\.displayName)
         guard !addons.isEmpty else {
-            isLoading = false
             return
         }
 
@@ -49,7 +59,10 @@ final class SubtitleEngine: ObservableObject {
             }
 
             for await (addon, response) in group {
-                guard loadToken == token else { return }
+                guard !Task.isCancelled, loadToken == token else {
+                    group.cancelAll()
+                    return
+                }
                 guard let response else { continue }
                 reachableAddons += 1
                 for (index, raw) in response.enumerated() where URL(string: raw.url) != nil {
@@ -64,7 +77,8 @@ final class SubtitleEngine: ObservableObject {
             }
         }
 
-        guard loadToken == token else { return }
+        guard !Task.isCancelled, loadToken == token else { return }
+        loadedTarget = target
         var seen = Set<String>()
         subtitles = gathered.filter { item in
             seen.insert("\(item.languageCode)|\(item.raw.url)").inserted
@@ -75,7 +89,6 @@ final class SubtitleEngine: ObservableObject {
         if reachableAddons == 0 {
             errorMessage = HarborLocalization.text("Your subtitle addons are installed, but none could be reached.")
         }
-        isLoading = false
     }
 
     func options(for languageCode: String) -> [AddonSubtitle] {
@@ -83,12 +96,17 @@ final class SubtitleEngine: ObservableObject {
         return subtitles.filter { $0.languageCode == code }
     }
 
-    func cachedFile(for subtitle: AddonSubtitle) async throws -> URL {
+    func cachedFile(for subtitle: AddonSubtitle, use: SubtitleUse? = nil) async throws -> URL {
+        #if DEBUG
+        if subtitle.addonId == HarborFixture.id, let local = URL(string: subtitle.raw.url), local.isFileURL {
+            return local
+        }
+        #endif
         guard let remoteURL = URL(string: subtitle.raw.url),
               let scheme = remoteURL.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { throw AddonClientError.invalidURL }
-        return try await SubtitleFileCache.shared.file(for: remoteURL)
+        return try await SubtitleFileCache.shared.file(for: remoteURL, use: use)
     }
 
     private func subtitleAddons(for target: StreamTarget) async -> [Addon] {

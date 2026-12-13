@@ -14,6 +14,11 @@ enum Theme {
 
     static let cardRadius: CGFloat = 14
     static let pillRadius: CGFloat = 18
+    static let touchTarget: CGFloat = 44
+    static let contentPadding: CGFloat = 16
+    static let itemSpacing: CGFloat = 12
+    static let sectionTitle: Font = .system(.title3, design: .serif).weight(.bold)
+    static let pageTitle: Font = .system(.largeTitle, design: .serif).weight(.bold)
 
     static func posterPlaceholder(width: CGFloat, height: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: cardRadius)

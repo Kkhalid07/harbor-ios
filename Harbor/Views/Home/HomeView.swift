@@ -88,9 +88,11 @@ struct HomeView: View {
                     await LibraryStore.shared.refresh(authKey: authKey, force: true)
                 }
             }
+            .task(id: [tmdbSettings.apiKey, region]) {
+                await tmdbCatalog.loadHome(apiKey: tmdbSettings.apiKey, region: region)
+            }
             .task {
                 await viewModel.loadIfNeeded()
-                await tmdbCatalog.loadHome(apiKey: tmdbSettings.apiKey, region: region)
                 if let authKey = AuthStore.shared.authKey {
                     await LibraryStore.shared.refresh(authKey: authKey)
                 }
@@ -102,12 +104,6 @@ struct HomeView: View {
                 if featuredIndex >= count {
                     featuredIndex = 0
                 }
-            }
-            .onChange(of: tmdbSettings.apiKey) { apiKey in
-                Task { await tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: true) }
-            }
-            .onChange(of: region) { value in
-                Task { await tmdbCatalog.loadHome(apiKey: tmdbSettings.apiKey, region: value, force: true) }
             }
             .onAppear {
                 AnalyticsService.shared.setCurrentScreen(.home, screenClass: "HomeView")
@@ -170,7 +166,7 @@ struct HomeView: View {
     private func featuredHero(_ navigation: MetaNavigation) -> some View {
         let meta = navigation.meta
         return ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: meta.background ?? meta.poster ?? "")) { phase in
+            HarborArtwork(url: URL(string: meta.background ?? meta.poster ?? ""), pointLimit: 640) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {
@@ -204,7 +200,7 @@ struct HomeView: View {
                     .foregroundColor(Theme.accent)
 
                 if let logo = meta.logo, !logo.isEmpty {
-                    AsyncImage(url: URL(string: logo)) { phase in
+                    HarborArtwork(url: URL(string: logo), pointLimit: 640) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFit()
                         } else {
@@ -280,14 +276,26 @@ struct HomeView: View {
     }
 
     private var loadingState: some View {
-        VStack(spacing: 12) {
-            ProgressView().tint(Theme.accent)
+        VStack(alignment: .leading, spacing: Theme.itemSpacing) {
+            RoundedRectangle(cornerRadius: Theme.cardRadius)
+                .fill(Theme.surfaceRaised)
+                .frame(height: 180)
+                .accessibilityHidden(true)
+            HStack(spacing: Theme.itemSpacing) {
+                ForEach(0..<3) { _ in
+                    RoundedRectangle(cornerRadius: Theme.cardRadius)
+                        .fill(Theme.surfaceRaised)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 96)
+                }
+            }
+            .accessibilityHidden(true)
             Text(HarborLocalization.text("Curating Harbor"))
                 .foregroundColor(Theme.textSecondary)
                 .font(.subheadline)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 320)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private var continueWatchingRow: some View {

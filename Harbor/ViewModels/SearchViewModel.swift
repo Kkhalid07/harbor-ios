@@ -26,6 +26,8 @@ final class SearchViewModel: ObservableObject {
 
     private var debounceTask: Task<Void, Never>?
     private var pageTask: Task<Void, Never>?
+    private var requestID = UUID()
+    private var queryInterrupted = false
     private var nextSkip = 50
     private var canLoadMore = false
 
@@ -37,7 +39,21 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
+    func suspend() {
+        requestID = UUID()
+        debounceTask?.cancel()
+        pageTask?.cancel()
+        isSearching = false
+    }
+
+    func resume() {
+        if queryInterrupted { queryChanged() }
+    }
+
     func queryChanged() {
+        requestID = UUID()
+        queryInterrupted = false
+        isSearching = false
         debounceTask?.cancel()
         pageTask?.cancel()
         nextSkip = 50
@@ -49,11 +65,12 @@ final class SearchViewModel: ObservableObject {
             isSearching = false
             return
         }
-        debounceTask = Task {
+        queryInterrupted = true
+        debounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 350_000_000)
-            guard !Task.isCancelled else { return }
-            await search(query: q, skip: 0, appending: false)
-            await loadUntilScopeHasResults(query: q)
+            guard !Task.isCancelled, let self else { return }
+            await self.search(query: q, skip: 0, appending: false)
+            await self.loadUntilScopeHasResults(query: q)
         }
     }
 
@@ -89,9 +106,10 @@ final class SearchViewModel: ObservableObject {
     }
 
     private func search(query requestedQuery: String, skip: Int, appending: Bool) async {
+        let requestID = self.requestID
         isSearching = true
         defer {
-            if query.trimmingCharacters(in: .whitespacesAndNewlines) == requestedQuery {
+            if self.requestID == requestID {
                 isSearching = false
             }
         }
@@ -110,7 +128,7 @@ final class SearchViewModel: ObservableObject {
             ])
         }
         let response = await CatalogStore.shared.search(query: requestedQuery, skip: skip)
-        guard !Task.isCancelled,
+        guard !Task.isCancelled, self.requestID == requestID,
               query.trimmingCharacters(in: .whitespacesAndNewlines) == requestedQuery
         else { return }
         let found = response.results
@@ -123,6 +141,7 @@ final class SearchViewModel: ObservableObject {
             canLoadMore = !unique.isEmpty
             nextSkip += 50
         } else {
+            queryInterrupted = false
             results = unique
             nextSkip = 50
             canLoadMore = !unique.isEmpty

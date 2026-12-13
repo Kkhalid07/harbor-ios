@@ -26,6 +26,7 @@ struct StreamsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             streamHeader
+                .accessibilityIdentifier("harbor.streams.header")
 
             Group {
                 if engine.isLoading && engine.streams.isEmpty {
@@ -113,7 +114,7 @@ struct StreamsSheet: View {
 
     private var streamHeader: some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: target.background ?? target.poster ?? "")) { phase in
+            HarborArtwork(url: URL(string: target.background ?? target.poster ?? ""), pointLimit: 640) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {

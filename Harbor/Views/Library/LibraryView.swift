@@ -144,7 +144,7 @@ struct LibraryView: View {
 
     private func libraryContinueCard(_ item: LibraryItem) -> some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: (item.background ?? item.poster) ?? "")) { phase in
+            HarborArtwork(url: URL(string: (item.background ?? item.poster) ?? ""), pointLimit: 320) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {

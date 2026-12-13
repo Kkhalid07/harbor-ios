@@ -21,7 +21,7 @@ final class HomeViewModel: ObservableObject {
         defer {
             if self.requestID == requestID {
                 isLoading = false
-                loadedOnce = true
+                loadedOnce = !Task.isCancelled && !rails.isEmpty
             }
         }
 
@@ -47,7 +47,7 @@ final class HomeViewModel: ObservableObject {
                 }
             }
             for await (index, metas) in group {
-                guard self.requestID == requestID else { return }
+                guard !Task.isCancelled, self.requestID == requestID else { return }
                 guard index < pages.count else { continue }
                 pages[index] = Array(metas.prefix(24))
                 if rails.isEmpty, !publishedInitialRail,
@@ -67,7 +67,7 @@ final class HomeViewModel: ObservableObject {
             populated.metas = pages[index]
             return populated
         }
-        guard self.requestID == requestID else { return }
+        guard !Task.isCancelled, self.requestID == requestID else { return }
         // Keep the last good catalog snapshot if a refresh temporarily fails.
         guard !loaded.isEmpty else { return }
         rails = loaded

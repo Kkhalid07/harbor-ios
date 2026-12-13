@@ -1,0 +1,125 @@
+import ImageIO
+import SwiftUI
+import UIKit
+
+actor ArtworkLoader {
+    static let shared = ArtworkLoader()
+
+    private struct Key: Hashable {
+        let url: URL
+        let pixels: Int
+    }
+
+    private struct Request {
+        let task: Task<UIImage, Error>
+        var waiters: Set<UUID>
+    }
+
+    private let cache = NSCache<NSString, UIImage>()
+    private let session: URLSession
+
+    func purgeMemory() { cache.removeAllObjects() }
+    private var requests: [Key: Request] = [:]
+
+    init(session: URLSession? = nil) {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 4 * 1024 * 1024, diskCapacity: 48 * 1024 * 1024)
+        config.timeoutIntervalForRequest = 20
+        config.httpMaximumConnectionsPerHost = 4
+        self.session = session ?? URLSession(configuration: config)
+        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 100
+    }
+
+    func image(at url: URL, pixels: Int) async throws -> UIImage {
+        try Task.checkCancellation()
+        let key = Key(url: url, pixels: min(max(pixels, 32), 1600))
+        let cacheKey = "\(key.pixels)|\(url.absoluteString)" as NSString
+        if let image = cache.object(forKey: cacheKey) { return image }
+
+        let waiter = UUID()
+        let task: Task<UIImage, Error>
+        if var request = requests[key] {
+            request.waiters.insert(waiter)
+            requests[key] = request
+            task = request.task
+        } else {
+            task = Task { [session] in
+                let (data, response) = try await session.data(from: url)
+                try Task.checkCancellation()
+                guard let response = response as? HTTPURLResponse,
+                      (200..<300).contains(response.statusCode),
+                      data.count <= 16 * 1024 * 1024,
+                      let source = CGImageSourceCreateWithData(data as CFData, [
+                          kCGImageSourceShouldCache: false
+                      ] as CFDictionary),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceShouldCacheImmediately: true,
+                          kCGImageSourceThumbnailMaxPixelSize: key.pixels
+                      ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
+                return UIImage(cgImage: image)
+            }
+            requests[key] = Request(task: task, waiters: [waiter])
+        }
+
+        return try await withTaskCancellationHandler {
+            defer { release(waiter, for: key) }
+            let image = try await task.value
+            try Task.checkCancellation()
+            if let bitmap = image.cgImage {
+                cache.setObject(image, forKey: cacheKey, cost: bitmap.bytesPerRow * bitmap.height)
+            }
+            return image
+        } onCancel: {
+            Task { await self.release(waiter, for: key) }
+        }
+    }
+
+    private func release(_ waiter: UUID, for key: Key) {
+        guard var request = requests[key], request.waiters.remove(waiter) != nil else { return }
+        if request.waiters.isEmpty {
+            requests[key] = nil
+            request.task.cancel()
+        } else {
+            requests[key] = request
+        }
+    }
+}
+
+struct HarborArtwork<Content: View>: View {
+    let url: URL?
+    var pointLimit: CGFloat = 320
+    @ViewBuilder var content: (AsyncImagePhase) -> Content
+
+    init(url: URL?, pointLimit: CGFloat = 320, @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) {
+        self.url = url
+        self.pointLimit = pointLimit
+        self.content = content
+    }
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (key: RequestKey, phase: AsyncImagePhase)?
+
+    private struct RequestKey: Equatable {
+        let url: URL?
+        let pixels: Int
+    }
+
+    var body: some View {
+        let key = RequestKey(url: url, pixels: Int(pointLimit * displayScale))
+        content(loaded?.key == key ? loaded?.phase ?? .empty : .empty)
+            .task(id: key) {
+                guard let url = key.url else { return }
+                do {
+                    let bitmap = try await ArtworkLoader.shared.image(at: url, pixels: key.pixels)
+                    try Task.checkCancellation()
+                    loaded = (key, .success(Image(uiImage: bitmap)))
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    loaded = (key, .failure(error))
+                }
+            }
+    }
+}

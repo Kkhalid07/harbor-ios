@@ -63,28 +63,12 @@ struct SearchView: View {
             .onChange(of: viewModel.scope) { _ in
                 viewModel.scopeChanged()
             }
-            .onChange(of: tmdbSettings.apiKey) { apiKey in
-                Task {
-                    if apiKey.isEmpty {
-                        await browseModel.loadIfNeeded()
-                    } else {
-                        await tmdbCatalog.loadDiscovery(apiKey: apiKey, region: region, force: true)
-                    }
-                }
-            }
-            .onChange(of: region) { value in
-                Task {
-                    await tmdbCatalog.loadDiscovery(
-                        apiKey: tmdbSettings.apiKey,
-                        region: value,
-                        force: true
-                    )
-                }
-            }
+            .onDisappear { viewModel.suspend() }
             .onAppear {
+                viewModel.resume()
                 AnalyticsService.shared.setCurrentScreen(.search, screenClass: "SearchView")
             }
-            .task {
+            .task(id: [tmdbSettings.apiKey, region]) {
                 if tmdbSettings.hasAPIKey {
                     await tmdbCatalog.loadDiscovery(apiKey: tmdbSettings.apiKey, region: region)
                 } else {
@@ -220,7 +204,7 @@ struct SearchView: View {
     private func discoveryFeature(meta: Meta, base: String?) -> some View {
         NavigationLink(value: MetaNavigation(meta: meta, base: base, source: .search)) {
             ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: URL(string: meta.background ?? meta.poster ?? "")) { phase in
+                HarborArtwork(url: URL(string: meta.background ?? meta.poster ?? ""), pointLimit: 640) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {

@@ -118,7 +118,7 @@ struct DetailHeroView: View {
     }
 
     private var backdropImage: some View {
-        AsyncImage(url: URL(string: background ?? "")) { phase in
+        HarborArtwork(url: URL(string: background ?? ""), pointLimit: 640) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFill()
             } else {
@@ -134,7 +134,7 @@ struct DetailHeroView: View {
     @ViewBuilder
     private var titleOrLogo: some View {
         if let logo = meta.logo, !logo.isEmpty {
-            AsyncImage(url: URL(string: logo)) { phase in
+            HarborArtwork(url: URL(string: logo), pointLimit: 640) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFit()
                 } else {

@@ -1,14 +1,23 @@
+import MediaPlayer
 import SwiftUI
+import UIKit
 
 @MainActor
 struct PlayerOptionsSheet: View {
     @ObservedObject var player: VLCPlayerController
     @ObservedObject var subtitleEngine: SubtitleEngine
+    let subtitleUse: SubtitleUse
 
     @Environment(\.dismiss) private var dismiss
     @State private var subtitleScale: Double
     @State private var subtitleVerticalPosition: Double
+    @State private var subtitleColor: SubtitleTextColor
     @State private var isSelectingSubtitle = false
+    @State private var brightness = Double(UIScreen.main.brightness)
+    @State private var savedForNextVideo = false
+    @State private var subtitleQuery = ""
+    @State private var downloadTask: Task<Void, Never>?
+    @State private var preferredLanguage = PlayerPreferences.load().preferredSubtitleLanguage
     @State private var selectionError: String?
     @State private var embeddedLanguageCodeByTrackID: [Int32: String]
 
@@ -16,10 +25,12 @@ struct PlayerOptionsSheet: View {
         0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0,
     ]
 
-    init(player: VLCPlayerController, subtitleEngine: SubtitleEngine) {
+    init(player: VLCPlayerController, subtitleEngine: SubtitleEngine, subtitleUse: SubtitleUse) {
         self.player = player
         self.subtitleEngine = subtitleEngine
+        self.subtitleUse = subtitleUse
         _subtitleScale = State(initialValue: player.subtitleScale)
+        _subtitleColor = State(initialValue: player.subtitleColor)
         _subtitleVerticalPosition = State(initialValue: player.subtitleVerticalPosition)
         _embeddedLanguageCodeByTrackID = State(
             initialValue: Self.resolveEmbeddedLanguageCodes(player.subtitleTracks)
@@ -54,6 +65,7 @@ struct PlayerOptionsSheet: View {
                     Button(HarborLocalization.text("Done")) { dismiss() }
                 }
             }
+            .onDisappear { downloadTask?.cancel() }
             .onChange(of: player.subtitleTracks) { tracks in
                 embeddedLanguageCodeByTrackID = Self.resolveEmbeddedLanguageCodes(tracks)
             }
@@ -71,12 +83,30 @@ struct PlayerOptionsSheet: View {
                 }
             }
             .pickerStyle(.menu)
+            Picker(HarborLocalization.text("Video aspect ratio"), selection: Binding(
+                get: { player.aspectRatio },
+                set: { player.setAspectRatio($0) }
+            )) {
+                ForEach(VideoAspectRatio.allCases, id: \.self) { ratio in
+                    Text(ratio.title).tag(ratio)
+                }
+            }
+            VStack(alignment: .leading) {
+                Text(HarborLocalization.text("Screen brightness"))
+                Slider(value: $brightness, in: 0...1)
+                    .accessibilityLabel(HarborLocalization.text("Screen brightness"))
+                    .onChange(of: brightness) { UIScreen.main.brightness = CGFloat($0) }
+            }
+            VStack(alignment: .leading) {
+                Text(HarborLocalization.text("System volume"))
+                PlayerVolumeView().frame(height: Theme.touchTarget)
+            }
         }
     }
 
     @ViewBuilder
     private var audioSection: some View {
-        Section(HarborLocalization.text("Audio track")) {
+        Section {
             if player.audioTracks.isEmpty {
                 Text(HarborLocalization.text("No selectable embedded audio tracks detected yet."))
                     .foregroundColor(.secondary)
@@ -89,13 +119,32 @@ struct PlayerOptionsSheet: View {
                     }
                 }
             }
+        } header: {
+            Text(HarborLocalization.text("Audio track"))
+                .accessibilityIdentifier("harbor.player.audio.heading")
         }
     }
 
     @ViewBuilder
     private var subtitleSection: some View {
-        Section(HarborLocalization.text("Subtitle language")) {
+        Section {
+            Picker(HarborLocalization.text("Preferred subtitle language"), selection: $preferredLanguage) {
+                Text(HarborLocalization.text("Default track selection")).tag("")
+                Text(SubtitleLanguages.displayName(for: "ar")).tag("ar")
+            }
+            .onChange(of: preferredLanguage) { language in
+                var preferences = PlayerPreferences.load()
+                preferences.preferredSubtitleLanguage = language
+                preferences.save()
+                if !language.isEmpty, languageCodes.contains(language) {
+                    selectPreferredSource(for: language)
+                }
+            }
+            if languageCodes.count > 5 {
+                TextField(HarborLocalization.text("Filter subtitle languages"), text: $subtitleQuery)
+            }
             Button {
+                cancelSubtitleDownload()
                 player.disableSubtitles()
                 selectionError = nil
             } label: {
@@ -111,7 +160,7 @@ struct PlayerOptionsSheet: View {
                 }
             }
 
-            ForEach(languageCodes, id: \.self) { code in
+            ForEach(filteredLanguageCodes, id: \.self) { code in
                 Menu {
                     Button(HarborLocalization.text("Automatic · embedded first")) {
                         selectPreferredSource(for: code)
@@ -119,6 +168,7 @@ struct PlayerOptionsSheet: View {
 
                     ForEach(embeddedTracks(for: code)) { track in
                         Button(HarborLocalization.text("Embedded · %@", track.name)) {
+                            cancelSubtitleDownload()
                             player.selectEmbeddedSubtitle(track)
                             selectionError = nil
                         }
@@ -133,6 +183,10 @@ struct PlayerOptionsSheet: View {
                     HStack {
                         Text(SubtitleLanguages.displayName(for: code))
                         Spacer()
+                        if embeddedTracks(for: code).contains(where: { $0.id == player.selectedSubtitleTrackId }),
+                           player.selectedExternalSubtitleLabel == nil {
+                            Image(systemName: "checkmark").foregroundColor(Theme.accent)
+                        }
                         Text(sourceSummary(for: code))
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -163,11 +217,14 @@ struct PlayerOptionsSheet: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
+        } header: {
+            Text(HarborLocalization.text("Subtitle language"))
+                .accessibilityIdentifier("harbor.player.subtitles.heading")
         }
     }
 
     private var subtitleTimingSection: some View {
-        Section(HarborLocalization.text("Subtitle appearance")) {
+        Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(HarborLocalization.text("Delay"))
@@ -202,16 +259,58 @@ struct PlayerOptionsSheet: View {
                 Slider(value: $subtitleVerticalPosition, in: 0...300, step: 10)
             }
 
-            Button(HarborLocalization.text("Apply size and position")) {
+            Picker(HarborLocalization.text("Subtitle text color"), selection: $subtitleColor) {
+                ForEach(SubtitleTextColor.allCases, id: \.self) { color in
+                    Text(color.title).tag(color)
+                }
+            }
+
+            VStack(spacing: 4) {
+                Text(HarborLocalization.text("Subtitle preview"))
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+                Text(HarborLocalization.text("This is a sample subtitle."))
+                    .font(.system(size: 17 * subtitleScale / 100))
+                    .foregroundColor(subtitleColor == .white ? .white : .yellow)
+                    .multilineTextAlignment(.center)
+                    .padding(10)
+            }
+            .frame(maxWidth: .infinity)
+            .background(.black, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+
+            Button(HarborLocalization.text("Apply subtitle appearance")) {
+                savedForNextVideo = false
+                player.saveSubtitleAppearance(scale: subtitleScale, verticalPosition: subtitleVerticalPosition, textColor: subtitleColor)
                 player.applySubtitleAppearance(
                     scale: subtitleScale,
-                    verticalPosition: subtitleVerticalPosition
+                    verticalPosition: subtitleVerticalPosition,
+                    textColor: subtitleColor
                 )
             }
 
-            Text(HarborLocalization.text("Applying size or position reloads the current stream at the same timestamp. Delay changes apply immediately."))
+            Button(HarborLocalization.text("Save appearance for next video")) {
+                player.saveSubtitleAppearance(scale: subtitleScale, verticalPosition: subtitleVerticalPosition, textColor: subtitleColor)
+                savedForNextVideo = true
+            }
+            if savedForNextVideo {
+                Text(HarborLocalization.text("Appearance saved for next video"))
+                    .font(.caption)
+                    .foregroundColor(Theme.textSecondary)
+            }
+
+            Button(HarborLocalization.text("Reset subtitle appearance")) {
+                subtitleScale = PlayerPreferences.defaults.subtitleScale
+                subtitleVerticalPosition = PlayerPreferences.defaults.subtitlePosition
+                player.setSubtitleDelay(PlayerPreferences.defaults.subtitleDelay)
+                subtitleColor = PlayerPreferences.defaults.subtitleColor
+                savedForNextVideo = false
+            }
+            Text(HarborLocalization.text("Applying text appearance reloads the stream at the current time. Delay changes apply immediately."))
                 .font(.caption)
                 .foregroundColor(.secondary)
+        } header: {
+            Text(HarborLocalization.text("Subtitle appearance"))
+                .accessibilityIdentifier("harbor.player.appearance.heading")
         }
     }
 
@@ -223,6 +322,14 @@ struct PlayerOptionsSheet: View {
         Set(embeddedLanguageCodeByTrackID.values).union(externalLanguageCodes).sorted {
             SubtitleLanguages.displayName(for: $0)
                 .localizedCaseInsensitiveCompare(SubtitleLanguages.displayName(for: $1)) == .orderedAscending
+        }
+    }
+
+    private var filteredLanguageCodes: [String] {
+        let query = subtitleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty ? languageCodes : languageCodes.filter {
+            SubtitleLanguages.displayName(for: $0).localizedCaseInsensitiveContains(query)
+                || $0.localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -247,13 +354,14 @@ struct PlayerOptionsSheet: View {
         let addonResults = subtitleEngine.options(for: code)
         let addonCount = Set(addonResults.map(\.addonId)).count
         var parts: [String] = []
-        if embeddedCount > 0 { parts.append("embedded") }
+        if embeddedCount > 0 { parts.append(HarborLocalization.text("Embedded subtitles")) }
         if addonCount > 0 { parts.append(HarborLocalization.text(addonCount == 1 ? "%@ addon" : "%@ addons", addonCount)) }
         return parts.joined(separator: " + ")
     }
 
     private func selectPreferredSource(for code: String) {
         if let embedded = embeddedTracks(for: code).first {
+            cancelSubtitleDownload()
             player.selectEmbeddedSubtitle(embedded)
             selectionError = nil
         } else if let external = subtitleEngine.options(for: code).first {
@@ -263,21 +371,32 @@ struct PlayerOptionsSheet: View {
         }
     }
 
+    private func cancelSubtitleDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        isSelectingSubtitle = false
+    }
+
     private func selectExternal(_ subtitle: AddonSubtitle) {
+        cancelSubtitleDownload()
+        player.beginManualSubtitleSelection()
         isSelectingSubtitle = true
         selectionError = nil
-        Task {
+        downloadTask = Task {
+            defer {
+                if !Task.isCancelled { isSelectingSubtitle = false }
+            }
             do {
-                let localURL = try await subtitleEngine.cachedFile(for: subtitle)
+                let localURL = try await subtitleEngine.cachedFile(for: subtitle, use: subtitleUse)
                 guard !Task.isCancelled else { return }
                 player.selectExternalSubtitle(
                     url: localURL,
                     label: "\(SubtitleLanguages.displayName(for: subtitle.languageCode)) · \(subtitle.addonName)"
                 )
             } catch {
+                guard !Task.isCancelled else { return }
                 selectionError = HarborLocalization.text("Could not download this subtitle: %@", error.localizedDescription)
             }
-            isSelectingSubtitle = false
         }
     }
 
@@ -290,4 +409,9 @@ struct PlayerOptionsSheet: View {
             }
         }
     }
+}
+
+private struct PlayerVolumeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView { MPVolumeView() }
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
