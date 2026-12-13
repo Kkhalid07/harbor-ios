@@ -175,11 +175,11 @@ struct HomeView: View {
         let key = tmdbSettings.apiKey
         var results: [Meta] = []
         for kind in ["series", "movie"] {
-            for seed in recommendationSeeds.filter({ $0.type == kind }).prefix(2) {
+            let seeds = recommendationSeeds.filter { $0.type == kind }
+            for seed in seeds.prefix(2) {
                 guard !Task.isCancelled, generation == AuthStore.shared.generation else { return }
-                if let matches = try? await TMDBClient.shared.similarTitles(apiKey: key, meta: seed.asMeta()) {
-                    results += matches.prefix(8)
-                }
+                let matches = (try? await TMDBClient.shared.similarTitles(apiKey: key, meta: seed.asMeta())) ?? []
+                results.append(contentsOf: matches.prefix(8))
             }
         }
         guard !Task.isCancelled, generation == AuthStore.shared.generation,
@@ -192,7 +192,7 @@ struct HomeView: View {
         let existing = Set(recommendationSeeds.map(\.id))
         let fallbacks = tmdbCatalog.homeTrending + catalog.rails.flatMap(\.metas)
         var seen = Set<String>()
-        return Array((similarTitles + fallbacks).lazy.filter {
+        return Array((similarTitles + fallbacks).filter {
             $0.type == type && !existing.contains($0.id) && seen.insert($0.id).inserted
         }.prefix(12))
     }

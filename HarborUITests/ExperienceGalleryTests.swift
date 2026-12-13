@@ -2,6 +2,13 @@ import UIKit
 import XCTest
 
 final class ExperienceGalleryTests: XCTestCase {
+    func testSignedInColdStartOffersProfileChoice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker"]
+        app.launch()
+        XCTAssertTrue(app.buttons["harbor.profiles.add"].waitForExistence(timeout: 12))
+    }
+
     func testEnglishExperienceGallery() { captureGallery(language: "en") }
     func testArabicExperienceGallery() { captureGallery(language: "ar") }
 
