@@ -3,8 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
-    @AppStorage("harbor.region") private var region = "US"
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @AppStorage(AnalyticsService.collectionPreferenceKey) private var analyticsEnabled = true
+    @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @State private var confirmSignOut = false
 
     private let regions = ["US", "UK", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "BR", "MX", "IN", "JP", "KR", "SE", "PL"]
@@ -13,9 +14,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 HarborPageHeader(
-                    title: HarborLocalization.text("Settings"),
-                    eyebrow: HarborLocalization.text("Make Harbor Yours"),
-                    subtitle: HarborLocalization.text("Account, playback services and privacy")
+                    title: HarborLocalization.text("Settings")
                 )
                 .accessibilityIdentifier("harbor.settings.header")
                 .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 8, trailing: 16))
@@ -124,7 +123,19 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.surface)
 
+                Section(HarborLocalization.text("Playback Options")) {
+                    Toggle(isOn: $launchSound) {
+                        Label(HarborLocalization.text("Startup sound"), systemImage: "speaker.wave.2")
+                    }
+                    .accessibilityIdentifier("harbor.settings.launchSound")
+                }
+                .listRowBackground(Theme.surface)
+
                 Section(HarborLocalization.text("About")) {
+                    if let tmdbURL = URL(string: "https://www.themoviedb.org") {
+                        Link(HarborLocalization.text("Harbor uses the TMDB API and is not endorsed or certified by TMDB."), destination: tmdbURL)
+                            .font(.footnote)
+                    }
                     LabeledRow(label: HarborLocalization.text("Version"), value: appVersion)
                     LabeledRow(label: HarborLocalization.text("Build"), value: appBuild)
                     LabeledRow(label: HarborLocalization.text("Player"), value: "VLC")

@@ -4,14 +4,13 @@ import UIKit
 struct HomeView: View {
     @ObservedObject var catalog: HomeViewModel
     let onSearch: () -> Void
-    let onSettings: () -> Void
     let onLibrary: () -> Void
     @Environment(\.harborTabActive) private var active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
-    @AppStorage("harbor.region") private var region = "US"
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
     @State private var path = NavigationPath()
@@ -32,8 +31,6 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
-                    homeHeader
-
                     if !featuredNavigations.isEmpty {
                         featuredCarousel
                     }
@@ -66,7 +63,6 @@ struct HomeView: View {
                         if !tmdbCatalog.homeTrending.isEmpty {
                             AdaptiveMediaRail(
                                 title: HarborLocalization.text("Top 10 Trending This Week"),
-                                subtitle: HarborLocalization.text("Powered by TMDB · Updated weekly"),
                                 metas: tmdbCatalog.homeTrending,
                                 source: .home,
                                 ranked: true
@@ -81,6 +77,11 @@ struct HomeView: View {
                     }
                 }
                 .padding(.vertical, 14)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                homeHeader
+                    .padding(.vertical, 6)
+                    .background(Theme.background)
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
@@ -139,7 +140,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("harbor.home.wordmark")
             Spacer()
             HarborIconButton(title: HarborLocalization.text("Search"), icon: "magnifyingglass", action: onSearch)
-            HarborIconButton(title: HarborLocalization.text("Settings"), icon: "gearshape", action: onSettings)
+            HarborProfileButton()
         }
         .padding(.horizontal, horizontalPadding)
     }
@@ -196,11 +197,19 @@ struct HomeView: View {
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
+                .accessibilityHidden(true)
+
+                Button { path.append(navigation) } label: {
+                    Rectangle().fill(Color.clear).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(HarborLocalization.text("More information") + " · " + meta.name)
 
                 LinearGradient(
                     stops: [.init(color: .clear, location: 0.15), .init(color: .black.opacity(0.90), location: 1)],
                     startPoint: .top, endPoint: .bottom
                 )
+                .allowsHitTesting(false)
 
                 VStack(alignment: .leading, spacing: 6) {
                     heroMetadata(meta)
@@ -232,13 +241,6 @@ struct HomeView: View {
                             NavigationLink(value: navigation) { playLabel }
                                 .buttonStyle(HarborPrimaryButtonStyle())
                         }
-                        NavigationLink(value: navigation) {
-                            Image(systemName: "info")
-                                .frame(width: Theme.touchTarget, height: Theme.touchTarget)
-                                .harborControlSurface()
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(HarborLocalization.text("More information"))
                         Button { toggleHeroBookmark(meta) } label: {
                             Image(systemName: isBookmarked(meta) ? "checkmark" : "plus")
                                 .frame(width: Theme.touchTarget, height: Theme.touchTarget)

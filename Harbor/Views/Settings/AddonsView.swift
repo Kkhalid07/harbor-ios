@@ -69,7 +69,8 @@ struct AddonsView: View {
             .listRowBackground(Theme.surface)
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
         .background(Theme.background)
         .tint(Theme.accent)
         .navigationTitle("")

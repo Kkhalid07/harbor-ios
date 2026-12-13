@@ -36,6 +36,8 @@ struct HarborApp: App {
             }
                 .environment(\.locale, language.locale)
                 .environment(\.layoutDirection, language.layoutDirection)
+                .background(HarborKeyboardDismissal().allowsHitTesting(false))
+                .modifier(HarborLaunchOverlay())
                 .preferredColorScheme(.dark)
         }
     }

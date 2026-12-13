@@ -36,7 +36,8 @@ targets:
         CFBundleDisplayName: Harbor
         CFBundleShortVersionString: "0.9.7"
         CFBundleVersion: "6"
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBlack
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

@@ -3,6 +3,8 @@ import UIKit
 
 struct PlayerScreen: View {
     let streamURL: URL
+    let userAgent: String?
+    let onReloadSources: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,6 +26,7 @@ struct PlayerScreen: View {
     @State private var didDismissNextPrompt = false
     @State private var markedWatched = false
     @State private var resumeApplied = false
+    @State private var playbackAuthKey: String?
     @State private var nextVideo: MetaVideo?
     @State private var showNextPrompt = false
     @State private var persistenceTask: Task<Void, Never>?
@@ -35,9 +38,13 @@ struct PlayerScreen: View {
         streamURL: URL,
         title: String,
         target: StreamTarget,
-        playbackRequestedAt: Date = Date()
+        playbackRequestedAt: Date = Date(),
+        userAgent: String? = nil,
+        onReloadSources: (() -> Void)? = nil
     ) {
         self.streamURL = streamURL
+        self.userAgent = userAgent
+        self.onReloadSources = onReloadSources
         _activeTitle = State(initialValue: title)
         _activeTarget = State(initialValue: target)
         _analyticsSession = State(initialValue: PlaybackAnalyticsSession(
@@ -67,6 +74,19 @@ struct PlayerScreen: View {
 
             if showControls, !controlsLocked, player.state != .errored {
                 controlsOverlay
+                if let notice = player.trackNotice {
+                    VStack {
+                        Text(notice)
+                            .font(.caption.weight(.medium))
+                            .multilineTextAlignment(.center)
+                            .padding(8)
+                            .background(.black.opacity(0.7), in: Capsule())
+                            .padding(.top, 62)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+                }
             }
 
             if (showControls || controlsLocked), player.state != .errored {
@@ -92,6 +112,19 @@ struct PlayerScreen: View {
                 .padding(.trailing, 16)
                 .padding(.bottom, showControls && !controlsLocked ? 76 : 16)
             }
+
+            #if DEBUG
+            if let route = HarborFixture.route, ["mp4", "mkv", "hls", "dash"].contains(route),
+               player.videoSize.width > 0, player.currentTime > 0.8,
+               player.audioTracks.contains(where: { $0.id >= 0 }),
+               route != "mkv" || player.subtitleTracks.contains(where: { $0.id >= 0 }) {
+                Color.clear
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Playback ready")
+                    .accessibilityIdentifier("harbor.fixture.playback-ready")
+                    .allowsHitTesting(false)
+            }
+            #endif
 
             if showNextPrompt, let _ = nextVideo {
                 nextEpisodePrompt
@@ -144,12 +177,13 @@ struct PlayerScreen: View {
     private func begin() {
         guard !resumeApplied else { return }
         resumeApplied = true
+        playbackAuthKey = AuthStore.shared.authKey
 
         AnalyticsService.shared.setCurrentScreen(.player, screenClass: "PlayerScreen")
         let resume = resumeContext()
         analyticsSession.prepareForResume(offset: resume.offset, knownDuration: resume.duration)
         analyticsSession.begin()
-        player.load(url: streamURL, startAt: resume.offset)
+        player.load(url: streamURL, startAt: resume.offset, userAgent: userAgent)
 
         scheduleControlsHide()
 
@@ -232,7 +266,7 @@ struct PlayerScreen: View {
         let ratio = player.duration > 0 ? player.currentTime / player.duration : 0
 
         if ratio >= 0.9 {
-            if !markedWatched, let authKey = AuthStore.shared.authKey {
+            if !markedWatched, let authKey = playbackAuthKey, authKey == AuthStore.shared.authKey {
                 markedWatched = true
                 let watchedTarget = activeTarget
                 let previous = persistenceTask
@@ -285,7 +319,7 @@ struct PlayerScreen: View {
         guard player.duration > 5, player.state != .errored else { return }
         guard !markedWatched else { return }
         guard force || player.currentTime > 5 else { return }
-        guard let authKey = AuthStore.shared.authKey else { return }
+        guard let authKey = playbackAuthKey, authKey == AuthStore.shared.authKey else { return }
         let offset = player.currentTime
         guard force || lastProgressQueued.map({ abs(offset - $0) >= 1 }) != false else { return }
         lastProgressQueued = offset
@@ -411,13 +445,14 @@ struct PlayerScreen: View {
                 )
                 return
             }
-            guard let urlString = best.raw.url, let url = URL(string: urlString) else {
+            guard case .success(let request) = StreamPlaybackRequest.resolve(best.raw) else {
                 await recoverNextEpisodeSelection(
                     category: .invalidURL,
                     parameters: nextParameters
                 )
                 return
             }
+            let url = request.url
             let requestedAt = Date()
             let position = streams.streams.firstIndex(where: { $0.id == best.id }).map { $0 + 1 }
             let selectionParameters = StreamAnalytics.selectionParameters(
@@ -448,7 +483,7 @@ struct PlayerScreen: View {
                     requestedAt: requestedAt
                 )
                 analyticsSession.begin()
-                player.load(url: url, startAt: 0)
+                player.load(url: url, startAt: 0, userAgent: request.userAgent)
                 showControls = true
                 scheduleControlsHide()
                 controlsLocked = false
@@ -499,12 +534,21 @@ struct PlayerScreen: View {
             Text(HarborLocalization.text("Playback failed"))
                 .font(.headline)
                 .foregroundColor(.white)
-            Text(HarborLocalization.text("This source could not be decoded. Try another stream."))
+            Text((player.failure ?? .unavailable).message)
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
-            Button(HarborLocalization.text("Retry playback")) { player.retry() }
-                .buttonStyle(HarborPrimaryButtonStyle())
+            if player.canRetry {
+                Button(HarborLocalization.text("Retry playback")) { player.retry() }
+                    .buttonStyle(HarborPrimaryButtonStyle())
+            }
+            if let onReloadSources {
+                Button(HarborLocalization.text("Refresh sources")) {
+                    onReloadSources()
+                    dismiss()
+                }
+                .buttonStyle(HarborSecondaryButtonStyle())
+            }
             Button(HarborLocalization.text("Close")) { dismiss() }
                 .buttonStyle(HarborPrimaryButtonStyle())
         }

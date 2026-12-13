@@ -15,9 +15,7 @@ struct LibraryView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     HarborPageHeader(
-                        title: HarborLocalization.text("My Library"),
-                        eyebrow: HarborLocalization.text("Your Harbor"),
-                        subtitle: HarborLocalization.text("Saved stories and unfinished voyages")
+                        title: HarborLocalization.text("My Library")
                     )
                     .accessibilityIdentifier("harbor.library.header")
 

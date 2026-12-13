@@ -58,32 +58,37 @@ final class LibraryStore: ObservableObject {
     // MARK: - Sync
 
     func refresh(authKey: String, force: Bool = false) async {
-        if isLoading { return }
+        guard AuthStore.shared.authKey == authKey, !Task.isCancelled, !isLoading else { return }
+        let generation = AuthStore.shared.generation
         if !force, let lastSync, Date().timeIntervalSince(lastSync) < 60 { return }
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer {
+            if AuthStore.shared.generation == generation { isLoading = false }
+        }
 
         do {
             // This is Stremio's full-library pull contract. datastoreMeta
             // returns heterogeneous [id, millisecondTimestamp] tuples and is
             // intended for clients that maintain their own incremental cache.
-            let response: LossyArray<LibraryItem> = try await StremioAPI.shared.call(
-                "datastoreGet",
-                body: [
-                    "authKey": authKey,
-                    "collection": "libraryItem",
-                    "ids": [],
-                    "all": true,
-                ]
-            )
-            guard AuthStore.shared.authKey == authKey else { return }
+            let response: LossyArray<LibraryItem> = try await AuthStore.shared.withProfileRequest {
+                try await StremioAPI.shared.call(
+                    "datastoreGet",
+                    body: [
+                        "authKey": authKey,
+                        "collection": "libraryItem",
+                        "ids": [],
+                        "all": true,
+                    ]
+                )
+            }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             items = response.elements
             lastSync = Date()
             scheduleMetadataEnrichment(authKey: authKey)
         } catch {
             // Keep stale data and allow the next refresh to retry immediately.
-            if AuthStore.shared.authKey == authKey {
+            if !Task.isCancelled, AuthStore.shared.generation == generation {
                 errorMessage = error.localizedDescription
             }
         }
@@ -97,7 +102,7 @@ final class LibraryStore: ObservableObject {
         let candidates = prioritized.filter { item in
             guard seen.insert("\(item.id)|\(item.type)").inserted,
                   item.id.hasPrefix("tt") else { return false }
-            return item.poster == nil || item.background == nil || item.name.isEmpty
+            return item.artworkURLs.count < 2 || item.name.isEmpty
         }
         .prefix(60)
 
@@ -141,11 +146,11 @@ final class LibraryStore: ObservableObject {
                 updated[index].name = meta.name
                 changed = true
             }
-            if updated[index].poster == nil, let poster = meta.poster {
+            if updated[index].poster?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false, let poster = meta.poster {
                 updated[index].poster = poster
                 changed = true
             }
-            if updated[index].background == nil, let background = meta.background {
+            if updated[index].background?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false, let background = meta.background {
                 updated[index].background = background
                 changed = true
             }
@@ -194,11 +199,13 @@ final class LibraryStore: ObservableObject {
         id: String,
         change: @escaping (inout LibraryItem) -> Void
     ) async {
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
+        let generation = AuthStore.shared.generation
         let previous = mutationTasks[id]?.task
         let token = UUID()
         let task = Task { @MainActor in
             await previous?.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             await performMutation(authKey: authKey, id: id, change: change)
         }
         mutationTasks[id] = (token, task)
@@ -213,18 +220,23 @@ final class LibraryStore: ObservableObject {
         id: String,
         change: @escaping (inout LibraryItem) -> Void
     ) async {
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
+        let generation = AuthStore.shared.generation
         let now = HarborDate.timestamp()
         var target = item(id: id)
 
         if target == nil {
             // Pull from cloud before creating fresh (another device may have it).
-            let remote: LossyArray<LibraryItem>? = try? await StremioAPI.shared.call(
-                "datastoreGet",
-                body: ["authKey": authKey, "collection": "libraryItem", "ids": [id], "all": false]
-            )
+            let remote: LossyArray<LibraryItem>? = try? await AuthStore.shared.withProfileRequest {
+                try await StremioAPI.shared.call(
+                    "datastoreGet",
+                    body: ["authKey": authKey, "collection": "libraryItem", "ids": [id], "all": false]
+                )
+            }
             target = remote?.elements.first
         }
 
+        guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
         var item = target ?? LibraryItem(
             id: id,
             type: "movie",
@@ -250,16 +262,18 @@ final class LibraryStore: ObservableObject {
             // JSONSerialization cannot encode an arbitrary Codable struct
             // embedded in [String: Any], so bridge it through JSONEncoder.
             let object = try JSONObject.encode(item)
-            try await StremioAPI.shared.callIgnoringResult(
-                "datastorePut",
-                body: [
-                    "authKey": authKey,
-                    "collection": "libraryItem",
-                    "changes": [object],
-                ]
-            )
+            try await AuthStore.shared.withProfileRequest {
+                try await StremioAPI.shared.callIgnoringResult(
+                    "datastorePut",
+                    body: [
+                        "authKey": authKey,
+                        "collection": "libraryItem",
+                        "changes": [object],
+                    ]
+                )
+            }
 
-            guard AuthStore.shared.authKey == authKey else { return }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             errorMessage = nil
             if let index = items.firstIndex(where: { $0.id == id }) {
                 items[index] = item
@@ -268,7 +282,7 @@ final class LibraryStore: ObservableObject {
             }
         } catch {
             // Do not claim a local success when the cloud write failed.
-            if AuthStore.shared.authKey == authKey {
+            if !Task.isCancelled, AuthStore.shared.generation == generation {
                 errorMessage = error.localizedDescription
             }
         }

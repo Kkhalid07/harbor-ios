@@ -37,14 +37,15 @@ extension EnvironmentValues {
 
 struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
+    @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.locale) private var locale
     @State private var selection: HarborTab = .home
 
     var body: some View {
         if auth.isSignedIn {
-            HarborTabs(selection: $selection).id(locale.identifier)
+            HarborTabs(selection: $selection).id(profiles.activeID.uuidString + locale.identifier)
         } else {
-            LoginView()
+            LoginView().id(profiles.activeID)
         }
     }
 }
@@ -91,8 +92,7 @@ private struct HarborTabs: View {
     private func page(_ tab: HarborTab) -> some View {
         switch tab {
         case .home:
-            HomeView(catalog: catalog, onSearch: { select(.discover) },
-                     onSettings: { select(.settings) }, onLibrary: { select(.library) })
+            HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) })
         case .discover: SearchView()
         case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie)
         case .series: HarborMediaBrowser(catalog: catalog, kind: .series)

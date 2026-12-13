@@ -13,7 +13,7 @@ struct PlayerPreferences: Equatable {
     var subtitleColor = SubtitleTextColor.white
 
     static func load(from storage: UserDefaults = .standard) -> Self {
-        guard let values = storage.dictionary(forKey: key) else { return defaults }
+        guard let values = storage.dictionary(forKey: HarborProfiles.scoped(key, for: HarborProfiles.storedID(in: storage))) else { return defaults }
         return Self(
             rate: Float(bounded(values["rate"] as? Double, to: 0.25...4, fallback: 1)),
             subtitleScale: bounded(values["scale"] as? Double, to: 50...200, fallback: 100),
@@ -30,7 +30,7 @@ struct PlayerPreferences: Equatable {
             "rate": Double(rate), "scale": subtitleScale, "position": subtitlePosition,
             "delay": subtitleDelay, "language": preferredSubtitleLanguage, "aspect": aspectRatio.rawValue,
             "color": subtitleColor.rawValue
-        ], forKey: Self.key)
+        ], forKey: HarborProfiles.scoped(Self.key, for: HarborProfiles.storedID(in: storage)))
     }
 
     static func bounded(_ value: Double?, to range: ClosedRange<Double>, fallback: Double) -> Double {

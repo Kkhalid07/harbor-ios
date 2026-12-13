@@ -4,19 +4,22 @@ import Security
 enum Keychain {
     private static let service = "site.harbor.ios"
 
-    static func set(_ data: Data, for account: String) {
+    @discardableResult
+    static func set(_ data: Data, for account: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(query as CFDictionary)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update != errSecItemNotFound { return update == errSecSuccess }
         var attributes = query
         attributes[kSecValueData as String] = data
-        SecItemAdd(attributes as CFDictionary, nil)
+        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
-    static func set(_ string: String, for account: String) {
+    @discardableResult
+    static func set(_ string: String, for account: String) -> Bool {
         set(Data(string.utf8), for: account)
     }
 

@@ -29,8 +29,16 @@ struct LibraryItem: Codable, Identifiable, Equatable {
         case behaviorHints
     }
 
-    static func == (lhs: LibraryItem, rhs: LibraryItem) -> Bool {
-        lhs.id == rhs.id && lhs.mtime == rhs.mtime
+    var artworkURLs: [URL] {
+        var urls: [URL] = []
+        for case let candidate? in [background, poster] {
+            guard let url = URL(string: candidate.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let scheme = url.scheme?.lowercased(),
+                  ((scheme == "http" || scheme == "https") && url.host != nil || (url.isFileURL && !url.path.isEmpty)),
+                  !urls.contains(url) else { continue }
+            urls.append(url)
+        }
+        return urls
     }
 }
 

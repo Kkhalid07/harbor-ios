@@ -5,7 +5,7 @@ struct SearchView: View {
     @StateObject private var browseModel = HomeViewModel()
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
-    @AppStorage("harbor.region") private var region = "US"
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @Environment(\.harborTabActive) private var active
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -20,9 +20,7 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 15) {
                     HarborPageHeader(
-                        title: HarborLocalization.text("Discover"),
-                        eyebrow: HarborLocalization.text("Browse Harbor"),
-                        subtitle: HarborLocalization.text("Find the next story worth watching")
+                        title: HarborLocalization.text("Discover")
                     )
                     .accessibilityIdentifier("harbor.discover.header")
 
@@ -55,6 +53,7 @@ struct SearchView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaNavigation.self) { nav in

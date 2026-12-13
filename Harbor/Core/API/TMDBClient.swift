@@ -274,6 +274,27 @@ final class TMDBClient: @unchecked Sendable {
         }
     }
 
+    func watchProviderLogos(apiKey: String, region: String) async throws -> [Int: URL] {
+        struct Provider: Decodable {
+            let id: Int
+            let logoPath: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id = "provider_id"
+                case logoPath = "logo_path"
+            }
+        }
+        let parameters = ["watch_region": Self.normalizedRegion(region)]
+        let page: TMDBPage<Provider> = try await request(path: "watch/providers/movie", apiKey: apiKey, parameters: parameters)
+        let supported = Set(TMDBStreamingProvider.all.flatMap(\.providerIDs))
+        return page.results.reduce(into: [:]) { logos, provider in
+            guard supported.contains(provider.id),
+                  let path = provider.logoPath, path.hasPrefix("/"), !path.hasPrefix("//"),
+                  let url = Self.imageURL(path, size: "w185").flatMap(URL.init(string:)) else { return }
+            logos[provider.id] = url
+        }
+    }
+
     private func request<T: Decodable>(
         path: String,
         apiKey: String,

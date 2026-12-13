@@ -8,7 +8,7 @@ enum StreamScorer {
         // Hard trust rejections.
         if parsed.isJunk { return nil }
         if let url = raw.url, url.isEmpty, raw.infoHash == nil { return nil }
-        if raw.url == nil && raw.infoHash == nil { return nil }
+        if raw.url == nil && raw.infoHash == nil && raw.ytId == nil && raw.externalUrl == nil && raw.playerFrameUrl == nil { return nil }
 
         var score = 0
         var playable = false
@@ -41,13 +41,7 @@ enum StreamScorer {
         case .unknown: break
         }
 
-        if let value = raw.url,
-           let url = URL(string: value),
-           let scheme = url.scheme?.lowercased(),
-           (scheme == "http" || scheme == "https"),
-           url.host != nil {
-            // `notWebReady` is a browser-player hint. Harbor uses native VLC,
-            // so a valid direct HTTP(S) URL from a debrid addon is playable.
+        if case .success = StreamPlaybackRequest.resolve(raw) {
             playable = true
             score += 150
         } else if let hash = raw.infoHash, !hash.isEmpty {

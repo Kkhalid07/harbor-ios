@@ -49,6 +49,7 @@ struct PlayerOptionsSheet: View {
                 subtitleTimingSection
                     .listRowBackground(Theme.surface)
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .tint(Theme.accent)

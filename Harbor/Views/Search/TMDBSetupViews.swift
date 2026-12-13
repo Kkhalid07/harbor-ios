@@ -90,7 +90,8 @@ struct TMDBSetupView: View {
             .padding(20)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.background)
+        .scrollDismissesKeyboard(.interactively)
+            .background(Theme.background)
         .navigationTitle("TMDB")
         .harborNavigationChrome()
         .onAppear { draft = settings.apiKey }
@@ -158,7 +159,7 @@ struct TMDBSetupView: View {
         guard await settings.verifyAndSave(draft) else { return }
         await TMDBCatalogStore.shared.loadDiscovery(
             apiKey: settings.apiKey,
-            region: UserDefaults.standard.string(forKey: "harbor.region") ?? "US",
+            region: UserDefaults.standard.string(forKey: HarborProfiles.scoped("harbor.region")) ?? "US",
             force: true
         )
         dismiss()

@@ -1,0 +1,209 @@
+import SwiftUI
+
+struct HarborProfileButton: View {
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @State private var presented = false
+
+    var body: some View {
+        HarborIconButton(title: HarborLocalization.text("Profiles"), icon: profiles.active.symbol) {
+            presented = true
+        }
+        .accessibilityIdentifier("harbor.profiles.open")
+        .sheet(isPresented: $presented) {
+            HarborProfilesSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+private extension HarborProfile {
+    var displayTitle: String {
+        name.isEmpty ? HarborLocalization.text("Default profile") : name
+    }
+
+    static let icons = ["person.fill", "person.2.fill", "star.fill", "moon.stars.fill", "film.fill", "sparkles"]
+    static let colors = [
+        Color(harborHex: "334B6B"), Color(harborHex: "614D72"), Color(harborHex: "355C50"),
+        Color(harborHex: "765044"), Color(harborHex: "454B58")
+    ]
+
+    var tileColor: Color {
+        Self.colors.indices.contains(palette) ? Self.colors[palette] : Self.colors[0]
+    }
+}
+
+private struct HarborProfilesSheet: View {
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var editor: Editor?
+    @State private var deleting: HarborProfile?
+
+    private struct Editor: Identifiable {
+        let id = UUID()
+        let profile: HarborProfile?
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 14) {
+                        ForEach(profiles.profiles) { profile in
+                            Button {
+                                if editing { editor = Editor(profile: profile) }
+                                else {
+                                    dismiss()
+                                    AuthStore.shared.switchProfile(to: profile.id)
+                                }
+                            } label: {
+                                tile(profile)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
+                            .contextMenu {
+                                Button { editor = Editor(profile: profile) } label: {
+                                    Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
+                                }
+                                if !profile.isPrimary {
+                                    Button(role: .destructive) { deleting = profile } label: {
+                                        Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider().overlay(Theme.border)
+                    Button { editor = Editor(profile: nil) } label: {
+                        Label(HarborLocalization.text("Add profile"), systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("harbor.profiles.add")
+                    Button { editing.toggle() } label: {
+                        Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
+                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
+                    }
+                    Text(HarborLocalization.text("Use a different Stremio account for each profile to keep libraries and watch history separate."))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .padding(Theme.contentPadding)
+            }
+            .background(Theme.background)
+            .foregroundStyle(.white)
+            .navigationTitle(HarborLocalization.text("Profiles"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(HarborLocalization.text("Close")) { dismiss() }
+                }
+            }
+            .sheet(item: $editor) { item in HarborProfileEditor(profile: item.profile) }
+            .confirmationDialog(HarborLocalization.text("Delete profile?"), isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+            ), titleVisibility: .visible, presenting: deleting) { profile in
+                Button(HarborLocalization.text("Delete profile"), role: .destructive) {
+                    AuthStore.shared.deleteProfile(profile.id)
+                }
+            } message: { _ in
+                Text(HarborLocalization.text("This removes the profile from this device. Its Stremio account and cloud library are kept."))
+            }
+        }
+    }
+
+    private func tile(_ profile: HarborProfile) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: profile.symbol)
+                .font(.title2.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .frame(height: 76)
+                .background(profile.tileColor, in: RoundedRectangle(cornerRadius: 18))
+                .overlay {
+                    if profile.id == profiles.activeID {
+                        RoundedRectangle(cornerRadius: 18).strokeBorder(.white, lineWidth: 1.5)
+                    }
+                }
+                .accessibilityHidden(true)
+            Text(profile.displayTitle)
+                .font(.caption.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            Image(systemName: editing ? "pencil.circle" : "checkmark.circle.fill")
+                .font(.caption)
+                .opacity(editing || profile.id == profiles.activeID ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct HarborProfileEditor: View {
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var nameFocused: Bool
+    let profile: HarborProfile?
+    @State private var name: String
+    @State private var symbol: String
+    @State private var palette: Int
+
+    init(profile: HarborProfile?) {
+        self.profile = profile
+        _name = State(initialValue: profile?.name ?? "")
+        _symbol = State(initialValue: profile?.symbol ?? HarborProfile.icons[0])
+        _palette = State(initialValue: profile?.palette ?? 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(HarborLocalization.text("Profile name"), text: $name)
+                    .focused($nameFocused)
+                    .accessibilityIdentifier("harbor.profiles.name")
+                    .submitLabel(.done)
+                    .onSubmit { nameFocused = false }
+                Section(HarborLocalization.text("Profile icon")) {
+                    Picker(HarborLocalization.text("Profile icon"), selection: $symbol) {
+                        ForEach(Array(HarborProfile.icons.enumerated()), id: \.element) { index, icon in
+                            Image(systemName: icon)
+                                .accessibilityLabel(HarborLocalization.text("Icon %@", index + 1))
+                                .tag(icon)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section(HarborLocalization.text("Profile color")) {
+                    HStack(spacing: 8) {
+                        ForEach(HarborProfile.colors.indices, id: \.self) { index in
+                            Button { palette = index } label: {
+                                Circle()
+                                    .fill(HarborProfile.colors[index])
+                                    .frame(width: 42, height: 42)
+                                    .overlay {
+                                        if index == palette { Image(systemName: "checkmark").foregroundStyle(.white) }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(HarborLocalization.text("Color %@", index + 1))
+                            .accessibilityAddTraits(index == palette ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(HarborLocalization.text(profile == nil ? "Add profile" : "Edit profile"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(HarborLocalization.text("Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(HarborLocalization.text("Save profile")) {
+                        if profiles.save(id: profile?.id, name: name, symbol: symbol, palette: palette) != nil { dismiss() }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}

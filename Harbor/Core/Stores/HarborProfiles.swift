@@ -1,0 +1,83 @@
+import Combine
+import Foundation
+
+struct HarborProfile: Codable, Identifiable, Equatable {
+    static let primaryID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+    var id: UUID
+    var name: String
+    var symbol: String
+    var palette: Int
+
+    var isPrimary: Bool { id == Self.primaryID }
+}
+
+@MainActor
+final class HarborProfiles: ObservableObject {
+    static let shared = HarborProfiles()
+    private static let recordsKey = "harbor.profiles.records"
+    nonisolated static let selectionKey = "harbor.profiles.selected"
+    private let storage: UserDefaults
+    @Published private(set) var profiles: [HarborProfile]
+    @Published private(set) var activeID: UUID
+
+    init(storage: UserDefaults = .standard) {
+        self.storage = storage
+        let saved = storage.data(forKey: Self.recordsKey).flatMap {
+            try? JSONDecoder().decode([HarborProfile].self, from: $0)
+        } ?? []
+        let primary = HarborProfile(id: HarborProfile.primaryID, name: "", symbol: "person.fill", palette: 0)
+        let records = saved.contains(where: \.isPrimary) ? saved : [primary] + saved
+        profiles = records
+        let chosen = Self.storedID(in: storage)
+        let resolved = records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
+        activeID = resolved
+        if resolved != chosen { storage.removeObject(forKey: Self.selectionKey) }
+    }
+
+    var active: HarborProfile {
+        profiles.first { $0.id == activeID } ?? profiles[0]
+    }
+
+    nonisolated static func storedID(in storage: UserDefaults = .standard) -> UUID {
+        storage.string(forKey: selectionKey).flatMap(UUID.init(uuidString:)) ?? HarborProfile.primaryID
+    }
+
+    nonisolated static func scoped(
+        _ key: String, for id: UUID = HarborProfiles.storedID()
+    ) -> String {
+        id == HarborProfile.primaryID ? key : "\(key).profile.\(id.uuidString)"
+    }
+
+    @discardableResult
+    func save(id: UUID? = nil, name: String, symbol: String, palette: Int) -> HarborProfile? {
+        let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !name.isEmpty else { return nil }
+        let profile = HarborProfile(id: id ?? UUID(), name: name, symbol: symbol, palette: palette)
+        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[index] = profile
+        } else {
+            profiles.append(profile)
+        }
+        persist()
+        return profile
+    }
+
+    func select(_ id: UUID) {
+        guard profiles.contains(where: { $0.id == id }), activeID != id else { return }
+        storage.set(id.uuidString, forKey: Self.selectionKey)
+        activeID = id
+    }
+
+    @discardableResult
+    func remove(_ id: UUID) -> Bool {
+        guard id != HarborProfile.primaryID, id != activeID,
+              profiles.contains(where: { $0.id == id }) else { return false }
+        profiles.removeAll { $0.id == id }
+        persist()
+        return true
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(profiles) { storage.set(data, forKey: Self.recordsKey) }
+    }
+}

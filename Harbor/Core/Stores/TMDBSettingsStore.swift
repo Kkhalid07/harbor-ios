@@ -23,13 +23,14 @@ final class TMDBSettingsStore: ObservableObject {
 
     init(client: TMDBKeyValidating = TMDBClient.shared) {
         self.client = client
-        let stored = Keychain.string(for: Self.keychainAccount) ?? ""
+        let stored = Keychain.string(for: HarborProfiles.scoped(Self.keychainAccount)) ?? ""
         apiKey = stored
         validationState = stored.isEmpty ? .idle : .valid
     }
 
     @discardableResult
     func verifyAndSave(_ candidate: String) async -> Bool {
+        let profile = HarborProfiles.storedID()
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             validationState = .invalid
@@ -40,19 +41,29 @@ final class TMDBSettingsStore: ObservableObject {
         errorMessage = nil
         do {
             try await client.validate(apiKey: trimmed)
-            Keychain.set(trimmed, for: Self.keychainAccount)
+            guard !Task.isCancelled, HarborProfiles.storedID() == profile else { return false }
+            guard Keychain.set(trimmed, for: HarborProfiles.scoped(Self.keychainAccount, for: profile)) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
             apiKey = trimmed
             validationState = .valid
             return true
         } catch {
+            guard !Task.isCancelled, HarborProfiles.storedID() == profile else { return false }
             validationState = .invalid
             errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB validation failed.")
             return false
         }
     }
 
+    func restoreForProfile() {
+        apiKey = Keychain.string(for: HarborProfiles.scoped(Self.keychainAccount)) ?? ""
+        validationState = apiKey.isEmpty ? .idle : .valid
+        errorMessage = nil
+    }
+
     func removeAPIKey() {
-        Keychain.delete(account: Self.keychainAccount)
+        Keychain.delete(account: HarborProfiles.scoped(Self.keychainAccount))
         apiKey = ""
         validationState = .idle
         errorMessage = nil

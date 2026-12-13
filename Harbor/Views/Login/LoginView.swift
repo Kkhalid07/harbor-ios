@@ -29,6 +29,7 @@ struct LoginView: View {
                     HStack {
                         HarborWordmark(compact: true)
                         Spacer(minLength: 12)
+                        HarborProfileButton()
                         HarborLanguagePicker()
                             .padding(.horizontal, 9)
                             .frame(minHeight: Theme.touchTarget)
@@ -53,6 +54,7 @@ struct LoginView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 28)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.login, screenClass: "LoginView")
@@ -64,6 +66,7 @@ struct LoginView: View {
             Text(HarborLocalization.text("Your watchlist.\nYour streams. One harbor."))
                 .font(Theme.pageTitle)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("harbor.login.heading")
             Text(HarborLocalization.text("Sign in with Stremio to sync your library and installed addons."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)

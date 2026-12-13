@@ -21,10 +21,10 @@ enum DebridProvider: String, CaseIterable, Identifiable {
 
     var queryName: String { rawValue }
 
-    private var keychainAccount: String { "debrid.\(rawValue)" }
+    private var keychainAccount: String { HarborProfiles.scoped("debrid.\(rawValue)") }
 
     static func loadKey(_ provider: DebridProvider) -> String? {
-        Keychain.string(for: "debrid.\(provider.rawValue)")
+        Keychain.string(for: provider.keychainAccount)
     }
 
     func saveKey(_ value: String) {

@@ -65,6 +65,14 @@ enum HarborFixture {
                             base: nil, metaName: movie.name, poster: nil, background: nil)
     }
 
+    static func playbackRequest(format: String) async throws -> StreamPlaybackRequest {
+        let manifest = "http://127.0.0.1:18765/test-addon/manifest.json?token=a%2Fb%3D&mode=x%26y"
+        let url = try AddonClient.streamURL(base: manifest, type: "movie", id: format)
+        let response: StreamResponse = try await AddonClient.shared.fetchJSON(url)
+        guard let stream = response.streams.first else { throw StreamPlaybackIssue.missingDirectURL }
+        return try StreamPlaybackRequest.resolve(stream).get()
+    }
+
     static func subtitleFiles() throws -> [AddonSubtitle] {
         let directory = FileManager.default.temporaryDirectory
         return try [("ar", "ترجمة عربية · Harbor"), ("en", "English subtitles · Harbor")].map { code, text in
@@ -141,10 +149,13 @@ enum HarborFixture {
 struct HarborFixtureView: View {
     let route: String
     @State private var clip: URL?
+    @State private var request: StreamPlaybackRequest?
     @State private var failure: String?
 
     var body: some View {
         switch route {
+        case "splash":
+            HarborLaunchArtwork(revealed: true)
         case "movie", "series":
             NavigationStack { DetailView(nav: MetaNavigation(meta: HarborFixture.meta(series: route == "series"), base: nil)) }
         case "streams":
@@ -162,6 +173,21 @@ struct HarborFixtureView: View {
             .task {
                 guard clip == nil else { return }
                 do { clip = try await HarborFixture.video() }
+                catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            }
+        case "mp4", "mkv", "hls", "dash":
+            Group {
+                if let request {
+                    PlayerScreen(streamURL: request.url, title: HarborFixture.target.title,
+                                 target: HarborFixture.target, userAgent: request.userAgent)
+                } else if let failure {
+                    Text(failure).accessibilityIdentifier("harbor.fixture.failure")
+                } else {
+                    ProgressView()
+                }
+            }
+            .task {
+                do { request = try await HarborFixture.playbackRequest(format: route) }
                 catch { if !Task.isCancelled { failure = error.localizedDescription } }
             }
         default:

@@ -83,21 +83,11 @@ final class AddonClient {
     }
 
     static func baseURL(for transportUrl: String) -> String {
-        var base = transportUrl
-        while base.hasSuffix("/") {
-            base.removeLast()
-        }
-        for suffix in ["/manifest.json", "/manifest"] where base.hasSuffix(suffix) {
-            base = String(base.dropLast(suffix.count))
-        }
-        while base.hasSuffix("/") {
-            base.removeLast()
-        }
-        return base
+        baseComponents(transportUrl)?.string ?? transportUrl
     }
 
     static func manifestURL(for transportUrl: String) throws -> URL {
-        try validatedURL(baseURL(for: transportUrl) + "/manifest.json")
+        try resourceURL(base: transportUrl, path: "/manifest.json")
     }
 
     static func catalogURL(
@@ -106,27 +96,46 @@ final class AddonClient {
         id: String,
         extras: [String: String] = [:]
     ) throws -> URL {
-        var path = "\(baseURL(for: base))/catalog/\(encodePathValue(type))/\(encodePathValue(id))"
+        var path = "/catalog/\(encodePathValue(type))/\(encodePathValue(id))"
         if !extras.isEmpty {
             let pairs = extras.map {
                 "\(encodePathValue($0.key))=\(encodePathValue($0.value))"
             }.sorted().joined(separator: "&")
             path += "/" + pairs
         }
-        path += ".json"
-        return try validatedURL(path)
+        return try resourceURL(base: base, path: path + ".json")
     }
 
     static func metaURL(base: String, type: String, id: String) throws -> URL {
-        try validatedURL("\(baseURL(for: base))/meta/\(encodePathValue(type))/\(encodePathValue(id)).json")
+        try resourceURL(base: base, path: "/meta/\(encodePathValue(type))/\(encodePathValue(id)).json")
     }
 
     static func streamURL(base: String, type: String, id: String) throws -> URL {
-        try validatedURL("\(baseURL(for: base))/stream/\(encodePathValue(type))/\(encodePathValue(id)).json")
+        try resourceURL(base: base, path: "/stream/\(encodePathValue(type))/\(encodePathValue(id)).json")
     }
 
     static func subtitlesURL(base: String, type: String, id: String) throws -> URL {
-        try validatedURL("\(baseURL(for: base))/subtitles/\(encodePathValue(type))/\(encodePathValue(id)).json")
+        try resourceURL(base: base, path: "/subtitles/\(encodePathValue(type))/\(encodePathValue(id)).json")
+    }
+
+    private static func baseComponents(_ transport: String) -> URLComponents? {
+        guard var components = URLComponents(string: transport) else { return nil }
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        for suffix in ["/manifest.json", "/manifest"] where path.hasSuffix(suffix) {
+            path.removeLast(suffix.count)
+        }
+        while path.hasSuffix("/") { path.removeLast() }
+        components.percentEncodedPath = path
+        components.fragment = nil
+        return components
+    }
+
+    private static func resourceURL(base: String, path: String) throws -> URL {
+        guard var components = baseComponents(base) else { throw AddonClientError.invalidURL }
+        components.percentEncodedPath += path
+        guard let url = components.url else { throw AddonClientError.invalidURL }
+        return try validatedURL(url.absoluteString)
     }
 
     private static func encodePathValue(_ value: String) -> String {

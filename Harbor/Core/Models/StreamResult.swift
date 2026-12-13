@@ -25,11 +25,19 @@ struct RawStream: Codable {
     /// Set after fetch — which addon produced this stream.
     var addonId: String? = nil
     var addonName: String?
+    var ytId: String? = nil
+    var externalUrl: String? = nil
+    var playerFrameUrl: String? = nil
 }
 
 struct StreamBehaviorHints: Codable {
     let notWebReady: Bool?
     let bingeGroup: String?
+    var proxyHeaders: StreamProxyHeaders? = nil
+}
+
+struct StreamProxyHeaders: Codable {
+    let request: [String: String]?
 }
 
 enum ResolutionRank: Int {

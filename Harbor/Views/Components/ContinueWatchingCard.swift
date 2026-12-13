@@ -10,7 +10,7 @@ struct ContinueWatchingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottomLeading) {
-                HarborArtwork(url: URL(string: (item.background ?? item.poster) ?? ""), pointLimit: 320) { phase in
+                HarborArtwork(url: item.artworkURLs.first, fallbackURLs: Array(item.artworkURLs.dropFirst()), pointLimit: 320) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {

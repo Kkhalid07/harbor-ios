@@ -103,11 +103,13 @@ actor ArtworkLoader {
 
 struct HarborArtwork<Content: View>: View {
     let url: URL?
+    let fallbackURLs: [URL]
     var pointLimit: CGFloat = 320
     @ViewBuilder var content: (AsyncImagePhase) -> Content
 
-    init(url: URL?, pointLimit: CGFloat = 320, @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) {
+    init(url: URL?, fallbackURLs: [URL] = [], pointLimit: CGFloat = 320, @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) {
         self.url = url
+        self.fallbackURLs = fallbackURLs
         self.pointLimit = pointLimit
         self.content = content
     }
@@ -117,23 +119,26 @@ struct HarborArtwork<Content: View>: View {
     @State private var loaded: (key: RequestKey, phase: AsyncImagePhase)?
 
     private struct RequestKey: Equatable {
-        let url: URL?
+        let urls: [URL]
         let pixels: Int
     }
 
     var body: some View {
-        let key = RequestKey(url: url, pixels: Int(pointLimit * displayScale))
+        let key = RequestKey(urls: [url].compactMap { $0 } + fallbackURLs, pixels: Int(pointLimit * displayScale))
         content(loaded?.key == key ? loaded?.phase ?? .empty : .empty)
             .task(id: active ? key : nil) {
-                guard active, let url = key.url else { return }
+                guard active else { return }
                 if loaded?.key == key, loaded?.phase.image != nil { return }
-                do {
-                    let bitmap = try await ArtworkLoader.shared.image(at: url, pixels: key.pixels)
-                    try Task.checkCancellation()
-                    loaded = (key, .success(Image(uiImage: bitmap)))
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    loaded = (key, .failure(error))
+                for (index, url) in key.urls.enumerated() {
+                    do {
+                        let bitmap = try await ArtworkLoader.shared.image(at: url, pixels: key.pixels)
+                        try Task.checkCancellation()
+                        loaded = (key, .success(Image(uiImage: bitmap)))
+                        return
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        if index == key.urls.count - 1 { loaded = (key, .failure(error)) }
+                    }
                 }
             }
     }

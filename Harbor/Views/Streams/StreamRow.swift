@@ -19,6 +19,12 @@ struct StreamRow: View {
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(2)
 
+                if !scored.playable, case .failure(let reason) = StreamPlaybackRequest.resolve(scored.raw) {
+                    Text(reason.title)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+
                 HStack(spacing: 6) {
                     Label(scored.raw.addonName ?? "", systemImage: "puzzlepiece.extension")
                         .lineLimit(1)

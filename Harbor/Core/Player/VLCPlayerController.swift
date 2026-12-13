@@ -1,4 +1,5 @@
 import Combine
+import OSLog
 import Darwin
 import Foundation
 import MobileVLCKit
@@ -25,6 +26,8 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     @Published var state: PlayState = .idle
+    @Published private(set) var failure: PlaybackFailure?
+    @Published private(set) var trackNotice: String?
     @Published var currentTime: TimeInterval = 0
     @Published var duration: TimeInterval = 0
     @Published var rate: Float = 1.0
@@ -44,6 +47,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
     let mediaPlayer = VLCMediaPlayer()
     private var pendingStart: PendingStart?
     private var currentMediaURL: URL?
+    private var currentUserAgent: String?
+    private var watchdog = PlaybackWatchdog(now: 0)
+    private var retriesRemaining = 0
+    private var didAutoRetry = false
+    private static let diagnostics = Logger(subsystem: "site.harbor.ios", category: "playback")
     private var mediaGeneration = UUID()
     private var externalSubtitleURL: URL?
     private var externalSubtitleAppliedGeneration: UUID?
@@ -91,10 +99,16 @@ final class VLCPlayerController: NSObject, ObservableObject {
         allowsAutomaticSubtitle = false
     }
 
-    func load(url: URL, startAt seconds: TimeInterval) {
+    func load(url: URL, startAt seconds: TimeInterval, userAgent: String? = nil) {
+        currentUserAgent = userAgent
+        retriesRemaining = 2
+        didAutoRetry = false
         subtitleSelectionRevision = UUID()
         allowsAutomaticSubtitle = true
         let preferences = PlayerPreferences.load()
+        rate = preferences.rate
+        subtitleDelay = preferences.subtitleDelay
+        aspectRatio = preferences.aspectRatio
         subtitleScale = preferences.subtitleScale
         subtitleVerticalPosition = preferences.subtitlePosition
         subtitleColor = preferences.subtitleColor
@@ -116,6 +130,12 @@ final class VLCPlayerController: NSObject, ObservableObject {
     ) {
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=2000")
+        for option in StreamPlaybackRequest(url: url, userAgent: currentUserAgent).vlcOptions {
+            media.addOption(option)
+        }
+        failure = nil
+        trackNotice = nil
+        watchdog = PlaybackWatchdog(now: ProcessInfo.processInfo.systemUptime)
         if PlayerPreferences.load().preferredSubtitleLanguage == "ar" {
             media.addOption(":sub-language=ara,ar")
         }
@@ -168,15 +188,35 @@ final class VLCPlayerController: NSObject, ObservableObject {
         state = .paused
     }
 
+    var canRetry: Bool { retriesRemaining > 0 && currentMediaURL != nil }
+
     func retry() {
-        guard let url = currentMediaURL, state == .errored else { return }
-        startPlayback(url: url, startAt: currentTime, seekBehavior: .preserveTimestamp)
+        guard canRetry, let url = currentMediaURL, state == .errored else { return }
+        retriesRemaining -= 1
+        let position = pendingStart?.time ?? currentTime
+        startPlayback(url: url, startAt: position, seekBehavior: .preserveTimestamp)
+    }
+
+    private func fail(_ reason: PlaybackFailure) {
+        guard state != .errored else { return }
+        Self.diagnostics.error("Playback category: \(reason.rawValue, privacy: .public)")
+        failure = reason
+        state = .errored
+        mediaPlayer.stop()
+        if reason.canRetryAutomatically, !didAutoRetry, currentMediaURL?.isFileURL == false {
+            didAutoRetry = true
+            retry()
+        }
     }
 
     func stop() {
         pendingStart = nil
         lastProgressAt = nil
         currentMediaURL = nil
+        currentUserAgent = nil
+        failure = nil
+        trackNotice = nil
+        retriesRemaining = 0
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         mediaPlayer.stop()
@@ -305,7 +345,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     private func refreshFromPlayer() {
-        guard currentMediaURL != nil else { return }
+        guard currentMediaURL != nil, state != .errored else { return }
+        if mediaPlayer.state == .error {
+            fail(.unavailable)
+            return
+        }
         let mediaLength = mediaPlayer.media?.length.intValue ?? 0
         let previousTime = currentTime
         let updatedDuration = max(TimeInterval(mediaLength) / 1000, 0)
@@ -313,7 +357,17 @@ final class VLCPlayerController: NSObject, ObservableObject {
         if updatedDuration != duration { duration = updatedDuration }
         if updatedTime != currentTime { currentTime = updatedTime }
         let timeAdvanced = currentTime > previousTime + 0.02
-        if timeAdvanced { lastProgressAt = Date() }
+        let now = ProcessInfo.processInfo.systemUptime
+        if timeAdvanced {
+            lastProgressAt = Date()
+            watchdog.progressed(at: now)
+        }
+        if mediaPlayer.state == .paused { watchdog.paused(at: now) }
+        else if mediaPlayer.state != .ended,
+                let reason = watchdog.failure(at: now, buffering: mediaPlayer.state == .buffering || mediaPlayer.state == .stopped) {
+            fail(reason)
+            return
+        }
         let recentlyAdvanced = lastProgressAt.map { Date().timeIntervalSince($0) < 1.5 } ?? false
 
         if let pendingStart, duration > 0 {
@@ -336,7 +390,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
             newState = mediaPlayer.isPlaying || recentlyAdvanced ? .playing : .buffering
         case .ended: newState = .ended
         case .error: newState = .errored
-        case .stopped: newState = .stopped
+        case .stopped: newState = watchdog.started ? .stopped : .buffering
         default:
             if mediaPlayer.isPlaying || timeAdvanced {
                 newState = .playing
@@ -365,6 +419,9 @@ final class VLCPlayerController: NSObject, ObservableObject {
                 }
                 refreshTracks()
                 applyDesiredAccessories()
+                if currentTime >= 8, state == .playing {
+                    updateTrackNotice()
+                }
             }
         }
 
@@ -372,6 +429,18 @@ final class VLCPlayerController: NSObject, ObservableObject {
             pauseAfterReload = false
             pause()
         }
+    }
+
+    private func updateTrackNotice() {
+        let notice: String?
+        if videoSize == .zero, audioTracks.contains(where: { $0.id >= 0 }) {
+            notice = HarborLocalization.text("Audio is playing, but no video track is visible.")
+        } else if videoSize.width > 0, !audioTracks.contains(where: { $0.id >= 0 }) {
+            notice = HarborLocalization.text("No selectable audio track was detected.")
+        } else {
+            notice = nil
+        }
+        if notice != trackNotice { trackNotice = notice }
     }
 
     private func refreshTracks() {

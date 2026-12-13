@@ -78,7 +78,8 @@ final class StreamEngine: ObservableObject {
 
         let stremioId = target.videoId ?? target.metaId
         let addons = await streamAddons(for: target)
-        guard token == loadToken else {
+        guard !Task.isCancelled, token == loadToken else {
+            if token == loadToken { isLoading = false }
             trace.stop(outcome: "cancelled", metrics: [.success: 0])
             return
         }
@@ -137,7 +138,10 @@ final class StreamEngine: ObservableObject {
             }
 
             for await outcome in group {
-                guard token == loadToken else { return }
+                guard !Task.isCancelled, token == loadToken else {
+                    group.cancelAll()
+                    return
+                }
                 let ok = outcome.errorCategory == nil
                 if let index = progress.firstIndex(where: { $0.id == outcome.addonId }) {
                     progress[index].state = ok ? .done(outcome.streams?.count ?? 0) : .failed
@@ -157,6 +161,12 @@ final class StreamEngine: ObservableObject {
         }
 
         if token == loadToken {
+            isLoading = false
+            if Task.isCancelled {
+                trace.stop(outcome: "cancelled", metrics: [.success: 0])
+                if activeTrace === trace { activeTrace = nil }
+                return
+            }
             if streams.isEmpty,
                !progress.isEmpty,
                progress.allSatisfy({
@@ -165,7 +175,6 @@ final class StreamEngine: ObservableObject {
                }) {
                 errorMessage = HarborLocalization.text("Your Stremio stream addons synced, but none of them could be reached.")
             }
-            isLoading = false
 
             if !streams.isEmpty {
                 didLogSuccess = true

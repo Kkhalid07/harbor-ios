@@ -2,7 +2,7 @@ import SwiftUI
 
 private struct PlaybackSelection: Identifiable {
     let id = UUID()
-    let url: URL
+    let request: StreamPlaybackRequest
     let requestedAt: Date
     let target: StreamTarget
 }
@@ -13,6 +13,7 @@ struct StreamsSheet: View {
     @Environment(\.harborTabActive) private var active
     @StateObject private var engine = StreamEngine()
     @State private var playbackSelection: PlaybackSelection?
+    @State private var reloadID = UUID()
     @State private var playbackAttemptCount = 0
     @State private var selectedAddonId: String?
 
@@ -43,7 +44,7 @@ struct StreamsSheet: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .harborNavigationChrome()
-        .task(id: active) {
+        .task(id: active ? reloadID : nil) {
             guard active else { return }
             await engine.load(target: target)
         }
@@ -52,10 +53,12 @@ struct StreamsSheet: View {
         }
         .fullScreenCover(item: $playbackSelection) { selection in
             PlayerScreen(
-                streamURL: selection.url,
+                streamURL: selection.request.url,
                 title: selection.target.title,
                 target: selection.target,
-                playbackRequestedAt: selection.requestedAt
+                playbackRequestedAt: selection.requestedAt,
+                userAgent: selection.request.userAgent,
+                onReloadSources: { reloadID = UUID() }
             )
         }
     }
@@ -245,7 +248,8 @@ struct StreamsSheet: View {
     }
 
     private func select(_ stream: ScoredStream) {
-        guard let rawURL = stream.raw.url, let url = URL(string: rawURL) else { return }
+        guard case .success(let request) = StreamPlaybackRequest.resolve(stream.raw) else { return }
+        let url = request.url
         let requestedAt = Date()
         let attemptTarget = playbackTargetForNextAttempt()
         let position = engine.streams.firstIndex(where: { $0.id == stream.id }).map { $0 + 1 }
@@ -259,7 +263,7 @@ struct StreamsSheet: View {
         AnalyticsService.shared.log(.streamSelected, parameters: parameters)
         AnalyticsService.shared.log(.playbackStartRequested, parameters: parameters)
         playbackSelection = PlaybackSelection(
-            url: url,
+            request: request,
             requestedAt: requestedAt,
             target: attemptTarget
         )

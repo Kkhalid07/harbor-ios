@@ -17,15 +17,14 @@ struct TMDBStreamingProvider: Identifiable, Hashable, Sendable {
     let name: String
     let providerIDs: [Int]
     let tintHex: String
-    let shortMark: String
 
     static let all: [TMDBStreamingProvider] = [
-        .init(id: "netflix", name: "Netflix", providerIDs: [8], tintHex: "E50914", shortMark: "N"),
-        .init(id: "disney", name: "Disney+", providerIDs: [337], tintHex: "0E47A1", shortMark: "D+"),
-        .init(id: "prime", name: "Prime Video", providerIDs: [9, 119], tintHex: "00A8E1", shortMark: "prime"),
-        .init(id: "apple", name: "Apple TV+", providerIDs: [350], tintHex: "FFFFFF", shortMark: "tv+"),
-        .init(id: "max", name: "Max", providerIDs: [1899, 384], tintHex: "9B6CFF", shortMark: "max"),
-        .init(id: "hulu", name: "Hulu", providerIDs: [15], tintHex: "1CE783", shortMark: "hulu"),
+        .init(id: "netflix", name: "Netflix", providerIDs: [8], tintHex: "E50914"),
+        .init(id: "disney", name: "Disney+", providerIDs: [337], tintHex: "0E47A1"),
+        .init(id: "prime", name: "Prime Video", providerIDs: [9, 119], tintHex: "00A8E1"),
+        .init(id: "apple", name: "Apple TV+", providerIDs: [350], tintHex: "FFFFFF"),
+        .init(id: "max", name: "Max", providerIDs: [1899, 384], tintHex: "9B6CFF"),
+        .init(id: "hulu", name: "Hulu", providerIDs: [15], tintHex: "1CE783"),
     ]
 }
 

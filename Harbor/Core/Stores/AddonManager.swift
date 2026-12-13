@@ -27,7 +27,7 @@ final class AddonManager: ObservableObject {
     }
 
     func applySyncedAddons(_ addons: [Addon], authKey: String) {
-        guard AuthStore.shared.authKey == authKey else { return }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
         cloudAddons = addons
         errorMessage = nil
     }
@@ -40,45 +40,51 @@ final class AddonManager: ObservableObject {
     }
 
     func reload(authKey: String) async {
-        guard AuthStore.shared.authKey == authKey else { return }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
+        let generation = AuthStore.shared.generation
         isLoading = true
         errorMessage = nil
         statusMessage = nil
         defer {
-            if AuthStore.shared.authKey == authKey {
+            if AuthStore.shared.generation == generation {
                 isLoading = false
             }
         }
         do {
-            let loaded = try await AddonClient.shared.addonCollection(authKey: authKey)
-            guard AuthStore.shared.authKey == authKey else { return }
+            let loaded = try await AuthStore.shared.withProfileRequest {
+                try await AddonClient.shared.addonCollection(authKey: authKey)
+            }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             cloudAddons = loaded
             CatalogStore.shared.invalidate()
         } catch {
-            guard AuthStore.shared.authKey == authKey else { return }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     func remove(authKey: String, addon: Addon) async {
-        guard AuthStore.shared.authKey == authKey, isRemovable(addon) else { return }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey, isRemovable(addon) else { return }
+        let generation = AuthStore.shared.generation
         errorMessage = nil
         statusMessage = nil
         let updated = cloudAddons.filter { $0.id != addon.id }
         do {
-            try await AddonClient.shared.setAddonCollection(authKey: authKey, addons: updated)
-            guard AuthStore.shared.authKey == authKey else { return }
+            try await AuthStore.shared.withProfileRequest {
+                try await AddonClient.shared.setAddonCollection(authKey: authKey, addons: updated)
+            }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             cloudAddons = updated
             statusMessage = HarborLocalization.text("Removed %@", addon.displayName)
             CatalogStore.shared.invalidate()
         } catch {
-            guard AuthStore.shared.authKey == authKey else { return }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     func installFromURL(authKey: String, rawURL: String) async -> Bool {
-        guard AuthStore.shared.authKey == authKey else { return false }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return false }
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = URL(string: trimmed),
               let scheme = parsed.scheme?.lowercased(),
@@ -88,7 +94,10 @@ final class AddonManager: ObservableObject {
             errorMessage = HarborLocalization.text("Enter a full manifest URL (https://…)")
             return false
         }
-        let transportURL = AddonClient.baseURL(for: trimmed) + "/manifest.json"
+        guard let transportURL = try? AddonClient.manifestURL(for: trimmed).absoluteString else {
+            errorMessage = HarborLocalization.text("The addon URL is invalid. Use a full HTTP or HTTPS manifest URL.")
+            return false
+        }
         return await install(
             authKey: authKey,
             transportURL: transportURL,
@@ -101,7 +110,7 @@ final class AddonManager: ObservableObject {
     }
 
     func installTorrentio(authKey: String) async -> Bool {
-        guard AuthStore.shared.authKey == authKey else { return false }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return false }
         let configParts = DebridProvider.allCases.compactMap { provider -> String? in
             guard let key = DebridProvider.loadKey(provider), !key.isEmpty else { return nil }
             return "\(provider.queryName)=\(key.trimmingCharacters(in: .whitespaces))"
@@ -133,32 +142,37 @@ final class AddonManager: ObservableObject {
         successMessage: (AddonManifest) -> String,
         errorPrefix: String
     ) async -> Bool {
+        let generation = AuthStore.shared.generation
         isLoading = true
         errorMessage = nil
         statusMessage = nil
         defer {
-            if AuthStore.shared.authKey == authKey {
+            if AuthStore.shared.generation == generation {
                 isLoading = false
             }
         }
 
         do {
-            let manifest = try await AddonClient.shared.manifest(transportUrl: transportURL)
-            guard AuthStore.shared.authKey == authKey else { return false }
+            let manifest = try await AuthStore.shared.withProfileRequest {
+                try await AddonClient.shared.manifest(transportUrl: transportURL)
+            }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return false }
             var updated = cloudAddons.filter { !shouldReplace($0) }
             updated.append(Addon(
                 transportUrl: transportURL,
                 manifest: manifest,
                 flags: AddonFlags(official: false, protected: false)
             ))
-            try await AddonClient.shared.setAddonCollection(authKey: authKey, addons: updated)
-            guard AuthStore.shared.authKey == authKey else { return false }
+            try await AuthStore.shared.withProfileRequest {
+                try await AddonClient.shared.setAddonCollection(authKey: authKey, addons: updated)
+            }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return false }
             cloudAddons = updated
             statusMessage = successMessage(manifest)
             CatalogStore.shared.invalidate()
             return true
         } catch {
-            guard AuthStore.shared.authKey == authKey else { return false }
+            guard !Task.isCancelled, AuthStore.shared.generation == generation else { return false }
             errorMessage = "\(errorPrefix): \(error.localizedDescription)"
             return false
         }

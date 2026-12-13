@@ -2,14 +2,18 @@ import SwiftUI
 
 struct TMDBStreamingProvidersRow: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.harborTabActive) private var active
+    @ObservedObject private var settings = TMDBSettingsStore.shared
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @State private var logos: [Int: URL] = [:]
+    @State private var resolvedRegion: String?
+
+    private var padding: CGFloat { horizontalSizeClass == .regular ? 28 : 16 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HarborSectionHeader(
-                title: HarborLocalization.text("Your Streaming"),
-                subtitle: HarborLocalization.text("Popular titles available in your region")
-            )
-            .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
+            HarborSectionHeader(title: HarborLocalization.text("Your Streaming"))
+                .padding(.horizontal, padding)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 11) {
@@ -17,12 +21,27 @@ struct TMDBStreamingProvidersRow: View {
                         NavigationLink {
                             TMDBServiceView(provider: provider)
                         } label: {
-                            TMDBProviderCard(provider: provider)
+                            TMDBProviderCard(
+                                provider: provider,
+                                logo: provider.providerIDs.compactMap { logos[$0] }.first
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
+                .padding(.horizontal, padding)
+            }
+        }
+        .task(id: [String(active), settings.apiKey, region]) {
+            guard active, settings.hasAPIKey, resolvedRegion != region else { return }
+            let expectedRegion = region
+            do {
+                let loaded = try await TMDBClient.shared.watchProviderLogos(apiKey: settings.apiKey, region: expectedRegion)
+                guard !Task.isCancelled, region == expectedRegion else { return }
+                logos = loaded
+                resolvedRegion = expectedRegion
+            } catch {
+                // A missing or unavailable logo leaves the provider name visible.
             }
         }
     }
@@ -30,36 +49,34 @@ struct TMDBStreamingProvidersRow: View {
 
 private struct TMDBProviderCard: View {
     let provider: TMDBStreamingProvider
+    let logo: URL?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [Color(harborHex: provider.tintHex).opacity(0.42), Theme.surface],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            VStack(alignment: .leading, spacing: 10) {
-                Text(provider.shortMark)
-                    .font(.system(size: provider.shortMark.count <= 2 ? 30 : 21, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
-                Spacer(minLength: 0)
+        HarborArtwork(url: logo, pointLimit: 70) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFit()
+                    .frame(width: 58, height: 58)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+            } else {
                 Text(provider.name)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(.white)
-                Label(HarborLocalization.text("Explore"), systemImage: "arrow.forward")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.72))
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
             }
-            .padding(14)
         }
-        .frame(
-            width: horizontalSizeClass == .regular ? 230 : 176,
-            height: horizontalSizeClass == .regular ? 129 : 99
-        )
+        .foregroundStyle(.white)
+        .frame(width: horizontalSizeClass == .regular ? 230 : 176,
+               height: horizontalSizeClass == .regular ? 129 : 99)
+        .background {
+            LinearGradient(
+                colors: [Color(harborHex: provider.tintHex).opacity(0.30), Theme.surface],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        }
         .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1))
-        .accessibilityLabel(HarborLocalization.text("Popular on %@", provider.name))
+        .contentShape(Rectangle())
+        .accessibilityLabel(provider.name)
     }
 }
 
@@ -69,8 +86,7 @@ struct TMDBGenreRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HarborSectionHeader(
-                title: HarborLocalization.text("Browse by Genre"),
-                subtitle: HarborLocalization.text("Find the mood you want")
+                title: HarborLocalization.text("Browse by Genre")
             )
             .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
 

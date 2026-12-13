@@ -5,7 +5,7 @@ struct HarborMediaBrowser: View {
     let kind: TMDBMediaKind
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var settings = TMDBSettingsStore.shared
-    @AppStorage("harbor.region") private var region = "US"
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @Environment(\.harborTabActive) private var active
     @State private var selectedRail: String?
     @State private var query = ""
@@ -78,6 +78,7 @@ struct HarborMediaBrowser: View {
                 }
                 .padding(Theme.contentPadding)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaNavigation.self) { DetailView(nav: $0) }
