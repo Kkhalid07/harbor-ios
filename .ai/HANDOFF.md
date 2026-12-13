@@ -5,6 +5,9 @@
 
 # نقطة التسليم
 
+## خطوة القياس التالية
+اجمع زمن قائمة الإضافات وأول مصدر والإكمال في OSLog بفئة stream-timing، وقارنه بزمن جاهزية الفيديو. لا تغيّر network caching قبل جمع قياسات قابلة للمقارنة.
+
 ## نقطة التوقف
 
 - المستودع على Windows في المجلد harbor-ios-kkhalid07 المجاور لـ harbor-ios-main. الفرع feature/experience-upgrade. تحقق من الوضع باستخدام git status --short --branch وgit log -5 --oneline وgit remote -v قبل أي تعديل.

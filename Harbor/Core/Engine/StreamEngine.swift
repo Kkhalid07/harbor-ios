@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 
 @MainActor
 final class StreamEngine: ObservableObject {
@@ -26,6 +27,9 @@ final class StreamEngine: ObservableObject {
     @Published private(set) var progress: [AddonProgress] = []
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
+
+    private static let timing = Logger(subsystem: "site.harbor.ios", category: "stream-timing")
+    private static let concurrentRequestLimit = 4
 
     private var nextId = 0
     private var loadToken = UUID()
@@ -55,6 +59,8 @@ final class StreamEngine: ObservableObject {
         let operationToken = AnalyticsService.shared.beginOperation(.streams)
         defer { AnalyticsService.shared.endOperation(operationToken) }
         let startedAt = Date()
+        let clock = ProcessInfo.processInfo.systemUptime
+        Self.timing.info("Stream discovery started")
         let trace = AnalyticsService.shared.startTrace(
             .streamFetch,
             attributes: [.mediaType: HarborMediaType(target.type).rawValue]
@@ -84,6 +90,8 @@ final class StreamEngine: ObservableObject {
             return
         }
         availableAddons = addons
+        let syncMs = Int((ProcessInfo.processInfo.systemUptime - clock) * 1_000)
+        Self.timing.info("Addon list ready in \(syncMs, privacy: .public) ms")
 
         if let syncError = CatalogStore.shared.errorMessage {
             errorMessage = HarborLocalization.text("Could not sync the addons in your Stremio account: %@", syncError)
@@ -111,8 +119,9 @@ final class StreamEngine: ObservableObject {
         }
 
         var didLogSuccess = false
+        var loggedFirstPlayable = false
         await withTaskGroup(of: FetchOutcome.self) { group in
-            for addon in addons {
+            func enqueue(_ addon: Addon, in group: inout TaskGroup<FetchOutcome>) {
                 group.addTask {
                     do {
                         let response: StreamResponse = try await AddonClient.shared.fetchJSON(
@@ -137,7 +146,11 @@ final class StreamEngine: ObservableObject {
                 }
             }
 
-            for await outcome in group {
+            var pending = addons.makeIterator()
+            for _ in 0..<min(Self.concurrentRequestLimit, addons.count) {
+                if let addon = pending.next() { enqueue(addon, in: &group) }
+            }
+            while let outcome = await group.next() {
                 guard !Task.isCancelled, token == loadToken else {
                     group.cancelAll()
                     return
@@ -156,11 +169,19 @@ final class StreamEngine: ObservableObject {
                         batch.append(scored)
                     }
                 }
-                streams = StreamScorer.sort(streams + batch)
+                if !batch.isEmpty { streams = StreamScorer.sort(streams + batch) }
+                if !loggedFirstPlayable, batch.contains(where: \.playable) {
+                    loggedFirstPlayable = true
+                    let elapsed = Int((ProcessInfo.processInfo.systemUptime - clock) * 1_000)
+                    Self.timing.info("First playable source in \(elapsed, privacy: .public) ms")
+                }
+                if let addon = pending.next() { enqueue(addon, in: &group) }
             }
         }
 
         if token == loadToken {
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - clock) * 1_000)
+            Self.timing.info("Stream discovery finished in \(elapsed, privacy: .public) ms")
             isLoading = false
             if Task.isCancelled {
                 trace.stop(outcome: "cancelled", metrics: [.success: 0])
