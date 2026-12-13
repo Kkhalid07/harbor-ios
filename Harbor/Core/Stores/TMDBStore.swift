@@ -80,7 +80,7 @@ final class TMDBCatalogStore: ObservableObject {
         var loaded = Array<[Meta]?>(repeating: nil, count: definitions.count)
         await withTaskGroup(of: (Int, [Meta]).self) { group in
             for (index, definition) in definitions.enumerated() {
-                group.addTask {
+                group.addTask { [client] in
                     let metas = try? await client.collection(
                         apiKey: apiKey,
                         definition: definition,
