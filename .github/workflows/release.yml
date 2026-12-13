@@ -15,11 +15,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Firebase-supported Xcode
+      - name: Select Xcode for iOS 26
         run: |
-          # Firebase 12.15+ needs Swift tools 6.1 (Xcode 16.3+). Pick the newest
-          # installed Xcode that qualifies instead of pinning an image-specific
-          # path, so a runner image refresh cannot break the IPA build.
+          # Pick the newest Xcode 26 toolchain installed on the runner.
           best=""
           best_major=0
           best_minor=0
@@ -31,7 +29,7 @@ jobs:
             rest=${v#*.}
             minor=${rest%%.*}
             [ "${minor}" = "${v}" ] && minor=0
-            if [ "${major}" -gt 16 ] || { [ "${major}" -eq 16 ] && [ "${minor}" -ge 3 ]; }; then
+            if [ "${major}" -eq 26 ]; then
               if [ "${major}" -gt "${best_major}" ] || { [ "${major}" -eq "${best_major}" ] && [ "${minor}" -gt "${best_minor}" ]; }; then
                 best="${app}"
                 best_major="${major}"
@@ -42,9 +40,16 @@ jobs:
           if [ -n "${best}" ]; then
             sudo xcode-select --switch "${best}/Contents/Developer"
           else
-            echo "No Xcode 16.3+ found; continuing with the default toolchain"
+            echo "Xcode 26 was not found on this runner"
+            exit 1
           fi
           xcodebuild -version
+
+      - name: Verify iOS SDK for Liquid Glass
+        run: |
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK: ${sdk}"
+          test "${sdk%%.*}" -eq 26
 
       - name: Restore Firebase configuration (optional)
         env:
@@ -62,17 +67,50 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Identify dependency cache environment
+        id: dependency-environment
+        run: |
+          xcode=$(xcodebuild -version | shasum -a 256 | cut -c1-12)
+          echo "xcode=$xcode" >> "$GITHUB_OUTPUT"
+          echo "pods=$(pod --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CocoaPods and MobileVLCKit downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            Podfile.lock
+          key: cocoa-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ steps.dependency-environment.outputs.pods }}-${{ hashFiles('Podfile') }}
+
+      - name: Cache Firebase and Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/HarborCI/SourcePackages
+          key: swift-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ hashFiles('project.yml') }}
+
       - name: Install CocoaPods dependencies
-        run: pod install --repo-update
+        run: |
+          if [ -f Podfile.lock ]; then
+            pod install
+          else
+            pod install --repo-update
+          fi
 
       - name: Resolve Swift packages
-        run: xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor
+        run: xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI"
 
       - name: Run tests
         run: |
           set -o pipefail
+          if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
           mkdir -p build
-          xcodebuild -workspace Harbor.xcworkspace \
+          bash .github/scripts/playback-fixtures.sh build/playback-media
+          python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' >/dev/null
+          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
@@ -88,7 +126,7 @@ jobs:
             echo "No available iPad simulator was found"
             exit 1
           fi
-          xcodebuild -workspace Harbor.xcworkspace \
+          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${IPAD_UDID}" \
@@ -109,7 +147,7 @@ jobs:
       - name: Archive (unsigned)
         run: |
           set -o pipefail
-          xcodebuild -workspace Harbor.xcworkspace \
+          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Release \
             -destination 'generic/platform=iOS' \

@@ -16,6 +16,23 @@ final class ExperienceGalleryTests: XCTestCase {
         }
     }
 
+    func testKeyboardDismissesOutsideLoginField() {
+        let app = XCUIApplication()
+        launch(app, language: "en", signedIn: false)
+        defer { app.terminate() }
+        let email = app.textFields.firstMatch
+        guard wait(email) else { return }
+        email.tap()
+        guard wait(app.keyboards.firstMatch) else { return }
+        let heading = element("harbor.login.heading", in: app)
+        guard wait(heading) else { return }
+        heading.tap()
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 6), .completed)
+    }
+
     private func captureGallery(language: String) {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait
@@ -40,6 +57,16 @@ final class ExperienceGalleryTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(home.frame.maxY, app.windows.firstMatch.frame.maxY)
         capture("\(language)-Home-Navigation", app)
+        let profiles = app.buttons["harbor.profiles.open"]
+        guard wait(profiles) else { return }
+        profiles.tap()
+        guard wait(app.buttons["harbor.profiles.add"]) else { return }
+        capture("\(language)-Profiles", app)
+        app.buttons[language == "ar" ? "إغلاق" : "Close"].tap()
+        launch(app, language: language, fixture: "splash")
+        guard wait(element("harbor.launch.artwork", in: app)) else { return }
+        capture("\(language)-Launch", app)
+        launch(app, language: language)
         for tab in ["movies", "series"] {
             let button = app.buttons["harbor.tab.\(tab)"]
             guard wait(button) else { return }

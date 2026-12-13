@@ -4,6 +4,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_mode:
+        description: Choose a complete build or Fast Build IPA
+        type: choice
+        options:
+          - full
+          - fast
+        default: full
+
+run-name: ${{ inputs.build_mode == 'fast' && 'Fast Build IPA' || 'Build IPA' }} · ${{ github.ref_name }}
+
+concurrency:
+  group: ${{ inputs.build_mode == 'fast' && format('harbor-fast-ipa-{0}', github.ref) || format('harbor-full-ipa-{0}', github.run_id) }}
+  cancel-in-progress: ${{ inputs.build_mode == 'fast' }}
 
 jobs:
   build:
@@ -65,17 +79,51 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Identify dependency cache environment
+        id: dependency-environment
+        run: |
+          xcode=$(xcodebuild -version | shasum -a 256 | cut -c1-12)
+          echo "xcode=$xcode" >> "$GITHUB_OUTPUT"
+          echo "pods=$(pod --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CocoaPods and MobileVLCKit downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            Podfile.lock
+          key: cocoa-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ steps.dependency-environment.outputs.pods }}-${{ hashFiles('Podfile') }}
+
+      - name: Cache Firebase and Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/HarborCI/SourcePackages
+          key: swift-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ hashFiles('project.yml') }}
+
       - name: Install CocoaPods dependencies
-        run: pod install --repo-update
+        run: |
+          if [ -f Podfile.lock ]; then
+            pod install
+          else
+            pod install --repo-update
+          fi
 
       - name: Resolve Swift packages
-        run: xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor
+        run: xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI"
 
       - name: Run tests
+        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
         run: |
           set -o pipefail
+          if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
           mkdir -p build
-          if ! xcodebuild -workspace Harbor.xcworkspace \
+          bash .github/scripts/playback-fixtures.sh build/playback-media
+          python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' >/dev/null
+          if ! xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
@@ -89,6 +137,7 @@ jobs:
           fi
 
       - name: Run iPad design smoke test
+        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
         run: |
           set -o pipefail
           IPAD_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for runtime in sorted(data["devices"], reverse=True) for d in data["devices"][runtime] if "iPad" in d["name"]), ""))')
@@ -96,7 +145,7 @@ jobs:
             echo "No available iPad simulator was found"
             exit 1
           fi
-          xcodebuild -workspace Harbor.xcworkspace \
+          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${IPAD_UDID}" \
@@ -106,6 +155,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
       - name: Capture fallback navigation when a pre-iOS 26 simulator is available
+        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
         run: |
           legacy="$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
@@ -119,7 +169,7 @@ jobs:
           if [ -z "$legacy" ]; then
             echo "No compatible pre-iOS 26 iPhone simulator installed"
           else
-            xcodebuild -workspace Harbor.xcworkspace -scheme Harbor -configuration Debug \
+            xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace -scheme Harbor -configuration Debug \
               -destination "platform=iOS Simulator,id=$legacy" \
               -resultBundlePath build/HarborLegacyTests.xcresult \
               -only-testing:HarborUITests/ExperienceGalleryTests/testLegacyNavigationGallery \
@@ -127,7 +177,7 @@ jobs:
           fi
 
       - name: Upload test results and design screenshots
-        if: always()
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
         uses: actions/upload-artifact@v4
         with:
           name: Harbor-test-results
@@ -136,7 +186,7 @@ jobs:
           retention-days: 14
 
       - name: Export UI screenshots
-        if: always()
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
         run: |
           if [ -d build/HarborTests.xcresult ]; then
             mkdir -p build/design-screenshots
@@ -153,7 +203,7 @@ jobs:
           fi
 
       - name: Upload UI screenshots
-        if: always()
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
         uses: actions/upload-artifact@v4
         with:
           name: Harbor-experience-screenshots
@@ -164,7 +214,7 @@ jobs:
       - name: Archive (unsigned)
         run: |
           set -o pipefail
-          xcodebuild -workspace Harbor.xcworkspace \
+          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Release \
             -destination 'generic/platform=iOS' \
