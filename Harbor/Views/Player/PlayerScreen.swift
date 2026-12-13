@@ -245,7 +245,7 @@ struct PlayerScreen: View {
             .onTapGesture {
                 toggleControls()
             }
-            .accessibilityLabel("Toggle playback controls")
+            .accessibilityLabel(HarborLocalization.text("Toggle playback controls"))
             .accessibilityIdentifier("harbor.player.control_surface")
     }
 
@@ -392,14 +392,14 @@ struct PlayerScreen: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 36))
                 .foregroundColor(Theme.accent)
-            Text("Playback failed")
+            Text(HarborLocalization.text("Playback failed"))
                 .font(.headline)
                 .foregroundColor(.white)
-            Text("This source could not be decoded. Try another stream.")
+            Text(HarborLocalization.text("This source could not be decoded. Try another stream."))
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
-            Button("Close") { dismiss() }
+            Button(HarborLocalization.text("Close")) { dismiss() }
                 .buttonStyle(HarborPrimaryButtonStyle())
         }
         .padding(24)
@@ -409,7 +409,7 @@ struct PlayerScreen: View {
 
     private var nextEpisodePrompt: some View {
         VStack(spacing: 14) {
-            Text("Up next")
+            Text(HarborLocalization.text("Up next"))
                 .font(.headline)
                 .foregroundColor(.white)
             if let next = nextVideo {
@@ -418,9 +418,9 @@ struct PlayerScreen: View {
                     .foregroundColor(.white.opacity(0.8))
             }
             HStack(spacing: 12) {
-                Button("Dismiss") { showNextPrompt = false }
+                Button(HarborLocalization.text("Dismiss")) { showNextPrompt = false }
                     .buttonStyle(HarborSecondaryButtonStyle())
-                Button("Play now") { playNext() }
+                Button(HarborLocalization.text("Play now")) { playNext() }
                     .buttonStyle(HarborPrimaryButtonStyle())
             }
         }

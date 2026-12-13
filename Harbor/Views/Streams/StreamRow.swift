@@ -14,7 +14,7 @@ struct StreamRow: View {
                 .foregroundColor(tierColor)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(StreamScorer.cleanTitle(scored.raw.title ?? scored.raw.description ?? "Stream"))
+                Text(StreamScorer.cleanTitle(scored.raw.title ?? scored.raw.description ?? HarborLocalization.text("Stream")))
                     .font(.footnote.weight(.medium))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(2)
@@ -24,7 +24,7 @@ struct StreamRow: View {
                         .lineLimit(1)
 
                     if let size = scored.parsed.sizeGB {
-                        Text(String(format: "%.1f GB", size))
+                        Text(HarborLocalization.text("%@ GB", size.formatted(.number.precision(.fractionLength(1)).locale(HarborLanguage.stored().locale))))
                     }
 
                     if let seeders = scored.parsed.seeders {

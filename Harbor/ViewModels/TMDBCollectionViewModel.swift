@@ -35,7 +35,7 @@ final class TMDBCollectionViewModel: ObservableObject {
             errorMessage = nil
         } catch {
             guard self.requestID == requestID else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "TMDB is unavailable."
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB is unavailable.")
         }
     }
 }

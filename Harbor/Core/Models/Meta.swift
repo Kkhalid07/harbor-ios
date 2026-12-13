@@ -99,7 +99,7 @@ struct MetaVideo: Codable, Identifiable, Hashable {
     var displayTitle: String {
         if let title, !title.isEmpty { return title }
         if let name, !name.isEmpty { return name }
-        if let season, let episode { return "S\(season)E\(episode)" }
+        if let season, let episode { return HarborLocalization.text("S%@E%@", season, episode) }
         return id
     }
 

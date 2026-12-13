@@ -4,6 +4,11 @@ struct TMDBReference {
     let kind: TMDBMediaKind
     let id: Int
 
+    init(kind: TMDBMediaKind, id: Int) {
+        self.kind = kind
+        self.id = id
+    }
+
     init?(metaID: String) {
         let components = metaID.split(separator: ":")
         guard components.count == 3,
@@ -18,6 +23,16 @@ struct TMDBReference {
 
 struct TMDBConfiguration: Decodable {}
 
+struct TMDBExternalMatch: Decodable {
+    let movies: [TMDBCatalogItem]
+    let series: [TMDBCatalogItem]
+
+    enum CodingKeys: String, CodingKey {
+        case movies = "movie_results"
+        case series = "tv_results"
+    }
+}
+
 struct TMDBPage<Item: Decodable>: Decodable {
     let results: [Item]
 }
@@ -26,6 +41,8 @@ struct TMDBCatalogItem: Decodable {
     let id: Int
     let mediaType: String?
     let title: String?
+    let originalTitle: String?
+    let originalName: String?
     let name: String?
     let overview: String?
     let posterPath: String?
@@ -39,6 +56,8 @@ struct TMDBCatalogItem: Decodable {
     enum CodingKeys: String, CodingKey {
         case id, title, name, overview
         case mediaType = "media_type"
+        case originalTitle = "original_title"
+        case originalName = "original_name"
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
         case releaseDate = "release_date"
@@ -56,8 +75,10 @@ struct TMDBCatalogItem: Decodable {
         }
     }
 
-    func meta(kind: TMDBMediaKind) -> Meta? {
-        guard let displayName = title ?? name, !displayName.isEmpty else { return nil }
+    func meta(kind: TMDBMediaKind, fallback: Self? = nil) -> Meta? {
+        guard let displayName = TMDBClient.firstAvailable(
+            title, name, originalTitle, originalName, fallback?.title, fallback?.name
+        ) else { return nil }
         return Meta(
             id: "tmdb:\(kind.rawValue):\(id)",
             type: kind.harborType,
@@ -65,7 +86,7 @@ struct TMDBCatalogItem: Decodable {
             poster: TMDBClient.imageURL(posterPath, size: "w500"),
             background: TMDBClient.imageURL(backdropPath, size: "w1280"),
             logo: nil,
-            description: overview,
+            description: TMDBClient.firstAvailable(overview, fallback?.overview),
             releaseInfo: TMDBClient.year(releaseDate ?? firstAirDate),
             imdbRating: TMDBClient.rating(voteAverage),
             genres: genreIDs?.compactMap { TMDBGenre.name(id: $0, kind: kind) },
@@ -92,13 +113,16 @@ enum TMDBGenre {
     ]
 
     static func name(id: Int, kind: TMDBMediaKind) -> String? {
-        kind == .movie ? movie[id] : series[id]
+        (kind == .movie ? movie[id] : series[id]).map { HarborLocalization.text($0) }
     }
 }
 
 struct TMDBDetail: Decodable {
     let id: Int
     let title: String?
+    let originalTitle: String?
+    let originalName: String?
+    let originalLanguage: String?
     let name: String?
     let overview: String?
     let posterPath: String?
@@ -116,6 +140,9 @@ struct TMDBDetail: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, name, overview, runtime, genres, networks, seasons
+        case originalTitle = "original_title"
+        case originalName = "original_name"
+        case originalLanguage = "original_language"
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
         case releaseDate = "release_date"

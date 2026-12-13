@@ -18,7 +18,7 @@ struct TMDBGenreDefinition: Identifiable, Hashable {
         TMDBCollectionDefinition(
             id: "genre-\(id)",
             title: name,
-            subtitle: "Popular \(name.lowercased()) movies",
+            subtitle: HarborLocalization.text("Popular %@ movies", HarborLocalization.text(name).lowercased()),
             endpoint: .discover(.movie),
             parameters: [
                 "with_genres": String(movieGenreID),

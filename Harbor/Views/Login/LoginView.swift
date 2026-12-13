@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LoginView: View {
     @ObservedObject private var auth = AuthStore.shared
+    @Environment(\.locale) private var locale
 
     @State private var email = ""
     @State private var password = ""
@@ -37,7 +38,9 @@ struct LoginView: View {
                             .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
                     }
                     footnote
+                    HarborLanguagePicker()
                 }
+                .id(locale.identifier)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 28)
             }
@@ -52,15 +55,15 @@ struct LoginView: View {
             HarborWordmark()
                 .scaleEffect(1.2)
                 .padding(.bottom, 20)
-            Text("WELCOME ABOARD")
+            Text(HarborLocalization.text("WELCOME ABOARD"))
                 .font(.system(size: 9, weight: .heavy))
                 .tracking(2.4)
                 .foregroundColor(Theme.accent)
-            Text("Your watchlist.\nYour streams. One harbor.")
+            Text(HarborLocalization.text("Your watchlist.\nYour streams. One harbor."))
                 .font(.system(size: 31, weight: .bold, design: .serif))
                 .tracking(-0.8)
                 .multilineTextAlignment(.center)
-            Text("Sign in with Stremio to sync your library and installed addons.")
+            Text(HarborLocalization.text("Sign in with Stremio to sync your library and installed addons."))
                 .font(.subheadline)
                 .foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -70,12 +73,12 @@ struct LoginView: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("STREMIO ACCOUNT")
+            Text(HarborLocalization.text("STREMIO ACCOUNT"))
                 .font(.system(size: 9, weight: .heavy))
                 .tracking(1.8)
                 .foregroundColor(Theme.textSecondary)
 
-            TextField("Email", text: $email)
+            TextField(HarborLocalization.text("Email"), text: $email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -84,7 +87,7 @@ struct LoginView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
                 .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.border, lineWidth: 1))
 
-            SecureField("Password", text: $password)
+            SecureField(HarborLocalization.text("Password"), text: $password)
                 .textContentType(.password)
                 .submitLabel(.go)
                 .onSubmit { submit() }
@@ -97,9 +100,9 @@ struct LoginView: View {
                     if isBusy {
                         ProgressView().tint(.black)
                     } else {
-                        Image(systemName: "arrow.right.to.line")
+                        Image(systemName: "arrow.forward.to.line")
                     }
-                    Text(isBusy ? "Signing in" : "Sign In")
+                    Text(isBusy ? HarborLocalization.text("Signing in") : HarborLocalization.text("Sign In"))
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -115,7 +118,7 @@ struct LoginView: View {
     }
 
     private var footnote: some View {
-        Text("Your credentials are sent directly to Stremio's API over HTTPS. Your session key is stored in the iOS Keychain.")
+        Text(HarborLocalization.text("Your credentials are sent directly to Stremio's API over HTTPS. Your session key is stored in the iOS Keychain."))
             .font(.caption2)
             .foregroundColor(Theme.textSecondary.opacity(0.7))
             .multilineTextAlignment(.center)

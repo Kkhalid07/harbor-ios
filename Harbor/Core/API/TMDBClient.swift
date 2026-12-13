@@ -8,12 +8,12 @@ enum TMDBClientError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidKey: return "Enter a valid TMDB v3 API key."
-        case .invalidURL: return "Harbor could not create the TMDB request."
-        case .invalidResponse: return "TMDB returned an unreadable response."
-        case .http(401): return "TMDB rejected this API key."
-        case .http(429): return "TMDB is temporarily rate limiting requests."
-        case .http(let code): return "TMDB request failed (HTTP \(code))."
+        case .invalidKey: return HarborLocalization.text("Enter a valid TMDB v3 API key.")
+        case .invalidURL: return HarborLocalization.text("Harbor could not create the TMDB request.")
+        case .invalidResponse: return HarborLocalization.text("TMDB returned an unreadable response.")
+        case .http(401): return HarborLocalization.text("TMDB rejected this API key.")
+        case .http(429): return HarborLocalization.text("TMDB is temporarily rate limiting requests.")
+        case .http(let code): return HarborLocalization.text("TMDB request failed (HTTP %@).", code)
         }
     }
 }
@@ -49,36 +49,29 @@ final class TMDBClient: @unchecked Sendable {
         region: String
     ) async throws -> [Meta] {
         let effectiveRegion = Self.normalizedRegion(region)
+        let language = HarborLanguage.stored().tmdbLanguage
+        let path: String
+        var parameters = ["page": "1"]
+        let kind: TMDBMediaKind?
         switch definition.endpoint {
         case .trendingAll:
-            let page: TMDBPage<TMDBCatalogItem> = try await request(
-                path: "trending/all/week",
-                apiKey: apiKey,
-                parameters: ["page": "1"]
-            )
-            return page.results.compactMap { item in
-                guard let kind = item.resolvedKind else { return nil }
-                return item.meta(kind: kind)
-            }
-        case .topRated(let kind):
-            let page: TMDBPage<TMDBCatalogItem> = try await request(
-                path: "\(kind.rawValue)/top_rated",
-                apiKey: apiKey,
-                parameters: ["page": "1", "region": effectiveRegion]
-            )
-            return page.results.compactMap { $0.meta(kind: kind) }
-        case .discover(let kind):
-            var parameters = definition.parameters
+            path = "trending/all/week"
+            kind = nil
+        case .topRated(let mediaKind):
+            path = "\(mediaKind.rawValue)/top_rated"
+            parameters["region"] = effectiveRegion
+            kind = mediaKind
+        case .discover(let mediaKind):
+            path = "discover/\(mediaKind.rawValue)"
+            parameters = definition.parameters
             parameters["page"] = "1"
             parameters["include_adult"] = "false"
-            if kind == .movie { parameters["region"] = effectiveRegion }
-            let page: TMDBPage<TMDBCatalogItem> = try await request(
-                path: "discover/\(kind.rawValue)",
-                apiKey: apiKey,
-                parameters: parameters
-            )
-            return page.results.compactMap { $0.meta(kind: kind) }
+            if mediaKind == .movie { parameters["region"] = effectiveRegion }
+            kind = mediaKind
         }
+        return try await catalog(
+            path: path, apiKey: apiKey, parameters: parameters, language: language, kind: kind
+        )
     }
 
     func serviceCatalog(
@@ -88,6 +81,7 @@ final class TMDBClient: @unchecked Sendable {
         page: Int = 1
     ) async throws -> TMDBServiceCatalog {
         let effectiveRegion = Self.normalizedRegion(region)
+        let language = HarborLanguage.stored().tmdbLanguage
         let providerIDs = provider.providerIDs.map(String.init).joined(separator: "|")
         let common = [
             "page": String(page),
@@ -97,30 +91,107 @@ final class TMDBClient: @unchecked Sendable {
             "with_watch_monetization_types": "flatrate",
             "with_watch_providers": providerIDs,
         ]
-        async let moviePage: TMDBPage<TMDBCatalogItem> = request(
+        async let movies = catalog(
             path: "discover/movie",
             apiKey: apiKey,
-            parameters: common.merging(["region": effectiveRegion]) { current, _ in current }
+            parameters: common.merging(["region": effectiveRegion]) { current, _ in current },
+            language: language,
+            kind: .movie
         )
-        async let seriesPage: TMDBPage<TMDBCatalogItem> = request(
+        async let series = catalog(
             path: "discover/tv",
             apiKey: apiKey,
-            parameters: common
+            parameters: common,
+            language: language,
+            kind: .series
         )
-        let (movies, series) = try await (moviePage, seriesPage)
-        return TMDBServiceCatalog(
-            movies: movies.results.compactMap { $0.meta(kind: .movie) },
-            series: series.results.compactMap { $0.meta(kind: .series) }
-        )
+        return try await TMDBServiceCatalog(movies: movies, series: series)
     }
 
-    func detailMeta(apiKey: String, meta: Meta) async throws -> Meta {
-        guard let reference = TMDBReference(metaID: meta.id) else { return meta }
-        let detail: TMDBDetail = try await request(
-            path: "\(reference.kind.rawValue)/\(reference.id)",
-            apiKey: apiKey,
-            parameters: ["append_to_response": "external_ids"]
+    private func catalog(
+        path: String,
+        apiKey: String,
+        parameters: [String: String],
+        language: String,
+        kind: TMDBMediaKind?
+    ) async throws -> [Meta] {
+        var query = parameters
+        query["language"] = language
+        let page: TMDBPage<TMDBCatalogItem> = try await request(
+            path: path, apiKey: apiKey, parameters: query
         )
+        var fallbackByID: [String: TMDBCatalogItem] = [:]
+        if language == HarborLanguage.arabic.tmdbLanguage,
+           page.results.contains(where: {
+               Self.firstAvailable($0.overview) == nil ||
+                   Self.firstAvailable($0.title, $0.name, $0.originalTitle, $0.originalName) == nil
+           }) {
+            query["language"] = "en-US"
+            let fallback: TMDBPage<TMDBCatalogItem>? = try? await request(
+                path: path, apiKey: apiKey, parameters: query
+            )
+            for item in fallback?.results ?? [] {
+                guard let itemKind = kind ?? item.resolvedKind else { continue }
+                fallbackByID["\(itemKind.rawValue):\(item.id)"] = item
+            }
+        }
+        return page.results.compactMap { item in
+            guard let itemKind = kind ?? item.resolvedKind else { return nil }
+            let fallback = fallbackByID["\(itemKind.rawValue):\(item.id)"]
+            return item.meta(kind: itemKind, fallback: fallback)
+        }
+    }
+
+
+    func detailMeta(apiKey: String, meta: Meta) async throws -> Meta {
+        let language = HarborLanguage.stored().tmdbLanguage
+        let reference: TMDBReference
+        let isTMDBSource: Bool
+        if let directReference = TMDBReference(metaID: meta.id) {
+            reference = directReference
+            isTMDBSource = true
+        } else if language == HarborLanguage.arabic.tmdbLanguage,
+                  meta.id.range(of: "^tt[0-9]+$", options: .regularExpression) != nil,
+                  meta.type == "movie" || meta.type == "series" {
+            let result: TMDBExternalMatch = try await request(
+                path: "find/\(meta.id)", apiKey: apiKey,
+                parameters: ["external_source": "imdb_id", "language": language]
+            )
+            let kind: TMDBMediaKind = meta.type == "series" ? .series : .movie
+            let match = kind == .series ? result.series.first : result.movies.first
+            guard let match else { return meta }
+            reference = TMDBReference(kind: kind, id: match.id)
+            isTMDBSource = false
+        } else {
+            return meta
+        }
+        let path = "\(reference.kind.rawValue)/\(reference.id)"
+        let detail: TMDBDetail = try await request(
+            path: path,
+            apiKey: apiKey,
+            parameters: ["append_to_response": "external_ids", "language": language]
+        )
+        let originalLanguage = Self.firstAvailable(detail.originalLanguage) ?? "en-US"
+        var fallback: TMDBDetail?
+        if language == HarborLanguage.arabic.tmdbLanguage,
+           !originalLanguage.hasPrefix("ar"),
+           Self.firstAvailable(detail.overview) == nil {
+            fallback = try? await request(
+                path: path, apiKey: apiKey, parameters: ["language": originalLanguage]
+            )
+        }
+        if !isTMDBSource {
+            // Keep addon and library identifiers and episode data for stream resolution.
+            return Meta(
+                id: meta.id, type: meta.type,
+                name: Self.firstAvailable(detail.title, detail.name, meta.name) ?? meta.name,
+                poster: meta.poster, background: meta.background, logo: meta.logo,
+                description: Self.firstAvailable(detail.overview, meta.description, fallback?.overview),
+                releaseInfo: meta.releaseInfo, imdbRating: meta.imdbRating,
+                genres: detail.genres?.map { HarborLocalization.text($0.name) } ?? meta.genres,
+                runtime: meta.runtime, country: meta.country, network: meta.network, videos: meta.videos
+            )
+        }
         let stableID = detail.externalIDs?.imdbID.flatMap { $0.isEmpty ? nil : $0 } ?? meta.id
         var videos: [MetaVideo]? = meta.videos
         if reference.kind == .series {
@@ -128,20 +199,22 @@ final class TMDBClient: @unchecked Sendable {
                 apiKey: apiKey,
                 tmdbID: reference.id,
                 stableSeriesID: stableID,
-                seasons: detail.seasons ?? []
+                seasons: detail.seasons ?? [],
+                language: language,
+                originalLanguage: originalLanguage
             )
         }
         return Meta(
             id: stableID,
             type: reference.kind.harborType,
-            name: detail.title ?? detail.name ?? meta.name,
+            name: Self.firstAvailable(detail.title, detail.name, detail.originalTitle, detail.originalName) ?? meta.name,
             poster: Self.imageURL(detail.posterPath, size: "w500") ?? meta.poster,
             background: Self.imageURL(detail.backdropPath, size: "w1280") ?? meta.background,
             logo: meta.logo,
-            description: detail.overview ?? meta.description,
+            description: Self.firstAvailable(detail.overview, fallback?.overview, meta.description),
             releaseInfo: Self.year(detail.releaseDate ?? detail.firstAirDate) ?? meta.releaseInfo,
             imdbRating: Self.rating(detail.voteAverage) ?? meta.imdbRating,
-            genres: detail.genres?.map(\.name) ?? meta.genres,
+            genres: detail.genres?.map { HarborLocalization.text($0.name) } ?? meta.genres,
             runtime: Self.runtime(detail.runtime ?? detail.episodeRunTime?.first) ?? meta.runtime,
             country: detail.originCountry?.first ?? meta.country,
             network: detail.networks?.first?.name ?? meta.network,
@@ -153,7 +226,9 @@ final class TMDBClient: @unchecked Sendable {
         apiKey: String,
         tmdbID: Int,
         stableSeriesID: String,
-        seasons: [TMDBSeasonSummary]
+        seasons: [TMDBSeasonSummary],
+        language: String,
+        originalLanguage: String
     ) async -> [MetaVideo] {
         let seasonNumbers = seasons
             .map(\.seasonNumber)
@@ -162,20 +237,31 @@ final class TMDBClient: @unchecked Sendable {
         return await withTaskGroup(of: [MetaVideo].self) { group in
             for seasonNumber in seasonNumbers {
                 group.addTask { [self] in
+                    let path = "tv/\(tmdbID)/season/\(seasonNumber)"
                     guard let season: TMDBSeasonDetail = try? await request(
-                        path: "tv/\(tmdbID)/season/\(seasonNumber)",
-                        apiKey: apiKey
+                        path: path, apiKey: apiKey, parameters: ["language": language]
                     ) else { return [] }
+                    var fallback: [Int: TMDBEpisode] = [:]
+                    if language == HarborLanguage.arabic.tmdbLanguage,
+                       !originalLanguage.hasPrefix("ar"),
+                       season.episodes.contains(where: { Self.firstAvailable($0.overview) == nil || Self.firstAvailable($0.name) == nil }) {
+                        let original: TMDBSeasonDetail? = try? await request(
+                            path: path, apiKey: apiKey, parameters: ["language": originalLanguage]
+                        )
+                        for episode in original?.episodes ?? [] { fallback[episode.episodeNumber] = episode }
+                    }
                     return season.episodes.map { episode in
-                        MetaVideo(
+                        let original = fallback[episode.episodeNumber]
+                        let title = Self.firstAvailable(episode.name, original?.name)
+                        return MetaVideo(
                             id: "\(stableSeriesID):\(seasonNumber):\(episode.episodeNumber)",
-                            name: episode.name,
-                            title: episode.name,
+                            name: title,
+                            title: title,
                             season: seasonNumber,
                             episode: episode.episodeNumber,
                             released: Self.date(episode.airDate),
                             thumbnail: Self.imageURL(episode.stillPath, size: "w780"),
-                            overview: episode.overview
+                            overview: Self.firstAvailable(episode.overview, original?.overview)
                         )
                     }
                 }
@@ -217,6 +303,10 @@ final class TMDBClient: @unchecked Sendable {
         }
     }
 
+    static func firstAvailable(_ values: String?...) -> String? {
+        values.compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     static func imageURL(_ path: String?, size: String) -> String? {
         guard let path, !path.isEmpty else { return nil }
         return "\(imageBase)/\(size)\(path)"
@@ -236,7 +326,7 @@ final class TMDBClient: @unchecked Sendable {
         guard let minutes, minutes > 0 else { return nil }
         let hours = minutes / 60
         let remainder = minutes % 60
-        return hours > 0 ? "\(hours)h \(remainder)m" : "\(minutes)m"
+        return hours > 0 ? HarborLocalization.text("%@h %@m", hours, remainder) : HarborLocalization.text("%@m", minutes)
     }
 
     private static func date(_ value: String?) -> Date? {

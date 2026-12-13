@@ -100,7 +100,7 @@ struct DetailView: View {
                     analyticsSource: nav.source,
                     playbackSessionId: moviePlaybackSessionId
                 )) {
-                    Label("Play", systemImage: "play.fill")
+                    Label(HarborLocalization.text("Play"), systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(HarborPrimaryButtonStyle())
@@ -125,7 +125,7 @@ struct DetailView: View {
 
             Button(action: toggleBookmark) {
                 Label(
-                    viewModel.isBookmarked ? "Saved" : "Watchlist",
+                    viewModel.isBookmarked ? HarborLocalization.text("Saved") : HarborLocalization.text("Watchlist"),
                     systemImage: viewModel.isBookmarked ? "checkmark" : "plus"
                 )
                 .frame(maxWidth: .infinity)
@@ -140,7 +140,7 @@ struct DetailView: View {
     private var aboutSection: some View {
         if let description = story {
             VStack(alignment: .leading, spacing: 6) {
-                HarborSectionHeader(title: "About", subtitle: "Story and details")
+                HarborSectionHeader(title: HarborLocalization.text("About"), subtitle: HarborLocalization.text("Story and details"))
                 Text(description)
                     .font(.callout)
                     .foregroundColor(Theme.textSecondary)
@@ -170,8 +170,8 @@ struct DetailView: View {
     private var episodesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HarborSectionHeader(
-                title: "Episodes",
-                subtitle: "Season \(activeSeason)"
+                title: HarborLocalization.text("Episodes"),
+                subtitle: HarborLocalization.text("Season %@", activeSeason)
             )
                 .padding(.horizontal, 16)
 
@@ -180,7 +180,7 @@ struct DetailView: View {
                     LazyHStack(spacing: 8) {
                         ForEach(seasons, id: \.self) { season in
                             HarborFilterPill(
-                                title: "Season \(season)",
+                                title: HarborLocalization.text("Season %@", season),
                                 selected: season == activeSeason
                             ) {
                                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -199,7 +199,7 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
             } else if videos.isEmpty {
-                Text("Episode information is not available for this series.")
+                Text(HarborLocalization.text("Episode information is not available for this series."))
                     .font(.subheadline)
                     .foregroundColor(Theme.textSecondary)
                     .padding(.horizontal, 16)

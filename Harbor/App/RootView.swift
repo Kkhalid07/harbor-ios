@@ -8,6 +8,7 @@ private enum HarborTab: String, CaseIterable, Identifiable {
     case settings = "Settings"
 
     var id: String { rawValue }
+    var localizedTitle: String { HarborLocalization.text(rawValue) }
 
     var icon: String {
         switch self {
@@ -23,6 +24,7 @@ struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTab: HarborTab = .home
+    @Environment(\.locale) private var locale
 
     private var adaptiveLayout: HarborAdaptiveLayout {
         .resolve(
@@ -33,7 +35,7 @@ struct RootView: View {
 
     var body: some View {
         if auth.isSignedIn {
-            tabs
+            tabs.id(locale.identifier)
         } else {
             LoginView()
         }
@@ -54,22 +56,22 @@ struct RootView: View {
             HomeView()
                 .tag(HarborTab.home)
                 .tabItem {
-                    Label(HarborTab.home.rawValue, systemImage: "house.fill")
+                    Label(HarborTab.home.localizedTitle, systemImage: "house.fill")
                 }
             SearchView()
                 .tag(HarborTab.discover)
                 .tabItem {
-                    Label(HarborTab.discover.rawValue, systemImage: "safari.fill")
+                    Label(HarborTab.discover.localizedTitle, systemImage: "safari.fill")
                 }
             LibraryView()
                 .tag(HarborTab.library)
                 .tabItem {
-                    Label(HarborTab.library.rawValue, systemImage: "books.vertical.fill")
+                    Label(HarborTab.library.localizedTitle, systemImage: "books.vertical.fill")
                 }
             SettingsView()
                 .tag(HarborTab.settings)
                 .tabItem {
-                    Label(HarborTab.settings.rawValue, systemImage: "gearshape.fill")
+                    Label(HarborTab.settings.localizedTitle, systemImage: "gearshape.fill")
                 }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -94,7 +96,7 @@ struct RootView: View {
                                 Image(systemName: selectedTab == tab ? "\(tab.icon).fill" : tab.icon)
                                     .font(.system(size: 17, weight: .semibold))
                                     .frame(width: 24)
-                                Text(tab.rawValue)
+                                Text(HarborLocalization.text(tab.rawValue))
                                     .font(.subheadline.weight(.semibold))
                                 Spacer()
                             }
@@ -114,7 +116,7 @@ struct RootView: View {
 
                 Spacer()
 
-                Text("HARBOR FOR IPAD")
+                Text(HarborLocalization.text("HARBOR FOR IPAD"))
                     .font(.system(size: 9, weight: .heavy))
                     .tracking(1.6)
                     .foregroundColor(Theme.textSecondary)
@@ -153,7 +155,7 @@ struct RootView: View {
                     VStack(spacing: 4) {
                         Image(systemName: selectedTab == tab ? "\(tab.icon).fill" : tab.icon)
                             .font(.system(size: 16, weight: .semibold))
-                        Text(tab.rawValue)
+                        Text(HarborLocalization.text(tab.rawValue))
                             .font(.system(size: 9, weight: .semibold))
                     }
                     .foregroundColor(selectedTab == tab ? .white : Theme.textSecondary)
@@ -166,7 +168,7 @@ struct RootView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("harbor.tab.\(tab.rawValue.lowercased())")
-                .accessibilityLabel(tab.rawValue)
+                .accessibilityLabel(HarborLocalization.text(tab.rawValue))
                 .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
             }
         }

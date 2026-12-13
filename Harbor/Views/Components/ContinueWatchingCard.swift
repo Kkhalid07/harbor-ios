@@ -31,11 +31,11 @@ struct ContinueWatchingCard: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     if let se = item.episodeFromVideoId {
-                        Text("S\(se.season) · E\(se.episode)")
+                        Text(HarborLocalization.text("S%@ · E%@", se.season, se.episode))
                             .font(.system(size: 10))
                             .foregroundColor(.white.opacity(0.8))
                     } else if let type = item.type as String?, type == "series" {
-                        Text("Series")
+                        Text(HarborLocalization.text("Series"))
                             .font(.system(size: 10))
                             .foregroundColor(.white.opacity(0.8))
                     }
@@ -69,11 +69,11 @@ struct ContinueWatchingCard: View {
     private var resumeLabel: String {
         guard let state = item.state else { return "" }
         let offset = state.timeOffset ?? 0
-        guard offset > 0 else { return "Start over" }
+        guard offset > 0 else { return HarborLocalization.text("Start over") }
         let minutes = Int(offset / 60_000)
         let hours = minutes / 60
         let mins = minutes % 60
-        return hours > 0 ? "\(hours)h \(mins)m watched" : "\(mins)m watched"
+        return hours > 0 ? HarborLocalization.text("%@h %@m watched", hours, mins) : HarborLocalization.text("%@m watched", mins)
     }
 
     private var fallbackArtwork: some View {

@@ -76,7 +76,7 @@ final class StreamEngine: ObservableObject {
         availableAddons = addons
 
         if let syncError = CatalogStore.shared.errorMessage {
-            errorMessage = "Could not sync the addons in your Stremio account: \(syncError)"
+            errorMessage = HarborLocalization.text("Could not sync the addons in your Stremio account: %@", syncError)
         }
 
         progress = addons.map { addon in
@@ -154,7 +154,7 @@ final class StreamEngine: ObservableObject {
                    if case .failed = $0.state { return true }
                    return false
                }) {
-                errorMessage = "Your Stremio stream addons synced, but none of them could be reached."
+                errorMessage = HarborLocalization.text("Your Stremio stream addons synced, but none of them could be reached.")
             }
             isLoading = false
 

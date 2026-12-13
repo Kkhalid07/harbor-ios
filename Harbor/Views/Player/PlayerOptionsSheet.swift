@@ -46,12 +46,12 @@ struct PlayerOptionsSheet: View {
             .harborNavigationChrome()
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("Playback Options")
+                    Text(HarborLocalization.text("Playback Options"))
                         .font(.system(size: 17, weight: .bold, design: .serif))
                         .foregroundColor(Theme.textPrimary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(HarborLocalization.text("Done")) { dismiss() }
                 }
             }
             .onChange(of: player.subtitleTracks) { tracks in
@@ -61,8 +61,8 @@ struct PlayerOptionsSheet: View {
     }
 
     private var playbackSection: some View {
-        Section("Playback speed") {
-            Picker("Speed", selection: Binding(
+        Section(HarborLocalization.text("Playback speed")) {
+            Picker(HarborLocalization.text("Speed"), selection: Binding(
                 get: { player.rate },
                 set: { player.setRate($0) }
             )) {
@@ -76,9 +76,9 @@ struct PlayerOptionsSheet: View {
 
     @ViewBuilder
     private var audioSection: some View {
-        Section("Audio track") {
+        Section(HarborLocalization.text("Audio track")) {
             if player.audioTracks.isEmpty {
-                Text("No selectable embedded audio tracks detected yet.")
+                Text(HarborLocalization.text("No selectable embedded audio tracks detected yet."))
                     .foregroundColor(.secondary)
             } else {
                 ForEach(player.audioTracks) { track in
@@ -94,31 +94,31 @@ struct PlayerOptionsSheet: View {
 
     @ViewBuilder
     private var subtitleSection: some View {
-        Section("Subtitle language") {
+        Section(HarborLocalization.text("Subtitle language")) {
             Button {
                 player.disableSubtitles()
                 selectionError = nil
             } label: {
-                optionLabel("Off", selected: player.selectedSubtitleTrackId == -1
+                optionLabel(HarborLocalization.text("Off"), selected: player.selectedSubtitleTrackId == -1
                     && player.selectedExternalSubtitleLabel == nil)
             }
 
             if subtitleEngine.isLoading {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Loading installed subtitle addons")
+                    Text(HarborLocalization.text("Loading installed subtitle addons"))
                         .foregroundColor(.secondary)
                 }
             }
 
             ForEach(languageCodes, id: \.self) { code in
                 Menu {
-                    Button("Automatic · embedded first") {
+                    Button(HarborLocalization.text("Automatic · embedded first")) {
                         selectPreferredSource(for: code)
                     }
 
                     ForEach(embeddedTracks(for: code)) { track in
-                        Button("Embedded · \(track.name)") {
+                        Button(HarborLocalization.text("Embedded · %@", track.name)) {
                             player.selectEmbeddedSubtitle(track)
                             selectionError = nil
                         }
@@ -149,7 +149,7 @@ struct PlayerOptionsSheet: View {
             if isSelectingSubtitle {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Preparing subtitle")
+                    Text(HarborLocalization.text("Preparing subtitle"))
                 }
             }
 
@@ -159,7 +159,7 @@ struct PlayerOptionsSheet: View {
                     .foregroundColor(.orange)
             } else if !subtitleEngine.isLoading, subtitleEngine.addonNames.isEmpty,
                       externalLanguageCodes.isEmpty {
-                Text("No installed subtitle addons support this title.")
+                Text(HarborLocalization.text("No installed subtitle addons support this title."))
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
@@ -167,12 +167,12 @@ struct PlayerOptionsSheet: View {
     }
 
     private var subtitleTimingSection: some View {
-        Section("Subtitle appearance") {
+        Section(HarborLocalization.text("Subtitle appearance")) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Delay")
+                    Text(HarborLocalization.text("Delay"))
                     Spacer()
-                    Text(String(format: "%+.2f s", player.subtitleDelay))
+                    Text(HarborLocalization.text("%@ s", String(format: "%+.2f", player.subtitleDelay)))
                         .foregroundColor(.secondary)
                         .monospacedDigit()
                 }
@@ -184,7 +184,7 @@ struct PlayerOptionsSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Size")
+                    Text(HarborLocalization.text("Size"))
                     Spacer()
                     Text("\(Int(subtitleScale))%")
                         .foregroundColor(.secondary)
@@ -194,22 +194,22 @@ struct PlayerOptionsSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Vertical position")
+                    Text(HarborLocalization.text("Vertical position"))
                     Spacer()
-                    Text("\(Int(subtitleVerticalPosition)) px higher")
+                    Text(HarborLocalization.text("%@ px higher", Int(subtitleVerticalPosition)))
                         .foregroundColor(.secondary)
                 }
                 Slider(value: $subtitleVerticalPosition, in: 0...300, step: 10)
             }
 
-            Button("Apply size and position") {
+            Button(HarborLocalization.text("Apply size and position")) {
                 player.applySubtitleAppearance(
                     scale: subtitleScale,
                     verticalPosition: subtitleVerticalPosition
                 )
             }
 
-            Text("Applying size or position reloads the current stream at the same timestamp. Delay changes apply immediately.")
+            Text(HarborLocalization.text("Applying size or position reloads the current stream at the same timestamp. Delay changes apply immediately."))
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -248,7 +248,7 @@ struct PlayerOptionsSheet: View {
         let addonCount = Set(addonResults.map(\.addonId)).count
         var parts: [String] = []
         if embeddedCount > 0 { parts.append("embedded") }
-        if addonCount > 0 { parts.append("\(addonCount) addon\(addonCount == 1 ? "" : "s")") }
+        if addonCount > 0 { parts.append(HarborLocalization.text(addonCount == 1 ? "%@ addon" : "%@ addons", addonCount)) }
         return parts.joined(separator: " + ")
     }
 
@@ -259,7 +259,7 @@ struct PlayerOptionsSheet: View {
         } else if let external = subtitleEngine.options(for: code).first {
             selectExternal(external)
         } else {
-            selectionError = "No subtitle is available for this language."
+            selectionError = HarborLocalization.text("No subtitle is available for this language.")
         }
     }
 
@@ -275,7 +275,7 @@ struct PlayerOptionsSheet: View {
                     label: "\(SubtitleLanguages.displayName(for: subtitle.languageCode)) · \(subtitle.addonName)"
                 )
             } catch {
-                selectionError = "Could not download this subtitle: \(error.localizedDescription)"
+                selectionError = HarborLocalization.text("Could not download this subtitle: %@", error.localizedDescription)
             }
             isSelectingSubtitle = false
         }

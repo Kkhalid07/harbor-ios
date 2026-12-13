@@ -16,5 +16,5 @@ struct EpisodeCoordinates: Equatable, Hashable {
         self.episode = episode
     }
 
-    var label: String { "S\(season) · E\(episode)" }
+    var label: String { HarborLocalization.text("S%@ · E%@", season, episode) }
 }

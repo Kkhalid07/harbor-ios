@@ -6,8 +6,8 @@ struct TMDBStreamingProvidersRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HarborSectionHeader(
-                title: "Your Streaming",
-                subtitle: "Popular titles available in your region"
+                title: HarborLocalization.text("Your Streaming"),
+                subtitle: HarborLocalization.text("Popular titles available in your region")
             )
             .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
 
@@ -47,7 +47,7 @@ private struct TMDBProviderCard: View {
                 Text(provider.name)
                     .font(.subheadline.weight(.bold))
                     .foregroundColor(.white)
-                Label("Explore", systemImage: "arrow.right")
+                Label(HarborLocalization.text("Explore"), systemImage: "arrow.forward")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.white.opacity(0.72))
             }
@@ -59,7 +59,7 @@ private struct TMDBProviderCard: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1))
-        .accessibilityLabel("Popular on \(provider.name)")
+        .accessibilityLabel(HarborLocalization.text("Popular on %@", provider.name))
     }
 }
 
@@ -69,8 +69,8 @@ struct TMDBGenreRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HarborSectionHeader(
-                title: "Browse by Genre",
-                subtitle: "Find the mood you want"
+                title: HarborLocalization.text("Browse by Genre"),
+                subtitle: HarborLocalization.text("Find the mood you want")
             )
             .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
 
@@ -103,11 +103,11 @@ struct TMDBGenreRow: View {
                 .foregroundColor(.white.opacity(0.12))
                 .offset(x: width * 0.52, y: -20)
             HStack(alignment: .bottom) {
-                Text(genre.name)
+                Text(HarborLocalization.text(genre.name))
                     .font(.system(size: horizontalSizeClass == .regular ? 24 : 20, weight: .bold, design: .serif))
                     .foregroundColor(.white)
                 Spacer()
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.caption.bold())
                     .foregroundColor(.white.opacity(0.75))
             }

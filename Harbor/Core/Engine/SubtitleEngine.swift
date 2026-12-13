@@ -73,7 +73,7 @@ final class SubtitleEngine: ObservableObject {
                 < ($1.languageCode, $1.addonName, $1.displayName)
         }
         if reachableAddons == 0 {
-            errorMessage = "Your subtitle addons are installed, but none could be reached."
+            errorMessage = HarborLocalization.text("Your subtitle addons are installed, but none could be reached.")
         }
         isLoading = false
     }

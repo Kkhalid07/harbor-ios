@@ -43,7 +43,7 @@ struct DetailHeroView: View {
                     metadataBadges
 
                     if let genres = meta.genres, !genres.isEmpty {
-                        Text(genres.prefix(3).joined(separator: " · "))
+                        Text(genres.prefix(3).map { HarborLocalization.text($0) }.joined(separator: " · "))
                             .font(.caption)
                             .foregroundColor(Theme.textSecondary)
                     }
@@ -105,7 +105,7 @@ struct DetailHeroView: View {
                 metadataBadges
 
                 if let genres = meta.genres, !genres.isEmpty {
-                    Text(genres.prefix(3).joined(separator: " · "))
+                    Text(genres.prefix(3).map { HarborLocalization.text($0) }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +148,7 @@ struct DetailHeroView: View {
     }
 
     private var mediaEyebrow: some View {
-        Text(meta.type == "series" ? "HARBOR SERIES" : "HARBOR MOVIE")
+        Text(meta.type == "series" ? HarborLocalization.text("HARBOR SERIES") : HarborLocalization.text("HARBOR MOVIE"))
             .font(.system(size: 9, weight: .heavy))
             .tracking(2.2)
             .foregroundColor(Theme.accent)

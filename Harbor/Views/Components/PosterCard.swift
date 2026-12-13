@@ -32,7 +32,7 @@ struct PosterCard: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if showTypeBadge {
-                        Text(meta.type == "series" ? "SHOW" : "MOVIE")
+                        Text(meta.type == "series" ? HarborLocalization.text("SHOW") : HarborLocalization.text("MOVIE"))
                             .font(.system(size: 8, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 5)
@@ -114,7 +114,7 @@ struct RailRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HarborSectionHeader(title: rail.title, subtitle: rail.type.capitalized)
+            HarborSectionHeader(title: HarborLocalization.text(rail.title), subtitle: HarborLocalization.text(rail.type.capitalized))
                 .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -139,7 +139,7 @@ struct TopTenRailRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HarborSectionHeader(title: "Top 10", subtitle: rail.title)
+            HarborSectionHeader(title: HarborLocalization.text("Top 10"), subtitle: HarborLocalization.text(rail.title))
                 .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -159,7 +159,7 @@ struct TopTenRailRow: View {
                                     width: horizontalSizeClass == .regular ? 136 : 108,
                                     showTitle: false
                                 )
-                                    .offset(x: horizontalSizeClass == .regular ? 56 : 44)
+                                    .padding(.leading, horizontalSizeClass == .regular ? 56 : 44)
                             }
                             .frame(
                                 width: horizontalSizeClass == .regular ? 192 : 154,

@@ -15,9 +15,13 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
 struct HarborApp: App {
     @UIApplicationDelegateAdaptor(HarborAppDelegate.self) private var appDelegate
 
+    @AppStorage(HarborLanguage.preferenceKey) private var language: HarborLanguage = .system
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(\.locale, language.locale)
+                .environment(\.layoutDirection, language.layoutDirection)
                 .preferredColorScheme(.dark)
         }
     }

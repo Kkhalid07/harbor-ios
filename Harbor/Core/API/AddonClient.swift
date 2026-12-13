@@ -4,7 +4,7 @@ enum AddonClientError: LocalizedError {
     case invalidURL
 
     var errorDescription: String? {
-        "The addon URL is invalid. Use a full HTTP or HTTPS manifest URL."
+        HarborLocalization.text("The addon URL is invalid. Use a full HTTP or HTTPS manifest URL.")
     }
 }
 

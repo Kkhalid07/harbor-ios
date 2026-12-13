@@ -19,19 +19,19 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 15) {
                     HarborPageHeader(
-                        title: "Discover",
-                        eyebrow: "Browse Harbor",
-                        subtitle: "Find the next story worth watching"
+                        title: HarborLocalization.text("Discover"),
+                        eyebrow: HarborLocalization.text("Browse Harbor"),
+                        subtitle: HarborLocalization.text("Find the next story worth watching")
                     )
                     .accessibilityIdentifier("harbor.discover.header")
 
-                    HarborSearchField(prompt: "Movies, series and more", text: $viewModel.query)
+                    HarborSearchField(prompt: HarborLocalization.text("Movies, series and more"), text: $viewModel.query)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(CatalogSearchScope.allCases) { scope in
                                 HarborFilterPill(
-                                    title: scope.rawValue,
+                                    title: HarborLocalization.text(scope.rawValue),
                                     selected: viewModel.scope == scope
                                 ) {
                                     viewModel.scope = scope
@@ -97,10 +97,10 @@ struct SearchView: View {
     private var resultsGrid: some View {
         ScrollView {
             HarborSectionHeader(
-                title: viewModel.query.isEmpty ? "Explore" : "Search Results",
+                title: viewModel.query.isEmpty ? HarborLocalization.text("Explore") : HarborLocalization.text("Search Results"),
                 subtitle: viewModel.visibleResults.isEmpty
                     ? nil
-                    : "\(viewModel.visibleResults.count) titles"
+                    : HarborLocalization.text("%@ titles", viewModel.visibleResults.count)
             )
             .padding(.horizontal, horizontalPadding)
             .padding(.top, 8)
@@ -143,7 +143,7 @@ struct SearchView: View {
         if viewModel.isSearching {
             VStack(spacing: 12) {
                 ProgressView().tint(Theme.accent)
-                Text("Searching")
+                Text(HarborLocalization.text("Searching"))
                     .foregroundColor(Theme.textSecondary)
                     .font(.subheadline)
             }
@@ -151,18 +151,18 @@ struct SearchView: View {
         } else if viewModel.hasSearched {
             ContentUnavailableCompat(
                 icon: "magnifyingglass",
-                title: "No results",
+                title: HarborLocalization.text("No results"),
                 message: viewModel.scope == .all
-                    ? "Nothing matched \"\(viewModel.query)\"."
-                    : "No \(viewModel.scope.rawValue.lowercased()) matched \"\(viewModel.query)\"."
+                    ? HarborLocalization.text("Nothing matched \"%@\".", viewModel.query)
+                    : HarborLocalization.text("No %@ matched \"%@\".", HarborLocalization.text(viewModel.scope.rawValue).lowercased(), viewModel.query)
             )
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     if tmdbSettings.hasAPIKey {
                         HarborSectionHeader(
-                            title: "Explore the catalog",
-                            subtitle: "Curated with TMDB for \(region)"
+                            title: HarborLocalization.text("Explore the catalog"),
+                            subtitle: HarborLocalization.text("Curated with TMDB for %@", region)
                         )
                         .padding(.horizontal, horizontalPadding)
 
@@ -174,8 +174,8 @@ struct SearchView: View {
 
                         ForEach(tmdbCatalog.shelves) { shelf in
                             AdaptiveMediaRail(
-                                title: shelf.title,
-                                subtitle: shelf.subtitle,
+                                title: HarborLocalization.text(shelf.title),
+                                subtitle: HarborLocalization.text(shelf.subtitle),
                                 metas: shelf.metas,
                                 source: .search,
                                 ranked: shelf.id == "trending-week"
@@ -191,7 +191,7 @@ struct SearchView: View {
                                   tmdbCatalog.shelves.isEmpty {
                             ContentUnavailableCompat(
                                 icon: "wifi.exclamationmark",
-                                title: "Couldn’t load Discover",
+                                title: HarborLocalization.text("Couldn’t load Discover"),
                                 message: error
                             )
                             .frame(minHeight: 260)
@@ -238,7 +238,7 @@ struct SearchView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("FEATURED DISCOVERY")
+                    Text(HarborLocalization.text("FEATURED DISCOVERY"))
                         .font(.system(size: 9, weight: .heavy))
                         .tracking(2)
                         .foregroundColor(Theme.accent)
@@ -246,7 +246,7 @@ struct SearchView: View {
                         .font(.system(size: 25, weight: .bold, design: .serif))
                         .foregroundColor(.white)
                         .lineLimit(2)
-                    Label("Explore", systemImage: "arrow.right")
+                    Label(HarborLocalization.text("Explore"), systemImage: "arrow.forward")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white.opacity(0.8))
                 }

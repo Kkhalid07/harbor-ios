@@ -22,7 +22,7 @@ final class TMDBCatalogStore: ObservableObject {
     }
 
     func loadHome(apiKey: String, region: String, force: Bool = false) async {
-        let signature = "\(apiKey)|\(region)"
+        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
         guard !apiKey.isEmpty else {
             homeRequestID = UUID()
             homeTrending = []
@@ -53,12 +53,12 @@ final class TMDBCatalogStore: ObservableObject {
             errorMessage = nil
         } catch {
             guard homeRequestID == requestID else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "TMDB is unavailable."
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB is unavailable.")
         }
     }
 
     func loadDiscovery(apiKey: String, region: String, force: Bool = false) async {
-        let signature = "\(apiKey)|\(region)"
+        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
         guard !apiKey.isEmpty else {
             discoveryRequestID = UUID()
             shelves = []
@@ -106,7 +106,7 @@ final class TMDBCatalogStore: ObservableObject {
         }
         guard discoveryRequestID == requestID else { return }
         guard !populated.isEmpty else {
-            errorMessage = "TMDB did not return any discovery collections."
+            errorMessage = HarborLocalization.text("TMDB did not return any discovery collections.")
             return
         }
         shelves = populated

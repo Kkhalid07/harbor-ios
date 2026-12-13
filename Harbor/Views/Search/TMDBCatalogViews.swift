@@ -16,9 +16,9 @@ struct TMDBCollectionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HarborPageHeader(
-                    title: definition.title,
-                    eyebrow: "Discover",
-                    subtitle: definition.subtitle
+                    title: HarborLocalization.text(definition.title),
+                    eyebrow: HarborLocalization.text("Discover"),
+                    subtitle: HarborLocalization.text(definition.subtitle)
                 )
                 .padding(.horizontal, 20)
 
@@ -47,7 +47,7 @@ struct TMDBCollectionView: View {
         } else if let error = viewModel.errorMessage, viewModel.metas.isEmpty {
             ContentUnavailableCompat(
                 icon: "wifi.exclamationmark",
-                title: "Couldn’t load collection",
+                title: HarborLocalization.text("Couldn’t load collection"),
                 message: error
             )
             .frame(minHeight: 320)
@@ -118,7 +118,7 @@ struct TMDBServiceView: View {
                   viewModel.catalog.series.isEmpty {
             ContentUnavailableCompat(
                 icon: "wifi.exclamationmark",
-                title: "Couldn’t load \(provider.name)",
+                title: HarborLocalization.text("Couldn’t load %@", provider.name),
                 message: error
             )
             .frame(minHeight: 320)
@@ -131,8 +131,8 @@ struct TMDBServiceView: View {
     private var catalogRails: some View {
         if scope != .series, !viewModel.catalog.movies.isEmpty {
             AdaptiveMediaRail(
-                title: "Top 10 Movies on \(provider.name)",
-                subtitle: "Ranked by TMDB popularity in \(region)",
+                title: HarborLocalization.text("Top 10 Movies on %@", provider.name),
+                subtitle: HarborLocalization.text("Ranked by TMDB popularity in %@", region),
                 metas: viewModel.catalog.movies,
                 source: .home,
                 ranked: true
@@ -140,8 +140,8 @@ struct TMDBServiceView: View {
         }
         if scope != .movies, !viewModel.catalog.series.isEmpty {
             AdaptiveMediaRail(
-                title: "Top 10 Series on \(provider.name)",
-                subtitle: "Ranked by TMDB popularity in \(region)",
+                title: HarborLocalization.text("Top 10 Series on %@", provider.name),
+                subtitle: HarborLocalization.text("Ranked by TMDB popularity in %@", region),
                 metas: viewModel.catalog.series,
                 source: .home,
                 ranked: true
@@ -149,14 +149,14 @@ struct TMDBServiceView: View {
         }
         if scope != .series, viewModel.catalog.movies.count > 10 {
             AdaptiveMediaRail(
-                title: "More Movies",
+                title: HarborLocalization.text("More Movies"),
                 metas: Array(viewModel.catalog.movies.dropFirst(10)),
                 source: .home
             )
         }
         if scope != .movies, viewModel.catalog.series.count > 10 {
             AdaptiveMediaRail(
-                title: "More Series",
+                title: HarborLocalization.text("More Series"),
                 metas: Array(viewModel.catalog.series.dropFirst(10)),
                 source: .home
             )
@@ -171,17 +171,17 @@ struct TMDBServiceView: View {
                 endPoint: .bottomTrailing
             )
             VStack(alignment: .leading, spacing: 8) {
-                Text("POPULAR ON")
+                Text(HarborLocalization.text("POPULAR ON"))
                     .font(.system(size: 10, weight: .heavy))
                     .tracking(2.2)
                     .foregroundColor(.white.opacity(0.65))
                 Text(provider.name)
                     .font(.system(size: horizontalSizeClass == .regular ? 46 : 34, weight: .black, design: .rounded))
                     .foregroundColor(.white)
-                Text("Popular movies and series available on \(provider.name) right now in \(region), ranked by TMDB popularity.")
+                Text(HarborLocalization.text("Popular movies and series available on %@ right now in %@, ranked by TMDB popularity.", provider.name, region))
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.72))
-                Text("Streaming availability data by JustWatch")
+                Text(HarborLocalization.text("Streaming availability data by JustWatch"))
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.5))
             }
@@ -194,7 +194,7 @@ struct TMDBServiceView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(Scope.allCases) { item in
-                    HarborFilterPill(title: item.rawValue, selected: scope == item) {
+                    HarborFilterPill(title: HarborLocalization.text(item.rawValue), selected: scope == item) {
                         scope = item
                     }
                 }

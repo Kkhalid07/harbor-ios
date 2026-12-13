@@ -62,7 +62,7 @@ struct StreamsSheet: View {
             if case .done = $0.state { return true }
             return false
         }.count
-        return "\(target.title) · \(displayedStreams.count) sources · \(done)/\(engine.progress.count) addons"
+        return HarborLocalization.text("%@ · %@ sources · %@/%@ addons", target.title, displayedStreams.count, done, engine.progress.count)
     }
 
     private var displayedStreams: [ScoredStream] {
@@ -71,8 +71,8 @@ struct StreamsSheet: View {
     }
 
     private var selectedAddonName: String {
-        guard let selectedAddonId else { return "All addons" }
-        return engine.availableAddons.first { $0.id == selectedAddonId }?.displayName ?? "Addon"
+        guard let selectedAddonId else { return HarborLocalization.text("All addons") }
+        return engine.availableAddons.first { $0.id == selectedAddonId }?.displayName ?? HarborLocalization.text("Addon")
     }
 
     private var addonFilter: some View {
@@ -81,9 +81,9 @@ struct StreamsSheet: View {
                 selectedAddonId = nil
             } label: {
                 if selectedAddonId == nil {
-                    Label("All addons", systemImage: "checkmark")
+                    Label(HarborLocalization.text("All addons"), systemImage: "checkmark")
                 } else {
-                    Text("All addons")
+                    Text(HarborLocalization.text("All addons"))
                 }
             }
 
@@ -135,7 +135,7 @@ struct StreamsSheet: View {
             )
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("CHOOSE A SOURCE")
+                Text(HarborLocalization.text("CHOOSE A SOURCE"))
                     .font(.system(size: 9, weight: .heavy))
                     .tracking(2.1)
                     .foregroundColor(Theme.accent)
@@ -161,7 +161,7 @@ struct StreamsSheet: View {
     private var loadingState: some View {
         VStack(spacing: 16) {
             ProgressView().tint(Theme.accent)
-            Text("Querying \(engine.progress.count) addons")
+            Text(HarborLocalization.text("Querying %@ addons", engine.progress.count))
                 .font(.subheadline)
                 .foregroundColor(Theme.textSecondary)
             Text(subtitle)
@@ -188,29 +188,29 @@ struct StreamsSheet: View {
     }
 
     private var emptyTitle: String {
-        if engine.errorMessage != nil { return "Could not load streams" }
-        if engine.progress.isEmpty { return "No stream addons available" }
-        return "No streams found"
+        if engine.errorMessage != nil { return HarborLocalization.text("Could not load streams") }
+        if engine.progress.isEmpty { return HarborLocalization.text("No stream addons available") }
+        return HarborLocalization.text("No streams found")
     }
 
     private var emptyMessage: String {
         if let error = engine.errorMessage { return error }
         if engine.progress.isEmpty {
-            return "Harbor automatically uses streaming addons installed in your Stremio account. Install or configure one in Stremio on any device, then try again."
+            return HarborLocalization.text("Harbor automatically uses streaming addons installed in your Stremio account. Install or configure one in Stremio on any device, then try again.")
         }
-        return "Your \(engine.progress.count) synced streaming addon(s) returned no sources for this title."
+        return HarborLocalization.text("Your %@ synced streaming addon(s) returned no sources for this title.", engine.progress.count)
     }
 
     private var filteredEmptyTitle: String {
         if selectedAddonId != nil, engine.streams.isEmpty == false, displayedStreams.isEmpty {
-            return "No streams from \(selectedAddonName)"
+            return HarborLocalization.text("No streams from %@", selectedAddonName)
         }
         return emptyTitle
     }
 
     private var filteredEmptyMessage: String {
         if selectedAddonId != nil, engine.streams.isEmpty == false, displayedStreams.isEmpty {
-            return "Choose All addons or another installed streaming addon."
+            return HarborLocalization.text("Choose All addons or another installed streaming addon.")
         }
         return emptyMessage
     }
@@ -229,7 +229,7 @@ struct StreamsSheet: View {
                 if engine.isLoading {
                     HStack(spacing: 8) {
                         ProgressView().tint(Theme.accent)
-                        Text("More results incoming")
+                        Text(HarborLocalization.text("More results incoming"))
                             .font(.caption)
                             .foregroundColor(Theme.textSecondary)
                     }

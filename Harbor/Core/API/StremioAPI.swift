@@ -7,9 +7,9 @@ enum StremioAPIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .http(let code): return "Network error (\(code))"
+        case .http(let code): return HarborLocalization.text("Network error (%@)", code)
         case .server(let message): return message
-        case .decoding: return "Unexpected response from Stremio."
+        case .decoding: return HarborLocalization.text("Unexpected response from Stremio.")
         }
     }
 
@@ -87,7 +87,7 @@ final class StremioAPI {
         do {
             let envelope = try JSONDecoder().decode(Envelope<Result>.self, from: data)
             if let error = envelope.error {
-                throw StremioAPIError.server(error.message ?? "Stremio request failed.")
+                throw StremioAPIError.server(error.message ?? HarborLocalization.text("Stremio request failed."))
             }
             guard let result = envelope.result else {
                 throw StremioAPIError.decoding
@@ -105,7 +105,7 @@ final class StremioAPI {
         do {
             let envelope = try JSONDecoder().decode(IgnoredEnvelope.self, from: data)
             if let error = envelope.error {
-                throw StremioAPIError.server(error.message ?? "Stremio request failed.")
+                throw StremioAPIError.server(error.message ?? HarborLocalization.text("Stremio request failed."))
             }
             guard envelope.hasResult else {
                 throw StremioAPIError.decoding

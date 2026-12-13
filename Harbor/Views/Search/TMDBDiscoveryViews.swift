@@ -47,7 +47,7 @@ struct AdaptiveMediaRail: View {
                 .offset(y: 5)
 
             PosterCard(meta: meta, width: cardWidth, showTitle: false)
-                .offset(x: numberWidth * 0.54)
+                .padding(.leading, numberWidth * 0.54)
         }
         .frame(
             width: cardWidth + numberWidth * 0.54,
@@ -55,6 +55,6 @@ struct AdaptiveMediaRail: View {
             alignment: .bottomLeading
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Number \(rank), \(meta.name)")
+        .accessibilityLabel(HarborLocalization.text("Number %@, %@", rank, meta.name))
     }
 }

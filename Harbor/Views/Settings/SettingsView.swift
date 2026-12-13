@@ -13,16 +13,21 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 HarborPageHeader(
-                    title: "Settings",
-                    eyebrow: "Make Harbor Yours",
-                    subtitle: "Account, playback services and privacy"
+                    title: HarborLocalization.text("Settings"),
+                    eyebrow: HarborLocalization.text("Make Harbor Yours"),
+                    subtitle: HarborLocalization.text("Account, playback services and privacy")
                 )
                 .accessibilityIdentifier("harbor.settings.header")
                 .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
-                Section("Account") {
+                Section {
+                    HarborLanguagePicker()
+                }
+                .listRowBackground(Theme.surface)
+
+                Section(HarborLocalization.text("Account")) {
                     if let user = auth.user {
                         HStack(spacing: 12) {
                             AsyncImage(url: URL(string: user.avatar ?? "")) { phase in
@@ -49,7 +54,7 @@ struct SettingsView: View {
                         Button(role: .destructive) {
                             confirmSignOut = true
                         } label: {
-                            Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label(HarborLocalization.text("Sign Out"), systemImage: "rectangle.portrait.and.arrow.forward")
                         }
                     } else {
                         HStack(spacing: 12) {
@@ -57,9 +62,9 @@ struct SettingsView: View {
                                 .font(.system(size: 36))
                                 .foregroundColor(Theme.textSecondary)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Not signed in")
+                                Text(HarborLocalization.text("Not signed in"))
                                     .font(.body.weight(.semibold))
-                                Text("Sign in to sync your library and addons.")
+                                Text(HarborLocalization.text("Sign in to sync your library and addons."))
                                     .font(.caption)
                                     .foregroundColor(Theme.textSecondary)
                             }
@@ -70,29 +75,29 @@ struct SettingsView: View {
                 .listRowBackground(Theme.surface)
 
                 if auth.isSignedIn {
-                    Section("Library") {
+                    Section(HarborLocalization.text("Library")) {
                         NavigationLink {
                             AddonsView()
                         } label: {
-                            Label("Addons", systemImage: "puzzlepiece.extension")
+                            Label(HarborLocalization.text("Addons"), systemImage: "puzzlepiece.extension")
                         }
                         NavigationLink {
                             DebridSetupView()
                         } label: {
-                            Label("Streaming & Debrid", systemImage: "wand.and.stars")
+                            Label(HarborLocalization.text("Streaming & Debrid"), systemImage: "wand.and.stars")
                         }
                     }
                     .listRowBackground(Theme.surface)
                 }
 
-                Section("Discovery") {
+                Section(HarborLocalization.text("Discovery")) {
                     NavigationLink {
                         TMDBSetupView()
                     } label: {
                         HStack {
                             Label("TMDB", systemImage: "key.fill")
                             Spacer()
-                            Text(tmdbSettings.hasAPIKey ? "Connected" : "Not connected")
+                            Text(tmdbSettings.hasAPIKey ? HarborLocalization.text("Connected") : HarborLocalization.text("Not connected"))
                                 .font(.caption)
                                 .foregroundColor(Theme.textSecondary)
                         }
@@ -103,24 +108,24 @@ struct SettingsView: View {
                             Text(code).tag(code)
                         }
                     } label: {
-                        Label("Catalog Region", systemImage: "globe")
+                        Label(HarborLocalization.text("Catalog Region"), systemImage: "globe")
                     }
                 }
                 .listRowBackground(Theme.surface)
 
                 Section {
-                    Toggle("Share anonymous analytics", isOn: $analyticsEnabled)
+                    Toggle(HarborLocalization.text("Share anonymous analytics"), isOn: $analyticsEnabled)
                 } header: {
-                    Text("Privacy")
+                    Text(HarborLocalization.text("Privacy"))
                 } footer: {
-                    Text("Shares privacy-safe usage, crash, and performance diagnostics. Harbor never sends credentials, private URLs, stream links, or raw searches.")
+                    Text(HarborLocalization.text("Shares privacy-safe usage, crash, and performance diagnostics. Harbor never sends credentials, private URLs, stream links, or raw searches."))
                 }
                 .listRowBackground(Theme.surface)
 
-                Section("About") {
-                    LabeledRow(label: "Version", value: appVersion)
-                    LabeledRow(label: "Build", value: appBuild)
-                    LabeledRow(label: "Player", value: "VLC")
+                Section(HarborLocalization.text("About")) {
+                    LabeledRow(label: HarborLocalization.text("Version"), value: appVersion)
+                    LabeledRow(label: HarborLocalization.text("Build"), value: appBuild)
+                    LabeledRow(label: HarborLocalization.text("Player"), value: "VLC")
                 }
                 .listRowBackground(Theme.surface)
             }
@@ -129,15 +134,17 @@ struct SettingsView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog(
-                "Sign out of Stremio?",
+                HarborLocalization.text("Sign out of Stremio?"),
                 isPresented: $confirmSignOut,
                 titleVisibility: .visible
             ) {
-                Button("Sign Out", role: .destructive) {
+                Button(HarborLocalization.text("Sign Out"), role: .destructive) {
                     auth.signOut()
                 }
+                Button(HarborLocalization.text("Cancel"), role: .cancel) {
+                }
             } message: {
-                Text("Your library stays synced to your Stremio account.")
+                Text(HarborLocalization.text("Your library stays synced to your Stremio account."))
             }
             .onAppear {
                 AnalyticsService.shared.setCurrentScreen(.settings, screenClass: "SettingsView")

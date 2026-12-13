@@ -85,11 +85,20 @@ final class DetailViewModel: ObservableObject {
                 meta: navigation.meta
             )
         } else {
-            fullMeta = try? await addonClient.metaDetail(
+            let addonMeta = try? await addonClient.metaDetail(
                 base: navigation.base,
                 type: navigation.meta.type,
                 id: navigation.meta.id
             )
+            fullMeta = addonMeta
+            if HarborLanguage.stored().resolved() == .arabic, tmdbSettings.hasAPIKey,
+               navigation.meta.id.hasPrefix("tt"), !Task.isCancelled {
+                let localized = try? await tmdbClient.detailMeta(
+                    apiKey: tmdbSettings.apiKey,
+                    meta: addonMeta ?? navigation.meta
+                )
+                if !Task.isCancelled, let localized { fullMeta = localized }
+            }
         }
         refreshBookmarkFlag()
     }

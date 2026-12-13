@@ -14,17 +14,17 @@ struct LibraryView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     HarborPageHeader(
-                        title: "My Library",
-                        eyebrow: "Your Harbor",
-                        subtitle: "Saved stories and unfinished voyages"
+                        title: HarborLocalization.text("My Library"),
+                        eyebrow: HarborLocalization.text("Your Harbor"),
+                        subtitle: HarborLocalization.text("Saved stories and unfinished voyages")
                     )
                     .accessibilityIdentifier("harbor.library.header")
 
                     HStack(spacing: 8) {
-                        HarborFilterPill(title: "Watchlist", selected: segment == 0) {
+                        HarborFilterPill(title: HarborLocalization.text("Watchlist"), selected: segment == 0) {
                             withAnimation(.easeInOut(duration: 0.2)) { segment = 0 }
                         }
-                        HarborFilterPill(title: "Continue Watching", selected: segment == 1) {
+                        HarborFilterPill(title: HarborLocalization.text("Continue Watching"), selected: segment == 1) {
                             withAnimation(.easeInOut(duration: 0.2)) { segment = 1 }
                         }
                         Spacer()
@@ -40,10 +40,10 @@ struct LibraryView: View {
                     }
 
                     HarborSectionHeader(
-                        title: segment == 0 ? "Saved for Later" : "Continue Watching",
+                        title: segment == 0 ? HarborLocalization.text("Saved for Later") : HarborLocalization.text("Continue Watching"),
                         subtitle: segment == 0
-                            ? "\(library.watchlist.count) titles"
-                            : "\(library.continueWatching.count) in progress"
+                            ? HarborLocalization.text("%@ titles", library.watchlist.count)
+                            : HarborLocalization.text("%@ in progress", library.continueWatching.count)
                     )
 
                     switch segment {
@@ -51,7 +51,7 @@ struct LibraryView: View {
                         grid(
                             library.watchlist,
                             emptyIcon: "bookmark.slash",
-                            emptyText: "Your watchlist is empty"
+                            emptyText: HarborLocalization.text("Your watchlist is empty")
                         )
                     default:
                         cwList
@@ -101,7 +101,7 @@ struct LibraryView: View {
                         Button(role: .destructive) {
                             removeBookmark(item)
                         } label: {
-                            Label("Remove from watchlist", systemImage: "trash")
+                            Label(HarborLocalization.text("Remove from watchlist"), systemImage: "trash")
                         }
                     }
                 }
@@ -114,8 +114,8 @@ struct LibraryView: View {
             if library.continueWatching.isEmpty {
                 ContentUnavailableCompat(
                     icon: "play.rectangle.on.rectangle",
-                    title: "Nothing in progress",
-                    message: "Titles you start watching appear here."
+                    title: HarborLocalization.text("Nothing in progress"),
+                    message: HarborLocalization.text("Titles you start watching appear here.")
                 )
                 .padding(.top, 40)
             } else {
@@ -133,7 +133,7 @@ struct LibraryView: View {
                             Button(role: .destructive) {
                                 hideFromCW(item)
                             } label: {
-                                Label("Hide from Continue Watching", systemImage: "eye.slash")
+                                Label(HarborLocalization.text("Hide from Continue Watching"), systemImage: "eye.slash")
                             }
                         }
                     }
@@ -194,9 +194,9 @@ struct LibraryView: View {
 
     private func continueWatchingSubtitle(_ item: LibraryItem) -> String {
         if let episode = item.episodeFromVideoId {
-            return "Season \(episode.season) · Episode \(episode.episode)"
+            return HarborLocalization.text("Season %@ · Episode %@", episode.season, episode.episode)
         }
-        return item.type == "series" ? "Continue series" : "Continue movie"
+        return item.type == "series" ? HarborLocalization.text("Continue series") : HarborLocalization.text("Continue movie")
     }
 
     private func removeBookmark(_ item: LibraryItem) {

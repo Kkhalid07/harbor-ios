@@ -20,8 +20,10 @@ struct PlayerControlsView: View {
             topBar
             Spacer()
             centerControls
+                .environment(\.layoutDirection, .leftToRight)
             Spacer()
             seekBar
+                .environment(\.layoutDirection, .leftToRight)
         }
         .padding(.horizontal, 16)
     }
@@ -35,7 +37,7 @@ struct PlayerControlsView: View {
                     .frame(width: 40, height: 40)
                     .background(.black.opacity(0.45), in: Circle())
             }
-            .accessibilityLabel("Close player and stop playback")
+            .accessibilityLabel(HarborLocalization.text("Close player and stop playback"))
             .accessibilityIdentifier("harbor.player.close")
 
             VStack(alignment: .leading, spacing: 2) {
@@ -124,7 +126,7 @@ struct PlayerControlsView: View {
                 Text(Self.timeString(player.currentTime))
                 Spacer()
                 if let nextVideo {
-                    Button("Next: \(nextVideo.displayTitle)", action: onPlayNext)
+                    Button(HarborLocalization.text("Next: %@", nextVideo.displayTitle), action: onPlayNext)
                         .font(.caption.weight(.semibold))
                         .foregroundColor(Theme.accent)
                         .lineLimit(1)

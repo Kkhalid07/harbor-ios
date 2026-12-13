@@ -322,7 +322,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
             externalSubtitleAppliedGeneration = mediaGeneration
             let result = mediaPlayer.addPlaybackSlave(externalSubtitleURL, type: .subtitle, enforce: true)
             if result != 0 {
-                subtitleError = "VLC could not load this subtitle file. Try another result."
+                subtitleError = HarborLocalization.text("VLC could not load this subtitle file. Try another result.")
                 self.externalSubtitleURL = nil
                 selectedExternalSubtitleLabel = nil
             } else {

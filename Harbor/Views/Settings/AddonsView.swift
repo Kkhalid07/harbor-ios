@@ -7,9 +7,9 @@ struct AddonsView: View {
     var body: some View {
         List {
             HarborPageHeader(
-                title: "Addons",
-                eyebrow: "Extend Harbor",
-                subtitle: "Everything installed in your Stremio collection"
+                title: HarborLocalization.text("Addons"),
+                eyebrow: HarborLocalization.text("Extend Harbor"),
+                subtitle: HarborLocalization.text("Everything installed in your Stremio collection")
             )
             .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
             .listRowBackground(Color.clear)
@@ -28,11 +28,11 @@ struct AddonsView: View {
                     .listRowBackground(Theme.surface)
             }
 
-            Section("Installed (\(manager.cloudAddons.count))") {
+            Section(HarborLocalization.text("Installed (%@)", manager.cloudAddons.count)) {
                 if manager.isLoading && manager.cloudAddons.isEmpty {
                     HStack { Spacer(); ProgressView().tint(Theme.accent); Spacer() }
                 } else if manager.cloudAddons.isEmpty {
-                    Text("No addons in your Stremio collection yet.")
+                    Text(HarborLocalization.text("No addons in your Stremio collection yet."))
                         .foregroundColor(Theme.textSecondary)
                         .font(.subheadline)
                 } else {
@@ -43,7 +43,7 @@ struct AddonsView: View {
             }
             .listRowBackground(Theme.surface)
 
-            Section("Add by URL") {
+            Section(HarborLocalization.text("Add by URL")) {
                 TextField("https://example.com/manifest.json", text: $newAddonURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -53,7 +53,7 @@ struct AddonsView: View {
                 Button {
                     installURL()
                 } label: {
-                    Label("Install Addon", systemImage: "square.and.arrow.down.fill")
+                    Label(HarborLocalization.text("Install Addon"), systemImage: "square.and.arrow.down.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .disabled(newAddonURL.isEmpty || manager.isLoading)
@@ -61,7 +61,7 @@ struct AddonsView: View {
             .listRowBackground(Theme.surface)
 
             Section {
-                Text("Addons installed or configured in Stremio on your PC sync here automatically. Add a URL only when the addon is not already in your Stremio account.")
+                Text(HarborLocalization.text("Addons installed or configured in Stremio on your PC sync here automatically. Add a URL only when the addon is not already in your Stremio account."))
                     .font(.caption)
                     .foregroundColor(Theme.textSecondary)
             }
@@ -119,7 +119,7 @@ struct AddonsView: View {
                     if let version = addon.manifest.version {
                         Text("v\(version)")
                     }
-                    Text((addon.manifest.types ?? []).prefix(3).joined(separator: ", "))
+                    Text(addonTypes(addon.manifest.types ?? []))
                 }
                 .font(.caption2)
                 .foregroundColor(Theme.textSecondary)
@@ -143,5 +143,13 @@ struct AddonsView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private func addonTypes(_ types: [String]) -> String {
+        let visible = types.prefix(3)
+        if HarborLanguage.stored().resolved() == .arabic {
+            return visible.map { HarborLocalization.text($0.capitalized) }.joined(separator: "، ")
+        }
+        return visible.joined(separator: ", ")
     }
 }

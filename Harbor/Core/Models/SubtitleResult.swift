@@ -72,9 +72,9 @@ enum SubtitleLanguages {
         return lowered
     }
 
-    static func displayName(for code: String) -> String {
+    static func displayName(for code: String, locale: Locale = HarborLanguage.stored().locale) -> String {
         let canonical = canonicalCode(code)
-        if let localized = Locale.current.localizedString(forLanguageCode: canonical) {
+        if let localized = locale.localizedString(forLanguageCode: canonical) {
             return localized.capitalized
         }
         return canonical.uppercased()
@@ -87,7 +87,7 @@ enum SubtitleLanguages {
         let candidates = Set(iso3To2.values).union(iso3To2.keys)
         for candidate in candidates {
             let canonical = canonicalCode(candidate)
-            let localized = displayName(for: canonical).lowercased()
+            let localized = displayName(for: canonical, locale: .current).lowercased()
             let baseCode = canonical.components(separatedBy: "-").first ?? canonical
             let english = Locale(identifier: "en").localizedString(
                 forLanguageCode: baseCode

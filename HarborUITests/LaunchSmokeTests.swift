@@ -79,6 +79,33 @@ final class LaunchSmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons["harbor.sidebar.home"].exists)
     }
 
+    func testLanguageChangesTabLabelsAndReadingOrder() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "ar"]
+        app.launch()
+
+        let home = app.buttons["harbor.tab.home"]
+        let settings = app.buttons["harbor.tab.settings"]
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.exists)
+        XCTAssertEqual(home.label, "الرئيسية")
+        XCTAssertEqual(settings.label, "الإعدادات")
+        XCTAssertGreaterThan(home.frame.midX, settings.frame.midX)
+        capture("Arabic-Home", app: app)
+        settings.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
+        capture("Arabic-Settings", app: app)
+        app.terminate()
+
+        app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "en"]
+        app.launch()
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.exists)
+        XCTAssertEqual(home.label, "Home")
+        XCTAssertEqual(settings.label, "Settings")
+        XCTAssertLessThan(home.frame.midX, settings.frame.midX)
+    }
+
     private func navigationButton(_ name: String, app: XCUIApplication) -> XCUIElement {
         let compact = app.buttons["harbor.tab.\(name)"]
         if compact.waitForExistence(timeout: 2) { return compact }

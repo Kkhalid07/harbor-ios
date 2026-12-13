@@ -104,6 +104,26 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Export Arabic UI screenshots
+        if: always()
+        run: |
+          if [ -d build/HarborTests.xcresult ]; then
+            mkdir -p build/arabic-screenshots
+            xcrun xcresulttool export attachments \
+              --path build/HarborTests.xcresult \
+              --output-path build/arabic-screenshots \
+              --test-id 'LaunchSmokeTests/testLanguageChangesTabLabelsAndReadingOrder()'
+          fi
+
+      - name: Upload Arabic UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Harbor-arabic-screenshots
+          path: build/arabic-screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Archive (unsigned)
         run: |
           set -o pipefail
@@ -117,6 +137,12 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
+          APP="build/Harbor.xcarchive/Products/Applications/Harbor.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")" = "16.0"
+          for language in ar en; do
+            test -s "$APP/$language.lproj/Localizable.strings"
+            plutil -lint "$APP/$language.lproj/Localizable.strings"
+          done
           mkdir -p build/Payload
           cp -R "build/Harbor.xcarchive/Products/Applications/Harbor.app" build/Payload/
           cd build

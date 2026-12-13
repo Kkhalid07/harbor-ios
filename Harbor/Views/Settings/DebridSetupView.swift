@@ -9,9 +9,9 @@ struct DebridSetupView: View {
     var body: some View {
         List {
             HarborPageHeader(
-                title: "Streaming & Debrid",
-                eyebrow: "Playback Services",
-                subtitle: "Manage synced providers and optional Torrentio setup"
+                title: HarborLocalization.text("Streaming & Debrid"),
+                eyebrow: HarborLocalization.text("Playback Services"),
+                subtitle: HarborLocalization.text("Manage synced providers and optional Torrentio setup")
             )
             .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
             .listRowBackground(Color.clear)
@@ -39,16 +39,16 @@ struct DebridSetupView: View {
                         Text(provider.displayName)
                             .font(.subheadline)
                             .frame(width: 96, alignment: .leading)
-                        SecureField("API key", text: binding(provider))
+                        SecureField(HarborLocalization.text("API key"), text: binding(provider))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .font(.footnote)
                     }
                 }
             } header: {
-                Text("Optional Torrentio setup")
+                Text(HarborLocalization.text("Optional Torrentio setup"))
             } footer: {
-                Text("Keys stay in this device's Keychain. Installing or updating Torrentio adds its configured transport URL to your Stremio account.")
+                Text(HarborLocalization.text("Keys stay in this device's Keychain. Installing or updating Torrentio adds its configured transport URL to your Stremio account."))
             }
             .listRowBackground(Theme.surface)
 
@@ -62,7 +62,7 @@ struct DebridSetupView: View {
                         } else {
                             Image(systemName: "wand.and.stars")
                         }
-                        Text(isInstalling ? "Updating…" : "Install / Update Torrentio")
+                        Text(isInstalling ? HarborLocalization.text("Updating…") : HarborLocalization.text("Install / Update Torrentio"))
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }
@@ -99,7 +99,7 @@ struct DebridSetupView: View {
                     Spacer()
                 }
             } else if manager.syncedStreamAddons.isEmpty {
-                Text("No configured streaming addon was found in your Stremio account.")
+                Text(HarborLocalization.text("No configured streaming addon was found in your Stremio account."))
                     .font(.subheadline)
                     .foregroundColor(Theme.textSecondary)
             } else {
@@ -111,8 +111,8 @@ struct DebridSetupView: View {
                             Text(addon.displayName)
                                 .font(.body.weight(.medium))
                             Text(manager.hasEmbeddedDebridConfiguration(addon)
-                                 ? "Debrid configuration synced from Stremio"
-                                 : "Streaming addon synced from Stremio")
+                                 ? HarborLocalization.text("Debrid configuration synced from Stremio")
+                                 : HarborLocalization.text("Streaming addon synced from Stremio"))
                                 .font(.caption)
                                 .foregroundColor(Theme.textSecondary)
                         }
@@ -120,22 +120,22 @@ struct DebridSetupView: View {
                 }
             }
         } header: {
-            Text("Stremio account")
+            Text(HarborLocalization.text("Stremio account"))
         } footer: {
             if !manager.syncedStreamAddons.isEmpty {
-                Text("Harbor uses these addons and their configured transport URLs automatically. You do not need to reinstall them or enter the debrid key again.")
+                Text(HarborLocalization.text("Harbor uses these addons and their configured transport URLs automatically. You do not need to reinstall them or enter the debrid key again."))
             }
         }
         .listRowBackground(Theme.surface)
     }
 
     private var syncedSubtitleAddons: some View {
-        Section("Subtitle addons") {
+        Section(HarborLocalization.text("Subtitle addons")) {
             if manager.isLoading && manager.syncedSubtitleAddons.isEmpty {
                 ProgressView().tint(Theme.accent)
                     .frame(maxWidth: .infinity)
             } else if manager.syncedSubtitleAddons.isEmpty {
-                Text("No subtitle addon was found in your Stremio account.")
+                Text(HarborLocalization.text("No subtitle addon was found in your Stremio account."))
                     .font(.subheadline)
                     .foregroundColor(Theme.textSecondary)
             } else {

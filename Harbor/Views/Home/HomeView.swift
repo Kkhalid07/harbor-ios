@@ -38,10 +38,10 @@ struct HomeView: View {
                                 && tmdbCatalog.homeTrending.isEmpty {
                         ContentUnavailableCompat(
                             icon: "sparkles.tv",
-                            title: "No catalogs",
+                            title: HarborLocalization.text("No catalogs"),
                             message: tmdbSettings.hasAPIKey
-                                ? "Harbor could not load your catalogs. Pull to retry."
-                                : "Connect TMDB or sign in to pull your installed addon catalogs."
+                                ? HarborLocalization.text("Harbor could not load your catalogs. Pull to retry.")
+                                : HarborLocalization.text("Connect TMDB or sign in to pull your installed addon catalogs.")
                         )
                         .frame(minHeight: 320)
                     } else {
@@ -58,8 +58,8 @@ struct HomeView: View {
 
                         if !tmdbCatalog.homeTrending.isEmpty {
                             AdaptiveMediaRail(
-                                title: "Top 10 Trending This Week",
-                                subtitle: "Powered by TMDB · Updated weekly",
+                                title: HarborLocalization.text("Top 10 Trending This Week"),
+                                subtitle: HarborLocalization.text("Powered by TMDB · Updated weekly"),
                                 metas: tmdbCatalog.homeTrending,
                                 source: .home,
                                 ranked: true
@@ -198,7 +198,7 @@ struct HomeView: View {
             )
 
             VStack(alignment: .leading, spacing: 11) {
-                Text("FEATURED \(meta.type == "series" ? "SERIES" : "MOVIE")")
+                Text(HarborLocalization.text(meta.type == "series" ? "FEATURED SHOW" : "FEATURED MOVIE"))
                     .font(.system(size: 9, weight: .heavy))
                     .tracking(2.2)
                     .foregroundColor(Theme.accent)
@@ -232,13 +232,13 @@ struct HomeView: View {
 
                 HStack(spacing: 10) {
                     NavigationLink(value: navigation) {
-                        Label("Play", systemImage: "play.fill")
+                        Label(HarborLocalization.text("Play"), systemImage: "play.fill")
                     }
                     .buttonStyle(HarborPrimaryButtonStyle())
 
                     Button { toggleHeroBookmark(meta) } label: {
                         Label(
-                            isBookmarked(meta) ? "Saved" : "Watchlist",
+                            isBookmarked(meta) ? HarborLocalization.text("Saved") : HarborLocalization.text("Watchlist"),
                             systemImage: isBookmarked(meta) ? "checkmark" : "plus"
                         )
                     }
@@ -264,7 +264,7 @@ struct HomeView: View {
             }
             if let year = meta.releaseInfo, !year.isEmpty { Text(year) }
             if let runtime = meta.runtime, !runtime.isEmpty { Text(runtime) }
-            Text(meta.type == "series" ? "Series" : "Movie")
+            Text(meta.type == "series" ? HarborLocalization.text("Series") : HarborLocalization.text("Movie"))
         }
         .font(.system(size: 10, weight: .semibold))
         .foregroundColor(.white.opacity(0.8))
@@ -282,7 +282,7 @@ struct HomeView: View {
     private var loadingState: some View {
         VStack(spacing: 12) {
             ProgressView().tint(Theme.accent)
-            Text("Curating Harbor")
+            Text(HarborLocalization.text("Curating Harbor"))
                 .foregroundColor(Theme.textSecondary)
                 .font(.subheadline)
         }
@@ -293,8 +293,8 @@ struct HomeView: View {
     private var continueWatchingRow: some View {
         VStack(alignment: .leading, spacing: 11) {
             HarborSectionHeader(
-                title: "Continue Watching",
-                subtitle: "Pick up exactly where you left off"
+                title: HarborLocalization.text("Continue Watching"),
+                subtitle: HarborLocalization.text("Pick up exactly where you left off")
             )
                 .padding(.horizontal, horizontalPadding)
 

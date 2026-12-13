@@ -69,7 +69,7 @@ final class AddonManager: ObservableObject {
             try await AddonClient.shared.setAddonCollection(authKey: authKey, addons: updated)
             guard AuthStore.shared.authKey == authKey else { return }
             cloudAddons = updated
-            statusMessage = "Removed \(addon.displayName)"
+            statusMessage = HarborLocalization.text("Removed %@", addon.displayName)
             CatalogStore.shared.invalidate()
         } catch {
             guard AuthStore.shared.authKey == authKey else { return }
@@ -85,7 +85,7 @@ final class AddonManager: ObservableObject {
               scheme == "http" || scheme == "https",
               parsed.host != nil
         else {
-            errorMessage = "Enter a full manifest URL (https://…)"
+            errorMessage = HarborLocalization.text("Enter a full manifest URL (https://…)")
             return false
         }
         let transportURL = AddonClient.baseURL(for: trimmed) + "/manifest.json"
@@ -95,8 +95,8 @@ final class AddonManager: ObservableObject {
             replacing: {
                 AddonClient.baseURL(for: $0.transportUrl) == AddonClient.baseURL(for: transportURL)
             },
-            successMessage: { "Installed \($0.name)" },
-            errorPrefix: "Could not install addon"
+            successMessage: { HarborLocalization.text("Installed %@", $0.name) },
+            errorPrefix: HarborLocalization.text("Could not install addon")
         )
     }
 
@@ -115,10 +115,10 @@ final class AddonManager: ObservableObject {
             replacing: { $0.transportUrl.lowercased().contains("torrentio.strem.fun") },
             successMessage: { _ in
                 configParts.isEmpty
-                    ? "Installed Torrentio (no debrid keys)"
-                    : "Installed Torrentio with \(configParts.count) debrid key(s)"
+                    ? HarborLocalization.text("Installed Torrentio (no debrid keys)")
+                    : HarborLocalization.text("Installed Torrentio with %@ debrid key(s)", configParts.count)
             },
-            errorPrefix: "Torrentio install failed"
+            errorPrefix: HarborLocalization.text("Torrentio install failed")
         )
     }
 

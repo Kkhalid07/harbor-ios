@@ -33,7 +33,7 @@ final class TMDBSettingsStore: ObservableObject {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             validationState = .invalid
-            errorMessage = "Enter your TMDB v3 API key."
+            errorMessage = HarborLocalization.text("Enter your TMDB v3 API key.")
             return false
         }
         validationState = .checking
@@ -46,7 +46,7 @@ final class TMDBSettingsStore: ObservableObject {
             return true
         } catch {
             validationState = .invalid
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "TMDB validation failed."
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB validation failed.")
             return false
         }
     }
