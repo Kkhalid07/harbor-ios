@@ -165,18 +165,30 @@ jobs:
       - name: Run tests
         run: |
           set -o pipefail
+          mkdir -p build
           python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 \
-            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' >/dev/null
+          for endpoint in \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mkv.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/hls.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/dash.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/hls/index.m3u8' \
+            'http://127.0.0.1:18765/dash/index.mpd'
+          do
+            curl --silent --show-error --fail --location --retry 5 --retry-connrefused --retry-delay 1 \
+              "$endpoint" >/dev/null
+          done
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/direct.mp4')" = "206"
+          test "$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/redirect?token=a%2Fb%3D&mode=x%26y')" = "206"
           xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
             -resultBundlePath build/HarborTests.xcresult \
             test \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/HarborTests.log
 
       - name: Run iPad design smoke test
         run: |

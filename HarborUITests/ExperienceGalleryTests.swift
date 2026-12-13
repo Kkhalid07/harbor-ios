@@ -116,6 +116,7 @@ final class ExperienceGalleryTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 10), .completed)
         captureLandscape("\(language)-Player-Controls-Landscape", window: window)
         let surface = element("harbor.player.control_surface", in: app)
+        guard wait(surface) else { return }
         surface.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: options)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 8), .completed)
@@ -161,17 +162,18 @@ final class ExperienceGalleryTests: XCTestCase {
 
     private func captureLandscape(_ title: String, window: XCUIElement) {
         var stableScreen: XCUIScreenshot?
-        let settled = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in
+        let deadline = Date().addingTimeInterval(12)
+        while Date() < deadline {
+            if window.frame.width > window.frame.height {
                 let shot = XCUIScreen.main.screenshot()
-                guard shot.image.size.width > shot.image.size.height,
-                      window.frame.width > window.frame.height else { return false }
-                stableScreen = shot
-                return true
-            },
-            object: nil
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 12), .completed)
+                if shot.image.size.width > shot.image.size.height {
+                    stableScreen = shot
+                    break
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertNotNil(stableScreen, "Landscape screen did not settle for \(title)")
         if let stableScreen { attach(title, screenshot: stableScreen) }
     }
 

@@ -18,7 +18,6 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var subtitleUse = SubtitleUse()
     @State private var controlsLocked = false
-    @State private var initialBrightness: CGFloat?
     @State private var nextPlaybackTask: Task<Void, Never>?
     @State private var controlsHideTask: Task<Void, Never>?
     @State private var syncCounter = 0
@@ -114,15 +113,27 @@ struct PlayerScreen: View {
             }
 
             #if DEBUG
-            if let route = HarborFixture.route, ["mp4", "mkv", "hls", "dash"].contains(route),
-               player.videoSize.width > 0, player.currentTime > 0.8,
-               player.audioTracks.contains(where: { $0.id >= 0 }),
-               route != "mkv" || player.subtitleTracks.contains(where: { $0.id >= 0 }) {
-                Text("Playback ready")
+            if let route = HarborFixture.route, ["mp4", "mkv", "hls", "dash"].contains(route) {
+                Text(fixtureDiagnosticsSummary(route: route))
                     .font(.system(size: 1))
                     .foregroundStyle(.clear)
-                    .accessibilityIdentifier("harbor.fixture.playback-ready")
+                    .accessibilityIdentifier("harbor.fixture.diagnostics")
                     .allowsHitTesting(false)
+
+                if player.state == .playing,
+                   player.videoSize.width > 0,
+                   player.hasVideoOutput,
+                   player.isVideoSurfaceReady,
+                   player.hasRenderedVideoFrame,
+                   player.currentTime > 0.8,
+                   player.audioTracks.contains(where: { $0.id >= 0 }),
+                   route != "mkv" || player.subtitleTracks.contains(where: { $0.id >= 0 }) {
+                    Text("Playback ready")
+                        .font(.system(size: 1))
+                        .foregroundStyle(.clear)
+                        .accessibilityIdentifier("harbor.fixture.playback-ready")
+                        .allowsHitTesting(false)
+                }
             }
             #endif
 
@@ -340,44 +351,46 @@ struct PlayerScreen: View {
     // MARK: - Controls
 
     /// VLC renders inside a native UIView, which can consume touches before a
-    /// gesture attached to PlayerHostView reaches SwiftUI. Keep a permanent,
-    /// nearly transparent SwiftUI hit area above the video instead.
+    /// gesture attached to PlayerHostView reaches SwiftUI. Keep a permanent UIKit
+    /// gesture surface above the video so SwiftUI re-renders during playback do not
+    /// cancel an active tap disambiguation in RTL or LTR layouts.
     private var playbackTapSurface: some View {
-        GeometryReader { proxy in
-            Color.black.opacity(0.001)
-                .contentShape(Rectangle())
-                .gesture(
-                    SpatialTapGesture(count: 2).exclusively(before: TapGesture())
-                        .onEnded { tap in
-                            guard !controlsLocked else { return }
-                            switch tap {
-                            case .first(let position):
-                                player.seek(by: position.location.x < proxy.size.width / 2 ? -10 : 10)
-                                if showControls { scheduleControlsHide() }
-                            case .second:
-                                toggleControls()
-                            }
-                        }
-                )
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 24)
-                        .onChanged { drag in
-                            guard !controlsLocked, drag.startLocation.x > 24,
-                                  drag.startLocation.x < proxy.size.width * 0.35,
-                                  abs(drag.translation.height) > abs(drag.translation.width),
-                                  proxy.size.height > 0 else { return }
-                            let start = initialBrightness ?? UIScreen.main.brightness
-                            initialBrightness = start
-                            UIScreen.main.brightness = min(max(start - drag.translation.height / proxy.size.height, 0), 1)
-                        }
-                        .onEnded { _ in initialBrightness = nil }
-                )
-                .accessibilityLabel(HarborLocalization.text("Toggle playback controls"))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { if !controlsLocked { toggleControls() } }
-                .accessibilityIdentifier("harbor.player.control_surface")
-        }
+        PlaybackGestureSurface(
+            controlsLocked: controlsLocked,
+            accessibilityLabel: HarborLocalization.text("Toggle playback controls"),
+            onToggleControls: { toggleControls() },
+            onSeekBy: { delta in
+                player.seek(by: delta)
+                if showControls { scheduleControlsHide() }
+            }
+        )
     }
+
+    #if DEBUG
+    private func fixtureDiagnosticsSummary(route: String) -> String {
+        let stateLabel: String
+        switch player.state {
+        case .idle: stateLabel = "idle"
+        case .buffering: stateLabel = "buffering"
+        case .playing: stateLabel = "playing"
+        case .paused: stateLabel = "paused"
+        case .stopped: stateLabel = "stopped"
+        case .ended: stateLabel = "ended"
+        case .errored: stateLabel = "errored"
+        }
+        return [
+            "format=\(route)",
+            "engine=MobileVLCKit",
+            "state=\(stateLabel)",
+            "surface=\(player.surfaceDiagnosticSummary)",
+            "vout=\(player.hasVideoOutput)",
+            "videoSize=\(Int(player.videoSize.width))x\(Int(player.videoSize.height))",
+            "time=\(String(format: "%.2f", player.currentTime))/\(String(format: "%.2f", player.duration))",
+            "firstFrame=\(player.hasRenderedVideoFrame ? "rendered" : "pending")",
+            "error=\(player.failure?.rawValue ?? "none")"
+        ].joined(separator: " | ")
+    }
+    #endif
 
     private func toggleControls() {
         controlsHideTask?.cancel()
@@ -582,4 +595,144 @@ struct PlayerScreen: View {
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.border, lineWidth: 1))
     }
 
+}
+
+private struct PlaybackGestureSurface: UIViewRepresentable {
+    let controlsLocked: Bool
+    let accessibilityLabel: String
+    let onToggleControls: () -> Void
+    let onSeekBy: (TimeInterval) -> Void
+
+    final class SurfaceView: UIView {
+        weak var coordinator: Coordinator?
+
+        override func accessibilityActivate() -> Bool {
+            guard let coordinator, !coordinator.controlsLocked else { return false }
+            coordinator.onToggleControls()
+            return true
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var controlsLocked: Bool
+        var onToggleControls: () -> Void
+        var onSeekBy: (TimeInterval) -> Void
+        private var initialBrightness: CGFloat?
+        weak var singleTapRecognizer: UITapGestureRecognizer?
+        weak var doubleTapRecognizer: UITapGestureRecognizer?
+        weak var panRecognizer: UIPanGestureRecognizer?
+
+        init(
+            controlsLocked: Bool,
+            onToggleControls: @escaping () -> Void,
+            onSeekBy: @escaping (TimeInterval) -> Void
+        ) {
+            self.controlsLocked = controlsLocked
+            self.onToggleControls = onToggleControls
+            self.onSeekBy = onSeekBy
+        }
+
+        @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended, !controlsLocked else { return }
+            onToggleControls()
+        }
+
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended, !controlsLocked, let view = recognizer.view else { return }
+            let x = recognizer.location(in: view).x
+            onSeekBy(x < view.bounds.width / 2 ? -10 : 10)
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard !controlsLocked, let view = recognizer.view, view.bounds.height > 0 else {
+                initialBrightness = nil
+                return
+            }
+            switch recognizer.state {
+            case .began:
+                initialBrightness = UIScreen.main.brightness
+            case .changed:
+                let start = initialBrightness ?? UIScreen.main.brightness
+                initialBrightness = start
+                let translation = recognizer.translation(in: view)
+                UIScreen.main.brightness = min(max(start - translation.y / view.bounds.height, 0), 1)
+            default:
+                initialBrightness = nil
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard !controlsLocked, let view = gestureRecognizer.view else { return false }
+            if gestureRecognizer === panRecognizer, let pan = gestureRecognizer as? UIPanGestureRecognizer {
+                let location = pan.location(in: view)
+                let velocity = pan.velocity(in: view)
+                return location.x > 24 && location.x < view.bounds.width * 0.35 && abs(velocity.y) > abs(velocity.x)
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            !(otherGestureRecognizer.view is UIControl)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            controlsLocked: controlsLocked,
+            onToggleControls: onToggleControls,
+            onSeekBy: onSeekBy
+        )
+    }
+
+    func makeUIView(context: Context) -> SurfaceView {
+        let view = SurfaceView()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.001)
+        view.isMultipleTouchEnabled = false
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = "harbor.player.control_surface"
+        view.accessibilityLabel = accessibilityLabel
+        view.accessibilityTraits = .button
+        view.coordinator = context.coordinator
+
+        let doubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleDoubleTap(_:))
+        )
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = context.coordinator
+
+        let singleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleSingleTap(_:))
+        )
+        singleTap.numberOfTapsRequired = 1
+        singleTap.require(toFail: doubleTap)
+        singleTap.delegate = context.coordinator
+
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+
+        context.coordinator.doubleTapRecognizer = doubleTap
+        context.coordinator.singleTapRecognizer = singleTap
+        context.coordinator.panRecognizer = pan
+
+        view.addGestureRecognizer(doubleTap)
+        view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ uiView: SurfaceView, context: Context) {
+        context.coordinator.controlsLocked = controlsLocked
+        context.coordinator.onToggleControls = onToggleControls
+        context.coordinator.onSeekBy = onSeekBy
+        uiView.accessibilityLabel = accessibilityLabel
+    }
 }

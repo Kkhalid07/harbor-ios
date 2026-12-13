@@ -101,7 +101,7 @@ enum HarborFixture {
             defer { if writer.status == .writing { writer.cancelWriting() } }
             writer.startSession(atSourceTime: .zero)
             guard let pool = adapter.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }
-            for frame in 0..<72 {
+            for frame in 0..<144 {
                 var attempts = 0
                 while !input.isReadyForMoreMediaData {
                     guard writer.status == .writing, attempts < 150 else {
@@ -124,12 +124,12 @@ enum HarborFixture {
                             pixels[offset] = 255
                             pixels[offset + 1] = UInt8(20 + column * 90 / width)
                             pixels[offset + 2] = UInt8(30 + row * 100 / height)
-                            pixels[offset + 3] = UInt8(70 + frame)
+                            pixels[offset + 3] = UInt8(70 + (frame % 180))
                         }
                     }
                 }
                 CVPixelBufferUnlockBaseAddress(buffer, [])
-                guard adapter.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 6)) else {
+                guard adapter.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 4)) else {
                     throw writer.error ?? CocoaError(.fileWriteUnknown)
                 }
             }

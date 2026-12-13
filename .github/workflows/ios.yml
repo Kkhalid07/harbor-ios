@@ -19,6 +19,11 @@ on:
           - macos-15
           - macos-15-intel
         default: macos-15
+      test_filter:
+        description: Optional space-separated -only-testing targets (leave empty for all tests)
+        type: string
+        required: false
+        default: ""
 run-name: ${{ inputs.build_mode == 'fast' && 'Fast Build IPA' || 'Build IPA' }} · ${{ github.ref_name }}
 
 concurrency:
@@ -185,26 +190,64 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
         run: |
           set -o pipefail
+          mkdir -p build
           python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 \
-            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' >/dev/null
+
+          for endpoint in \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/mkv.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/hls.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/test-addon/stream/movie/dash.json?token=a%2Fb%3D&mode=x%26y' \
+            'http://127.0.0.1:18765/hls/index.m3u8' \
+            'http://127.0.0.1:18765/dash/index.mpd'
+          do
+            curl --silent --show-error --fail --location --retry 5 --retry-connrefused --retry-delay 1 \
+              "$endpoint" >/dev/null
+          done
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/direct.mp4')" = "206"
+          test "$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/redirect?token=a%2Fb%3D&mode=x%26y')" = "206"
+          echo "Playback fixture server verified for all routes (including HTTP 206 Range & redirect)"
+
+          only_testing_args=()
+          for target in ${{ inputs.test_filter }}; do
+            only_testing_args+=("-only-testing:${target}")
+          done
+
+          status=0
           if ! xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
             -resultBundlePath build/HarborTests.xcresult \
+            ${only_testing_args[@]+"${only_testing_args[@]}"} \
             test \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/HarborTests.log; then
+            status=1
+          fi
+
+          # Collect sanitized Harbor playback engine logs from the simulator if available.
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for runtime in sorted(data["devices"], reverse=True) for d in data["devices"][runtime] if d["name"] == "iPhone 16 Pro"), ""))' || true)
+          if [ -n "$SIM_UDID" ]; then
+            xcrun simctl spawn "$SIM_UDID" log show --style compact --last 30m \
+              --predicate 'subsystem == "site.harbor.ios"' 2>/dev/null \
+              | sed -E 's/(token|auth|key|sig|Authorization|authKey)=[^&[:space:]]+/\1=[REDACTED]/Ig; s/Bearer [^[:space:]]+/Bearer [REDACTED]/Ig' \
+              > build/playback-engine.log || true
+          fi
+          grep -E 'HarborPlaybackTest:|MobileVLCKit|playback' build/HarborTests.log \
+            | sed -E 's/(token|auth|key|sig|Authorization|authKey)=[^&[:space:]]+/\1=[REDACTED]/Ig; s/Bearer [^[:space:]]+/Bearer [REDACTED]/Ig' \
+            >> build/playback-engine.log || true
+
+          if [ "$status" -ne 0 ]; then
             while IFS= read -r issue; do
               echo "::error::${issue//%/%25}"
             done < <(grep -E 'error:|failed \(' build/HarborTests.log | head -30 || true)
-            exit 1
+            exit "$status"
           fi
 
       - name: Run iPad design smoke test
-        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
+        if: (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast') && inputs.test_filter == ''
         run: |
           set -o pipefail
           IPAD_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for runtime in sorted(data["devices"], reverse=True) for d in data["devices"][runtime] if "iPad" in d["name"]), ""))')
@@ -222,7 +265,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
       - name: Capture fallback navigation when a pre-iOS 26 simulator is available
-        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
+        if: (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast') && inputs.test_filter == ''
         run: |
           legacy="$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
@@ -256,10 +299,26 @@ jobs:
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
         run: |
           if [ -d build/HarborTests.xcresult ]; then
-            mkdir -p build/design-screenshots
+            mkdir -p build/design-screenshots build/playback-screenshots
             xcrun xcresulttool export attachments \
               --path build/HarborTests.xcresult \
               --output-path build/design-screenshots
+            python3 -c '
+import json, os, shutil
+root = "build/design-screenshots"
+dest = "build/playback-screenshots"
+manifest = os.path.join(root, "manifest.json")
+if os.path.exists(manifest):
+    with open(manifest) as f:
+        entries = json.load(f)
+    for item in entries:
+        for att in item.get("attachments", []):
+            human = att.get("suggestedHumanReadableName", "")
+            exported = att.get("exportedFileName", "")
+            src = os.path.join(root, exported)
+            if human.startswith("Playback-") and os.path.isfile(src):
+                shutil.copy2(src, os.path.join(dest, exported))
+'
           fi
 
           if [ -d build/HarborLegacyTests.xcresult ]; then
@@ -275,6 +334,19 @@ jobs:
         with:
           name: Harbor-experience-screenshots
           path: build/design-screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload failure diagnostics
+        if: failure() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Harbor-failure-diagnostics
+          path: |
+            build/playback-server.log
+            build/HarborTests.log
+            build/playback-engine.log
+            build/playback-screenshots/
           if-no-files-found: warn
           retention-days: 14
 

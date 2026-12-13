@@ -3,6 +3,7 @@ import OSLog
 import Darwin
 import Foundation
 import MobileVLCKit
+import UIKit
 
 struct PlayerMediaTrack: Identifiable, Equatable, Hashable {
     let id: Int32
@@ -37,6 +38,9 @@ final class VLCPlayerController: NSObject, ObservableObject {
     @Published private(set) var selectedSubtitleTrackId: Int32 = -1
     @Published private(set) var selectedExternalSubtitleLabel: String?
     @Published private(set) var videoSize = CGSize.zero
+    @Published private(set) var hasVideoOutput = false
+    @Published private(set) var isVideoSurfaceReady = false
+    @Published private(set) var hasRenderedVideoFrame = false
     @Published private(set) var subtitleColor: SubtitleTextColor = .white
     @Published private(set) var aspectRatio: VideoAspectRatio = .original
     @Published private(set) var subtitleDelay: TimeInterval = 0
@@ -45,6 +49,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
     @Published private(set) var subtitleError: String?
 
     let mediaPlayer = VLCMediaPlayer()
+    private weak var drawableView: UIView?
     private var pendingStart: PendingStart?
     private var currentMediaURL: URL?
     private var currentUserAgent: String?
@@ -52,6 +57,8 @@ final class VLCPlayerController: NSObject, ObservableObject {
     private var retriesRemaining = 0
     private var didAutoRetry = false
     private static let diagnostics = Logger(subsystem: "site.harbor.ios", category: "playback")
+    private var firstVideoFrameBaselineTime: TimeInterval?
+    private var firstVideoFrameObservedAt: TimeInterval?
     private var mediaGeneration = UUID()
     private var externalSubtitleURL: URL?
     private var externalSubtitleAppliedGeneration: UUID?
@@ -85,12 +92,76 @@ final class VLCPlayerController: NSObject, ObservableObject {
     }
 
     func attach(drawable view: UIView) {
+        drawableView = view
         mediaPlayer.drawable = view
+        refreshSurfaceState()
     }
 
     func detach(drawable view: UIView) {
         if (mediaPlayer.drawable as? UIView) === view {
             mediaPlayer.drawable = nil
+        }
+        if drawableView === view {
+            drawableView = nil
+        }
+        refreshSurfaceState()
+    }
+
+    var surfaceDiagnosticSummary: String {
+        guard let view = drawableView else { return "detached" }
+        let attachedToWindow = view.window != nil
+        let hasRenderedSubview = view.subviews.contains {
+            !$0.isHidden && $0.alpha > 0 && $0.bounds.width > 0 && $0.bounds.height > 0
+        }
+        return "window=\(attachedToWindow) bounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)) subviews=\(view.subviews.count) subviewReady=\(hasRenderedSubview)"
+    }
+
+    func refreshSurfaceState() {
+        let vout = mediaPlayer.hasVideoOut
+        if vout != hasVideoOutput {
+            hasVideoOutput = vout
+            Self.diagnostics.info("Video output active: \(vout, privacy: .public)")
+        }
+
+        let surfaceReady: Bool
+        if let view = drawableView,
+           view.window != nil,
+           view.bounds.width > 0,
+           view.bounds.height > 0 {
+            let hasVisibleSubview = view.subviews.contains { subview in
+                !subview.isHidden && subview.alpha > 0
+                    && subview.bounds.width > 0 && subview.bounds.height > 0
+            }
+            let hasSublayer = view.layer.sublayers?.contains { !$0.isHidden && $0.opacity > 0 && $0.bounds.width > 0 && $0.bounds.height > 0 } ?? false
+            surfaceReady = hasVisibleSubview || hasSublayer
+        } else {
+            surfaceReady = false
+        }
+        if surfaceReady != isVideoSurfaceReady {
+            isVideoSurfaceReady = surfaceReady
+            Self.diagnostics.info("Video surface ready: \(surfaceReady, privacy: .public) (\(self.surfaceDiagnosticSummary, privacy: .public))")
+        }
+        updateFirstVideoFrameState()
+    }
+
+    private func updateFirstVideoFrameState() {
+        guard state == .playing,
+              videoSize.width > 0,
+              videoSize.height > 0,
+              hasVideoOutput,
+              isVideoSurfaceReady else {
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if firstVideoFrameBaselineTime == nil {
+            firstVideoFrameBaselineTime = currentTime
+            firstVideoFrameObservedAt = now
+        }
+        let elapsedSinceReady = now - (firstVideoFrameObservedAt ?? now)
+        let timeProgressed = currentTime >= (firstVideoFrameBaselineTime ?? currentTime) + 0.35
+        if !hasRenderedVideoFrame, timeProgressed, elapsedSinceReady >= 0.35 {
+            hasRenderedVideoFrame = true
+            Self.diagnostics.info("First video frame rendered at time=\(self.currentTime, privacy: .public)s size=\(Int(self.videoSize.width), privacy: .public)x\(Int(self.videoSize.height), privacy: .public)")
         }
     }
 
@@ -130,6 +201,10 @@ final class VLCPlayerController: NSObject, ObservableObject {
     ) {
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=2000")
+        #if targetEnvironment(simulator)
+        // VideoToolbox hardware decoding can stall or present a delayed first frame on the iOS Simulator.
+        media.addOption(":avcodec-hw=none")
+        #endif
         for option in StreamPlaybackRequest(url: url, userAgent: currentUserAgent).vlcOptions {
             media.addOption(option)
         }
@@ -156,6 +231,14 @@ final class VLCPlayerController: NSObject, ObservableObject {
         pendingStart = shouldSeek ? PendingStart(time: seconds, behavior: seekBehavior) : nil
         lastProgressAt = nil
         lastTrackRefresh = .distantPast
+        firstVideoFrameBaselineTime = nil
+        firstVideoFrameObservedAt = nil
+        hasVideoOutput = false
+        isVideoSurfaceReady = false
+        hasRenderedVideoFrame = false
+        if let drawableView, (mediaPlayer.drawable as? UIView) !== drawableView {
+            mediaPlayer.drawable = drawableView
+        }
         videoSize = .zero
         currentTime = 0
         duration = 0
@@ -202,6 +285,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
         Self.diagnostics.error("Playback category: \(reason.rawValue, privacy: .public)")
         failure = reason
         state = .errored
+        firstVideoFrameBaselineTime = nil
+        firstVideoFrameObservedAt = nil
+        hasVideoOutput = false
+        isVideoSurfaceReady = false
+        hasRenderedVideoFrame = false
         mediaPlayer.stop()
         if reason.canRetryAutomatically, !didAutoRetry, currentMediaURL?.isFileURL == false {
             didAutoRetry = true
@@ -219,6 +307,11 @@ final class VLCPlayerController: NSObject, ObservableObject {
         retriesRemaining = 0
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
+        firstVideoFrameBaselineTime = nil
+        firstVideoFrameObservedAt = nil
+        hasVideoOutput = false
+        isVideoSurfaceReady = false
+        hasRenderedVideoFrame = false
         mediaPlayer.stop()
         mediaPlayer.media = nil
         state = .stopped
@@ -424,6 +517,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
                 }
             }
         }
+        refreshSurfaceState()
 
         if pauseAfterReload, pendingStart == nil, newState == .playing {
             pauseAfterReload = false
