@@ -342,3 +342,13 @@
 "Disable addon" = "تعطيل الإضافة";
 "Enable addon" = "تفعيل الإضافة";
 "Profile addons" = "إضافات الملف الشخصي";
+"Anime" = "الأنمي";
+"Content type" = "نوع المحتوى";
+"Copy addons from" = "نسخ إضافات من";
+"Could not import addons" = "تعذر استيراد الإضافات";
+"Custom" = "مخصص";
+"Import main account addons" = "استيراد إضافات الحساب الرئيسي";
+"Live channels" = "القنوات المباشرة";
+"Manga and books" = "المانجا والكتب";
+"Movies and series" = "الأفلام والمسلسلات";
+"None" = "بلا إضافات";

@@ -147,12 +147,22 @@ private struct HarborProfileEditor: View {
     @State private var name: String
     @State private var symbol: String
     @State private var palette: Int
+    @State private var kind: HarborContentKind
+    @State private var customKinds: Set<HarborContentKind>
+    @State private var sourceProfile: UUID?
+    @State private var addonIDs: Set<String> = []
+    @State private var importMain = false
+    @State private var saving = false
+    @State private var importFailed = false
+    @State private var newProfileID = UUID()
 
     init(profile: HarborProfile?) {
         self.profile = profile
         _name = State(initialValue: profile?.name ?? "")
         _symbol = State(initialValue: profile?.symbol ?? HarborProfile.icons[0])
         _palette = State(initialValue: profile?.palette ?? 0)
+        _kind = State(initialValue: profile?.contentKind ?? .cinema)
+        _customKinds = State(initialValue: profile?.customKinds ?? [.cinema])
     }
 
     var body: some View {
@@ -163,6 +173,44 @@ private struct HarborProfileEditor: View {
                     .accessibilityIdentifier("harbor.profiles.name")
                     .submitLabel(.done)
                     .onSubmit { nameFocused = false }
+                Picker(HarborLocalization.text("Content type"), selection: $kind) {
+                    ForEach(HarborContentKind.allCases) { value in
+                        Text(HarborLocalization.text(value.title)).tag(value)
+                    }
+                }
+                if kind == .custom {
+                    ForEach(HarborContentKind.allCases.filter { $0 != .custom }) { value in
+                        Toggle(HarborLocalization.text(value.title), isOn: Binding(
+                            get: { customKinds.contains(value) },
+                            set: { if $0 { customKinds.insert(value) } else { customKinds.remove(value) } }
+                        ))
+                    }
+                }
+                if profile == nil {
+                    Section(HarborLocalization.text("Addons")) {
+                        Toggle(HarborLocalization.text("Import main account addons"), isOn: $importMain)
+                        if !importMain {
+                            Picker(HarborLocalization.text("Copy addons from"), selection: $sourceProfile) {
+                                Text(HarborLocalization.text("None")).tag(nil as UUID?)
+                                ForEach(profiles.profiles) { source in
+                                    Text(source.displayTitle).tag(Optional(source.id))
+                                }
+                            }
+                            .onChange(of: sourceProfile) { id in
+                                addonIDs = Set(id.map { AddonManager.shared.addons(in: $0).map(\.id) } ?? [])
+                            }
+                            if let sourceProfile {
+                                ForEach(AddonManager.shared.addons(in: sourceProfile)) { addon in
+                                    Toggle(addon.displayName, isOn: Binding(
+                                        get: { addonIDs.contains(addon.id) },
+                                        set: { if $0 { addonIDs.insert(addon.id) } else { addonIDs.remove(addon.id) } }
+                                    ))
+                                }
+                            }
+                        }
+                        if importFailed { Text(HarborLocalization.text("Could not import addons")) }
+                    }
+                }
                 Section(HarborLocalization.text("Profile icon")) {
                     Picker(HarborLocalization.text("Profile icon"), selection: $symbol) {
                         ForEach(Array(HarborProfile.icons.enumerated()), id: \.element) { index, icon in
@@ -200,9 +248,23 @@ private struct HarborProfileEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(HarborLocalization.text("Save profile")) {
-                        if profiles.save(id: profile?.id, name: name, symbol: symbol, palette: palette) != nil { dismiss() }
+                        let id = profile?.id ?? newProfileID
+                        saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            do {
+                                if profile == nil, importMain, let authKey = AuthStore.shared.authKey {
+                                    try await AddonManager.shared.importMainAddons(into: id, authKey: authKey)
+                                } else if profile == nil, let sourceProfile {
+                                    try AddonManager.shared.copyAddons(from: sourceProfile, to: id, ids: addonIDs)
+                                }
+                                if profiles.save(id: id, name: name, symbol: symbol, palette: palette,
+                                                 kind: kind, customKinds: customKinds) != nil { dismiss() }
+                            } catch { importFailed = true }
+                        }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(saving || (kind == .custom && customKinds.isEmpty)
+                              || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

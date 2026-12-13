@@ -1,12 +1,34 @@
 import Combine
 import Foundation
 
+enum HarborContentKind: String, CaseIterable, Codable, Identifiable {
+    case cinema, anime, reading, live, custom
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .cinema: return "Movies and series"
+        case .anime: return "Anime"
+        case .reading: return "Manga and books"
+        case .live: return "Live channels"
+        case .custom: return "Custom"
+        }
+    }
+}
+
 struct HarborProfile: Codable, Identifiable, Equatable {
     static let primaryID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
     var id: UUID
     var name: String
     var symbol: String
     var palette: Int
+    var contentKind: HarborContentKind? = nil
+    var customKinds: Set<HarborContentKind>? = nil
+
+    var enabledKinds: Set<HarborContentKind> {
+        let kind = contentKind ?? .cinema
+        return kind == .custom ? (customKinds ?? [.cinema]) : [kind]
+    }
 
     var isPrimary: Bool { id == Self.primaryID }
 }
@@ -49,10 +71,12 @@ final class HarborProfiles: ObservableObject {
     }
 
     @discardableResult
-    func save(id: UUID? = nil, name: String, symbol: String, palette: Int) -> HarborProfile? {
+    func save(id: UUID? = nil, name: String, symbol: String, palette: Int,
+              kind: HarborContentKind = .cinema, customKinds: Set<HarborContentKind> = []) -> HarborProfile? {
         let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         guard !name.isEmpty else { return nil }
-        let profile = HarborProfile(id: id ?? UUID(), name: name, symbol: symbol, palette: palette)
+        let profile = HarborProfile(id: id ?? UUID(), name: name, symbol: symbol, palette: palette,
+                                    contentKind: kind, customKinds: customKinds)
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile
         } else {

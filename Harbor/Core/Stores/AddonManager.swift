@@ -30,13 +30,13 @@ final class AddonManager: ObservableObject {
         return try? JSONDecoder().decode(LocalCollection.self, from: data)
     }
 
-    private func save(_ collection: LocalCollection, for profile: UUID) throws {
+    private func save(_ collection: LocalCollection, for profile: UUID, invalidate: Bool = true) throws {
         guard let key = key(for: profile), let data = try? JSONEncoder().encode(collection),
               Keychain.set(data, for: key) else { throw CocoaError(.fileWriteUnknown) }
         if profile == HarborProfiles.shared.activeID {
             cloudAddons = collection.addons
             disabledIDs = collection.disabled
-            CatalogStore.shared.invalidate()
+            if invalidate { CatalogStore.shared.invalidate() }
         }
     }
 
@@ -117,7 +117,7 @@ final class AddonManager: ObservableObject {
             }
             guard !Task.isCancelled, AuthStore.shared.generation == generation,
                   collection(for: profile) == nil else { return }
-            try save(LocalCollection(addons: loaded), for: profile)
+            try save(LocalCollection(addons: loaded), for: profile, invalidate: false)
         } catch {
             if !Task.isCancelled, AuthStore.shared.generation == generation { errorMessage = error.localizedDescription }
         }
