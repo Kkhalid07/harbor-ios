@@ -1,0 +1,199 @@
+import SwiftUI
+import UIKit
+
+struct ProfileCatalogView: View {
+    enum Mode { case browse, search, library }
+
+    let kinds: Set<HarborContentKind>
+    let mode: Mode
+    @Environment(\.harborTabActive) private var active
+    @ObservedObject private var library = LibraryStore.shared
+    @State private var query = ""
+    @State private var entries: [Entry] = []
+    @State private var loading = true
+
+    private struct Entry: Identifiable {
+        let meta: Meta
+        let base: String?
+        var id: String { [meta.type, meta.id, base ?? ""].joined(separator: "|") }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if mode == .browse {
+                    HarborProfileButton()
+                }
+                if loading && mode != .library {
+                    ProgressView()
+                }
+                let displayed = mode == .library
+                    ? library.items.filter { $0.isBookmarked || $0.isContinueWatching }
+                        .map { $0.asMeta() }.filter { admits($0) }.map { Entry(meta: $0, base: nil) }
+                    : entries
+                if displayed.isEmpty && !loading {
+                    Text(HarborLocalization.text("No catalogs"))
+                }
+                ForEach(displayed) { entry in
+                    NavigationLink {
+                        destination(for: entry)
+                    } label: {
+                        HStack {
+                            HarborArtwork(url: entry.meta.poster.flatMap(URL.init(string:)), pointLimit: 65) { phase in
+                                if let image = phase.image { image.resizable().scaledToFill() }
+                                else { Image(systemName: "rectangle.stack") }
+                            }
+                            .frame(width: 40, height: 56)
+                            .clipped()
+                            Text(entry.meta.name)
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.black)
+            .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))
+            .searchable(text: $query)
+            .task(id: [String(active), query]) {
+                guard active else { return }
+                await load()
+            }
+            .refreshable { await load() }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(for entry: Entry) -> some View {
+        let meta = entry.meta
+        switch meta.type.lowercased() {
+        case "tv", "channel":
+            StreamsSheet(target: StreamTarget(metaId: meta.id, type: meta.type, title: meta.name,
+                                            videoId: nil, base: entry.base, metaName: meta.name,
+                                            poster: meta.poster, background: meta.background))
+        case "manga", "book", "comic":
+            ProfileReaderView(meta: meta, base: entry.base)
+        default:
+            DetailView(nav: MetaNavigation(meta: meta, base: entry.base))
+        }
+    }
+
+    private func admits(_ meta: Meta) -> Bool {
+        if acceptsType(meta.type) { return true }
+        return kinds.contains(.anime) && meta.genres?.contains(where: { $0.lowercased() == "anime" }) == true
+    }
+
+    private func acceptsType(_ type: String) -> Bool {
+        switch type.lowercased() {
+        case "tv", "channel": return kinds.contains(.live)
+        case "manga", "book", "comic": return kinds.contains(.reading)
+        case "anime": return kinds.contains(.anime)
+        case "movie", "series": return kinds.contains(.cinema)
+        default: return false
+        }
+    }
+
+    private func load() async {
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
+        let auth = AuthStore.shared
+        let generation = auth.generation
+        if mode == .library {
+            if let key = auth.authKey { await library.refresh(authKey: key) }
+            return
+        }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !term.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000) }
+        guard !Task.isCancelled else { return }
+        let addons = await CatalogStore.shared.gatherAddons(authKey: auth.authKey)
+        var result: [Entry] = []
+        var seen = Set<String>()
+        for addon in addons {
+            for catalog in addon.manifest.catalogs ?? [] {
+                guard !Task.isCancelled, auth.generation == generation else { return }
+                let animeCatalog = kinds.contains(.anime) && ["movie", "series"].contains(catalog.type)
+                guard acceptsType(catalog.type) || animeCatalog else { continue }
+                let extras = catalog.extra ?? []
+                if !term.isEmpty && !extras.contains(where: { $0.name == "search" }) { continue }
+                let options = term.isEmpty ? [:] : ["search": term]
+                guard !extras.contains(where: { $0.isRequired == true && options[$0.name] == nil }) else { continue }
+                let base = AddonClient.baseURL(for: addon.transportUrl)
+                let values = (try? await AddonClient.shared.catalogPage(base: base, type: catalog.type,
+                                                                      id: catalog.id, extras: options)) ?? []
+                result += values.filter { admits($0) && seen.insert($0.type + "|" + $0.id).inserted }
+                    .map { Entry(meta: $0, base: base) }
+                if result.count >= 120 { break }
+            }
+            if result.count >= 120 { break }
+        }
+        guard !Task.isCancelled, auth.generation == generation else { return }
+        entries = Array(result.prefix(120))
+    }
+}
+
+private struct ProfileReaderView: View {
+    let meta: Meta
+    let base: String?
+    @StateObject private var engine = StreamEngine()
+    @State private var chapter: MetaVideo?
+    @State private var document: Document?
+    @State private var unavailable = false
+    @ScaledMetric(relativeTo: .body) private var textSize = 17.0
+
+    private enum Document { case text(String), image(UIImage) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(meta.videos ?? []) { video in
+                    Button(video.displayTitle) { chapter = video; document = nil; unavailable = false }
+                }
+                if engine.isLoading { ProgressView() }
+                ForEach(engine.streams.filter(\.playable)) { entry in
+                    if let request = try? StreamPlaybackRequest.resolve(entry.raw).get() {
+                        Button(entry.raw.addonName ?? HarborLocalization.text("Addon")) {
+                            Task { await open(request.url) }
+                        }
+                    }
+                }
+                switch document {
+                case .text(let text): Text(text).font(.system(size: textSize))
+                case .image(let image): Image(uiImage: image).resizable().scaledToFit()
+                case nil:
+                    if unavailable { Text(HarborLocalization.text("Unsupported chapter format")) }
+                }
+            }
+            .padding()
+        }
+        .background(Color.black)
+        .navigationTitle(meta.name)
+        .task(id: chapter?.id) {
+            await engine.load(target: StreamTarget(metaId: meta.id, type: meta.type, title: meta.name,
+                                                  videoId: chapter?.id, base: base, metaName: meta.name,
+                                                  poster: meta.poster, background: meta.background))
+        }
+    }
+
+    private func open(_ url: URL) async {
+        unavailable = false
+        do {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpShouldSetCookies = false
+            let session = URLSession(configuration: configuration)
+            defer { session.invalidateAndCancel() }
+            let (bytes, response) = try await session.bytes(from: url)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let type = response.mimeType, ["text/plain", "image/jpeg", "image/png"].contains(type)
+            else { throw URLError(.cannotDecodeContentData) }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 8 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
+                data.append(byte)
+            }
+            if type == "text/plain", let text = String(data: data, encoding: .utf8) { document = .text(text) }
+            else if type != "text/plain", let image = UIImage(data: data) { document = .image(image) }
+            else { throw URLError(.cannotDecodeContentData) }
+        } catch {
+            if !Task.isCancelled { unavailable = true }
+        }
+    }
+}

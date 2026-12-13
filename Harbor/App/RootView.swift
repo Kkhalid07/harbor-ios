@@ -69,6 +69,11 @@ private struct HarborTabs: View {
     @Binding var selection: HarborTab
     @State private var opened: Set<HarborTab> = [.home]
     @Namespace private var indicator
+    private var kinds: Set<HarborContentKind> { HarborProfiles.shared.active.enabledKinds }
+    private var visibleTabs: [HarborTab] {
+        kinds.contains(.cinema) ? HarborTab.allCases : [.home, .discover, .library, .settings]
+    }
+    private var selectedTab: HarborTab { visibleTabs.contains(selection) ? selection : .home }
 
     private var isPad: Bool {
         HarborAdaptiveLayout.resolve(
@@ -81,14 +86,14 @@ private struct HarborTabs: View {
         HStack(spacing: 0) {
             if isPad { sidebar }
             ZStack {
-                ForEach(HarborTab.allCases) { tab in
-                    if opened.contains(tab) || tab == selection {
+                ForEach(visibleTabs) { tab in
+                    if opened.contains(tab) || tab == selectedTab {
                         page(tab)
-                            .environment(\.harborTabActive, tab == selection)
-                            .opacity(tab == selection ? 1 : 0)
-                            .allowsHitTesting(tab == selection)
+                            .environment(\.harborTabActive, tab == selectedTab)
+                            .opacity(tab == selectedTab ? 1 : 0)
+                            .allowsHitTesting(tab == selectedTab)
                             .accessibilityHidden(tab != selection)
-                            .zIndex(tab == selection ? 1 : 0)
+                            .zIndex(tab == selectedTab ? 1 : 0)
                     }
                 }
             }
@@ -103,17 +108,23 @@ private struct HarborTabs: View {
     private func page(_ tab: HarborTab) -> some View {
         switch tab {
         case .home:
-            HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) })
-        case .discover: SearchView()
+            if kinds == [.cinema] {
+                HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) })
+            } else {
+                ProfileCatalogView(kinds: kinds, mode: .browse)
+            }
+        case .discover:
+            if kinds == [.cinema] { SearchView() } else { ProfileCatalogView(kinds: kinds, mode: .search) }
         case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie)
         case .series: HarborMediaBrowser(catalog: catalog, kind: .series)
-        case .library: LibraryView()
+        case .library:
+            if kinds == [.cinema] { LibraryView() } else { ProfileCatalogView(kinds: kinds, mode: .library) }
         case .settings: SettingsView()
         }
     }
 
     private func select(_ tab: HarborTab) {
-        guard selection != tab else { return }
+        guard selectedTab != tab else { return }
         opened.insert(selection)
         opened.insert(tab)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
@@ -128,20 +139,20 @@ private struct HarborTabs: View {
                 HarborWordmark(compact: true)
                     .padding(.vertical, 20)
                     .padding(.horizontal, 14)
-                ForEach(HarborTab.allCases) { tab in
+                ForEach(visibleTabs) { tab in
                     Button {
                         select(tab)
                     } label: {
-                        Label(tab.title, systemImage: tab == selection ? tab.icons.selected : tab.icons.normal)
+                        Label(tab.title, systemImage: tab == selectedTab ? tab.icons.selected : tab.icons.normal)
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
                             .padding(.horizontal, 14)
-                            .background(tab == selection ? Theme.surfaceSelected : .clear, in: Capsule())
+                            .background(tab == selectedTab ? Theme.surfaceSelected : .clear, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(tab == selection ? .white : Theme.textSecondary)
+                    .foregroundStyle(tab == selectedTab ? .white : Theme.textSecondary)
                     .accessibilityIdentifier("harbor.sidebar.\(tab.id)")
-                    .accessibilityAddTraits(tab == selection ? .isSelected : [])
+                    .accessibilityAddTraits(tab == selectedTab ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 14)
@@ -173,7 +184,7 @@ private struct HarborTabs: View {
 
     private var tabButtons: some View {
         HStack(spacing: 0) {
-            ForEach(HarborTab.allCases) { tab in
+            ForEach(visibleTabs) { tab in
                 Button {
                     select(tab)
                 } label: {
