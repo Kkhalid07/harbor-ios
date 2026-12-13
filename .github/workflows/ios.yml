@@ -12,7 +12,13 @@ on:
           - full
           - fast
         default: full
-
+      runner_image:
+        description: GitHub-hosted macOS runner image
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
+        default: macos-15
 run-name: ${{ inputs.build_mode == 'fast' && 'Fast Build IPA' || 'Build IPA' }} · ${{ github.ref_name }}
 
 concurrency:
@@ -21,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner_image || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - name: Checkout
