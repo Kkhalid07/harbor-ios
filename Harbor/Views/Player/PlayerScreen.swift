@@ -118,9 +118,9 @@ struct PlayerScreen: View {
                player.videoSize.width > 0, player.currentTime > 0.8,
                player.audioTracks.contains(where: { $0.id >= 0 }),
                route != "mkv" || player.subtitleTracks.contains(where: { $0.id >= 0 }) {
-                Color.clear
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Playback ready")
+                Text("Playback ready")
+                    .font(.system(size: 1))
+                    .foregroundStyle(.clear)
                     .accessibilityIdentifier("harbor.fixture.playback-ready")
                     .allowsHitTesting(false)
             }

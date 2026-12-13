@@ -19,9 +19,10 @@ final class PlaybackFixtureTests: XCTestCase {
             }
             let screenshot = app.screenshot()
             let image = try XCTUnwrap(screenshot.image.cgImage)
-            let center = CGRect(x: CGFloat(image.width / 2 - 10), y: CGFloat(image.height / 2 - 10),
-                                width: 20, height: 20)
-            let patch = try XCTUnwrap(image.cropping(to: center))
+            let videoPatch = CGRect(x: CGFloat(image.width / 2 - 10),
+                                    y: CGFloat(image.height / 2 - image.width / 7),
+                                    width: 20, height: 20)
+            let patch = try XCTUnwrap(image.cropping(to: videoPatch))
             var pixel = [UInt8](repeating: 0, count: 4)
             let rendered = pixel.withUnsafeMutableBytes { bytes in
                 guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
