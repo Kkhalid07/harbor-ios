@@ -4,12 +4,44 @@ struct TMDBKeyPrompt: View {
     var compact = false
 
     var body: some View {
+        if compact {
+            NavigationLink {
+                TMDBSetupView()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "key.fill")
+                        .font(.subheadline.weight(.semibold))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(HarborLocalization.text("Connect TMDB"))
+                            .font(.subheadline.weight(.semibold))
+                        Text(HarborLocalization.text("Unlock weekly trends and curated discovery"))
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: Theme.touchTarget)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.textPrimary)
+        } else {
+            fullPrompt
+        }
+    }
+
+    private var fullPrompt: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "key.fill")
                 .font(.title2)
                 .foregroundColor(Theme.accent)
             Text(HarborLocalization.text("Unlock richer discovery"))
-                .font(.system(size: compact ? 19 : 24, weight: .bold, design: .serif))
+                .font(Theme.sectionTitle)
             Text(HarborLocalization.text("Add a free TMDB API key for weekly trends, top-rated collections, genres and streaming-service charts. The key stays in the device Keychain and is never sent to analytics."))
                 .font(.subheadline)
                 .foregroundColor(Theme.textSecondary)
@@ -21,7 +53,7 @@ struct TMDBKeyPrompt: View {
             }
             .buttonStyle(HarborPrimaryButtonStyle())
         }
-        .padding(compact ? 16 : 20)
+        .padding(20)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.border, lineWidth: 1))
     }

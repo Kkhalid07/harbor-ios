@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class ExperienceGalleryTests: XCTestCase {
@@ -86,15 +87,20 @@ final class ExperienceGalleryTests: XCTestCase {
             object: nil
         )
         XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 10), .completed)
-        capture("\(language)-Player-Controls-Landscape", app)
+        captureLandscape("\(language)-Player-Controls-Landscape", window: window)
         let surface = element("harbor.player.control_surface", in: app)
         surface.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: options)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 8), .completed)
-        capture("\(language)-Player-Fullscreen", app)
+        captureLandscape("\(language)-Player-Fullscreen", window: window)
         surface.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).tap()
         guard wait(options) else { return }
         XCUIDevice.shared.orientation = .portrait
+        let portrait = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in window.frame.height > window.frame.width },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 10), .completed)
         options.tap()
         for (identifier, name) in [
             ("harbor.player.audio.heading", "Audio"),
@@ -126,8 +132,28 @@ final class ExperienceGalleryTests: XCTestCase {
         return found
     }
 
+    private func captureLandscape(_ title: String, window: XCUIElement) {
+        var stableScreen: XCUIScreenshot?
+        let settled = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                let shot = XCUIScreen.main.screenshot()
+                guard shot.image.size.width > shot.image.size.height,
+                      window.frame.width > window.frame.height else { return false }
+                stableScreen = shot
+                return true
+            },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 12), .completed)
+        if let stableScreen { attach(title, screenshot: stableScreen) }
+    }
+
     private func capture(_ title: String, _ app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attach(title, screenshot: app.screenshot())
+    }
+
+    private func attach(_ title: String, screenshot: XCUIScreenshot) {
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "Harbor-\(title)"
         attachment.lifetime = .keepAlways
         add(attachment)
