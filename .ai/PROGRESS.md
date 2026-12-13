@@ -1,0 +1,85 @@
+# التقدم
+
+تم التحديث بعد التحقق من بناء 316a1ac في 14 ديسمبر 2026 بتوقيت الرياض. الحالة **تعديلات التطبيق والبناء منشورة على فرع التجربة، والبناء الكامل ناجح**. بقي اختبار جهاز iPhone الحقيقي ومستوى التحقق الحي الموضح في HANDOFF.md.
+
+| الالتزام | المرحلة المكتملة |
+| --- | --- |
+| 46ca5e1 | أساس الفرع الناجح قبل هذه المهمة |
+| 4fd7784 | عزل الملفات الشخصية والتحسينات المرئية والمشغّل والمقدمة |
+| dfc724f | Fast Build IPA وفحوص تشغيل المحاكي |
+| ee00d14 | أخذ عينة إطار بعيدًا عن عناصر التحكم |
+| eda5999 | إضافة مشغّل Intel احتياطيًا عند ضيق سعة ARM |
+| afa2a4b | تثبيت XcodeGen 2.49.0 الرسمي والتحقق من البصمة وتخزينه |
+| 2e2e5aa | محاولات محدودة عند أخطاء الشبكة وحفظ كل ذاكرة اعتماد بعد نجاح مرحلتها |
+| efb78e1 | عينات التشغيل الأصلية الجاهزة خارج التطبيق لتفادي تثبيت FFmpeg أثناء البناء |
+| 6154ad3 | تصحيح عناصر المشغّل بالعربية والجاهزية المرئية، وتوسيع التشخيص واختبارات المحاكي |
+| 316a1ac | تصحيح إزاحة YAML في تصدير اللقطات. هذا هو الالتزام الذي أنتج IPA ناجحة |
+| التزام التسليم | إضافة .ai وإرشادات الوكلاء في التزام توثيق مستقل. اقرأ رأس الفرع لمعرّفه |
+
+## النتيجة الحالية
+
+- صور متابعة المشاهدة تتحدث عند تغيّر البيانات من دون تغيّر تاريخ المزامنة، وتجرّب صورة الغلاف إذا كانت الخلفية غير صالحة أو فشل تحميلها.
+- عزل الملف الشخصي يشمل الحساب والمكتبة والمشاهدة والإضافات وتفضيلات التشغيل، مع الحفاظ على مفاتيح الملف الافتراضي القديمة وإلغاء مهام الجيل السابق. اللغة وصوت الافتتاح عامّان.
+- شعار TMDB والخلفية الآمنة وإخفاء لوحة المفاتيح والمقدمة وموارد العربية والإنجليزية ضمن النسخة المبنية. فحص عرض الشعار مع حساب TMDB حي والتبديل بين حسابين حقيقيين متبقٍّ.
+- حُفظت ذاكرة CocoaPods وMobileVLCKit وFirebase/SwiftPM وXcodeGen على GitHub. مسار Fast مضاف ومُراجع، والبناء الذي شُغّل لهذه النسخة هو Full.
+- [البناء الكامل للإصدار 316a1ac](https://github.com/Kkhalid07/harbor-ios/actions/runs/49172260587). راجع TESTS.md للمخرجات والقيود.
+
+## حصر ملفات مرحلة التطبيق والبناء
+
+القائمة التالية من git diff --name-status بين 46ca5e1 و316a1ac. A ملف مضاف وM ملف معدل. أضيفت ملفات .ai وAGENTS.md في مرحلة التوثيق اللاحقة.
+
+<pre>
+A	.github/fixtures/harbor-playback.zip
+A	.github/scripts/playback-fixtures.sh
+A	.github/scripts/playback-server.py
+M	.github/workflows/ios.yml
+M	.github/workflows/release.yml
+M	Harbor/App/HarborApp.swift
+M	Harbor/App/HarborFixture.swift
+A	Harbor/App/HarborLaunchOverlay.swift
+M	Harbor/App/RootView.swift
+A	Harbor/Assets.xcassets/LaunchBlack.colorset/Contents.json
+M	Harbor/Core/API/AddonClient.swift
+M	Harbor/Core/API/TMDBClient.swift
+M	Harbor/Core/Engine/StreamEngine.swift
+M	Harbor/Core/Engine/StreamScorer.swift
+M	Harbor/Core/Models/DebridProvider.swift
+M	Harbor/Core/Models/LibraryItem.swift
+M	Harbor/Core/Models/StreamResult.swift
+M	Harbor/Core/Models/TMDBCatalog.swift
+M	Harbor/Core/Player/PlayerPreferences.swift
+A	Harbor/Core/Player/StreamPlaybackRequest.swift
+M	Harbor/Core/Player/VLCPlayerController.swift
+M	Harbor/Core/Stores/AddonManager.swift
+M	Harbor/Core/Stores/AuthStore.swift
+A	Harbor/Core/Stores/HarborProfiles.swift
+M	Harbor/Core/Stores/Keychain.swift
+M	Harbor/Core/Stores/LibraryStore.swift
+M	Harbor/Core/Stores/TMDBSettingsStore.swift
+M	Harbor/Resources/ar.lproj/Localizable.strings
+M	Harbor/Resources/en.lproj/Localizable.strings
+M	Harbor/Views/Components/ContinueWatchingCard.swift
+M	Harbor/Views/Components/HarborArtwork.swift
+A	Harbor/Views/Components/HarborKeyboardDismissal.swift
+M	Harbor/Views/Home/HomeView.swift
+M	Harbor/Views/Library/LibraryView.swift
+M	Harbor/Views/Login/LoginView.swift
+M	Harbor/Views/Player/PlayerHostView.swift
+M	Harbor/Views/Player/PlayerOptionsSheet.swift
+M	Harbor/Views/Player/PlayerScreen.swift
+M	Harbor/Views/Search/HarborMediaBrowser.swift
+M	Harbor/Views/Search/SearchView.swift
+M	Harbor/Views/Search/TMDBCatalogViews.swift
+M	Harbor/Views/Search/TMDBProviderViews.swift
+M	Harbor/Views/Search/TMDBSetupViews.swift
+M	Harbor/Views/Settings/AddonsView.swift
+M	Harbor/Views/Settings/DebridSetupView.swift
+A	Harbor/Views/Settings/HarborProfilesSheet.swift
+M	Harbor/Views/Settings/SettingsView.swift
+M	Harbor/Views/Streams/StreamRow.swift
+M	Harbor/Views/Streams/StreamsSheet.swift
+A	HarborTests/ProfilesAndPlaybackTests.swift
+M	HarborUITests/ExperienceGalleryTests.swift
+A	HarborUITests/PlaybackFixtureTests.swift
+M	project.yml
+</pre>
