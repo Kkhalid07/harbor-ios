@@ -158,7 +158,6 @@ private struct HarborTabs: View {
         .frame(maxWidth: 540)
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
-        .accessibilityIdentifier("harbor.navigation.floating")
     }
 
     private var tabButtons: some View {
