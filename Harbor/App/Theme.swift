@@ -17,8 +17,8 @@ enum Theme {
     static let touchTarget: CGFloat = 44
     static let contentPadding: CGFloat = 16
     static let itemSpacing: CGFloat = 12
-    static let sectionTitle: Font = .system(.title3).weight(.bold)
-    static let pageTitle: Font = .system(.largeTitle).weight(.bold)
+    static let sectionTitle: Font = HarborTypography.section
+    static let pageTitle: Font = HarborTypography.page
 
     static func posterPlaceholder(width: CGFloat, height: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: cardRadius)

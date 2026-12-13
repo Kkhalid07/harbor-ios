@@ -1,3 +1,6 @@
+## Centralize dynamic typography with the system fallback
+تمت مراجعة https://font.thmanyah.com/licenses-en. يسمح النص بالتضمين ضمن منتج محزّم ويمنع إتاحة ملف الخط للاستخراج أو التوزيع منفصلًا. ملفات الموارد العادية داخل IPA قابلة للاستخراج؛ لذلك لم ننزّل الخط أو ننشره واخترنا الخط الديناميكي للنظام في نظام Typography مركزي للعناوين وأنماط الجسم. يبقى تجاوز الأنماط الصريحة في بعض الشاشات قائمًا.
+
 ## Animate authorized streaming backdrops with accessibility limits
 استخدمت بطاقة الخدمة خلفية TMDB المربوطة بالمزوّد وKen Burns محدودًا دون فيديو، مع احترام Reduce Motion والطاقة المنخفضة وحالة العرض. لم أضف حركات عامة لكل شاشة؛ لم تُختبر الحركة على جهاز. فحص diff.
 

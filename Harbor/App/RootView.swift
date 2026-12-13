@@ -43,6 +43,11 @@ struct RootView: View {
     @State private var selectedForSession = false
 
     var body: some View {
+        content.font(HarborTypography.body)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if auth.isSignedIn && !selectedForSession && !skipsPickerForExistingTestFixtures {
             HarborProfilesSheet(onSelection: { selectedForSession = true })
         } else if auth.isSignedIn {
