@@ -18,8 +18,11 @@ struct ProfileCatalogView: View {
         var id: String { [meta.type, meta.id, base ?? ""].joined(separator: "|") }
     }
 
+    @Environment(\.harborTabReselect) private var tabReselect
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if mode == .browse {
                     HarborProfileButton()
@@ -50,6 +53,8 @@ struct ProfileCatalogView: View {
                     }
                 }
             }
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .scrollContentBackground(.hidden)
             .background(Color.black)
             .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))

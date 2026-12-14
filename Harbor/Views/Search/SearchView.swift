@@ -15,8 +15,11 @@ struct SearchView: View {
 
     private var horizontalPadding: CGFloat { horizontalSizeClass == .regular ? 28 : 16 }
 
+    @Environment(\.harborTabReselect) private var tabReselect
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 15) {
                     HarborPageHeader(
@@ -54,6 +57,8 @@ struct SearchView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaNavigation.self) { nav in

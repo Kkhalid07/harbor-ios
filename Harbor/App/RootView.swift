@@ -24,6 +24,32 @@ private enum HarborTab: String, CaseIterable, Identifiable {
     }
 }
 
+private struct HarborTabReselectKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    var harborTabReselect: Int {
+        get { self[HarborTabReselectKey.self] }
+        set { self[HarborTabReselectKey.self] = newValue }
+    }
+}
+
+struct HarborTabScrollTop: ViewModifier {
+    @Environment(\.harborTabReselect) private var revision
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.onChange(of: revision) { _ in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    proxy.scrollTo("harbor-tab-start", anchor: .top)
+                }
+            }
+        }
+    }
+}
+
 private struct HarborTabActiveKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -74,6 +100,9 @@ private struct HarborTabs: View {
     @Binding var selection: HarborTab
     @State private var opened: Set<HarborTab> = [.home]
     @Namespace private var indicator
+    @Namespace private var settingsTransition
+    @State private var reselections: [HarborTab: Int] = [:]
+    private var animatesNavigation: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
     private var kinds: Set<HarborContentKind> { HarborProfiles.shared.active.enabledKinds }
     private var visibleTabs: [HarborTab] {
         kinds.contains(.cinema) ? HarborTab.allCases : [.home, .discover, .library, .settings]
@@ -95,15 +124,18 @@ private struct HarborTabs: View {
                     if opened.contains(tab) || tab == selectedTab {
                         page(tab)
                             .environment(\.harborTabActive, tab == selectedTab)
+                            .environment(\.harborTabReselect, reselections[tab, default: 0])
                             .opacity(tab == selectedTab ? 1 : 0)
                             .allowsHitTesting(tab == selectedTab)
-                            .accessibilityHidden(tab != selection)
+                            .accessibilityHidden(tab != selectedTab)
                             .zIndex(tab == selectedTab ? 1 : 0)
                     }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isPad { floatingBar }
+                if !isPad && selectedTab != .settings {
+                    floatingBar.matchedGeometryEffect(id: "settings-control", in: settingsTransition)
+                }
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -124,15 +156,29 @@ private struct HarborTabs: View {
         case .series: HarborMediaBrowser(catalog: catalog, kind: .series)
         case .library:
             if kinds == [.cinema] { LibraryView() } else { ProfileCatalogView(kinds: kinds, mode: .library) }
-        case .settings: SettingsView()
+        case .settings:
+            SettingsView(backControl: AnyView(
+                Button { select(.home) } label: {
+                    Image(systemName: "chevron.backward")
+                        .frame(width: 48, height: 48)
+                        .harborControlSurface()
+                }
+                .accessibilityLabel(HarborLocalization.text("Home"))
+                .accessibilityIdentifier("harbor.settings.return.home")
+                .matchedGeometryEffect(id: "settings-control", in: settingsTransition, isSource: selectedTab == .settings)
+            ))
         }
     }
 
     private func select(_ tab: HarborTab) {
-        guard selectedTab != tab else { return }
+        guard selectedTab != tab else {
+            reselections[tab, default: 0] += 1
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            return
+        }
         opened.insert(selection)
         opened.insert(tab)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+        withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
             selection = tab
         }
         UISelectionFeedbackGenerator().selectionChanged()

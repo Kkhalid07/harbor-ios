@@ -30,6 +30,7 @@ struct HomeView: View {
     private var horizontalPadding: CGFloat { usesExpandedMetrics ? 28 : 16 }
     private var heroRatio: CGFloat { 1.46 }
 
+    @Environment(\.harborTabReselect) private var tabReselect
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
@@ -91,7 +92,9 @@ struct HomeView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 homeHeader
                     .padding(.vertical, 6)
-                    .background(Theme.background)
+                    .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
+            .background(Theme.background)
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)

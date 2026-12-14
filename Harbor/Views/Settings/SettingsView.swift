@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
+    var backControl: AnyView? = nil
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
@@ -15,9 +16,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                HarborPageHeader(
-                    title: HarborLocalization.text("Settings")
-                )
+                HStack {
+                    HarborPageHeader(title: HarborLocalization.text("Settings"))
+                    Spacer(minLength: 8)
+                    backControl
+                }
                 .accessibilityIdentifier("harbor.settings.header")
                 .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(Color.clear)

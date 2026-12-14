@@ -34,8 +34,11 @@ struct HarborMediaBrowser: View {
         }
     }
 
+    @Environment(\.harborTabReselect) private var tabReselect
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HarborPageHeader(title: title)
@@ -79,6 +82,8 @@ struct HarborMediaBrowser: View {
                 .padding(Theme.contentPadding)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaNavigation.self) { DetailView(nav: $0) }

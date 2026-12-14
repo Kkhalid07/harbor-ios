@@ -10,8 +10,11 @@ struct LibraryView: View {
         [GridItem(.adaptive(minimum: horizontalSizeClass == .regular ? 148 : 104), spacing: 14)]
     }
 
+    @Environment(\.harborTabReselect) private var tabReselect
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     HarborPageHeader(
@@ -55,6 +58,8 @@ struct LibraryView: View {
                 .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
                 .padding(.vertical, 16)
             }
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await sync(force: true) }
