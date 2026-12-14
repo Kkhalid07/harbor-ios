@@ -101,7 +101,11 @@ final class PerformanceNavigationUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["harbor.profiles.add"].waitForExistence(timeout: 12))
-        XCTAssertTrue(app.staticTexts["Who is watching?"].exists)
+        let title = app.staticTexts["harbor.profiles.title"]
+        XCTAssertTrue(title.exists)
+        XCTAssertEqual(title.label, "Who is watching?")
+        XCTAssertTrue(app.buttons["harbor.profiles.manage"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile.")).firstMatch.exists)
         XCTAssertFalse(app.textFields["Email"].exists)
         XCTAssertFalse(app.secureTextFields["Password"].exists)
         capture("Profile-Picker", app: app)

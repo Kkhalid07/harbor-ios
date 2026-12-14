@@ -1,3 +1,9 @@
+## Unify the startup and in-app profile chooser layout
+
+منتقي بدء الجلسة والرئيسية والإعدادات يستخدم HarborProfilesSheet. ثُبّت عمودان لهاتف iPhone حتى عند تغيّر فئة القياس، مع شبكة قابلة للتكيف لـiPad وعرض الورقة الكبير. أضيفت معرّفات للعنوان والإدارة والملفات، واختبار بدء الجلسة يطلب ظهورها والإضافة.
+
+الملفات: Harbor/Views/Settings/HarborProfilesSheet.swift, HarborUITests/PerformanceNavigationUITests.swift
+
 ## Rebuild provider cards with bounded glass lighting
 
 بطاقات خدمات البث تستخدم شعارات TMDB الحالية وخلفية داكنة ذات عمق وحدّ مضيء وانعكاس متحرك. أزيلت طلبات صور خلفية متعددة من الصف. تتحرك بطاقة واحدة فقط، مع توقف الحركة وفق الظهور والإعدادات والطاقة والمشغّل.

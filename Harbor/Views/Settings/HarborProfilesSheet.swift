@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HarborProfileButton: View {
     @ObservedObject private var profiles = HarborProfiles.shared
@@ -11,7 +12,7 @@ struct HarborProfileButton: View {
         .accessibilityIdentifier("harbor.profiles.open")
         .sheet(isPresented: $presented) {
             HarborProfilesSheet()
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
     }
@@ -42,8 +43,10 @@ struct HarborProfilesSheet: View {
     @ScaledMetric(relativeTo: .body) private var avatarSize = 104.0
     private var diameter: CGFloat { min(CGFloat(avatarSize), 110) }
     private var columns: [GridItem] {
-        if sizeClass == .regular { return [GridItem(.adaptive(minimum: 116, maximum: 150), spacing: 16)] }
-        return Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
+        if UIDevice.current.userInterfaceIdiom == .pad, sizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 128, maximum: 160), spacing: 18)]
+        }
+        return Array(repeating: GridItem(.flexible(), spacing: 18), count: 2)
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
@@ -58,13 +61,14 @@ struct HarborProfilesSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 22) {
                     HarborWordmark()
                         .frame(maxWidth: .infinity)
                     Text(HarborLocalization.text("Who is watching?"))
                         .font(HarborTypography.page)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("harbor.profiles.title")
                     LazyVGrid(
                         columns: columns,
                         spacing: 19
@@ -80,6 +84,7 @@ struct HarborProfilesSheet: View {
                                 tile(profile)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
                             .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
                             .contextMenu {
                                 Button { editor = Editor(profile: profile) } label: {
@@ -109,11 +114,15 @@ struct HarborProfilesSheet: View {
                     Button { editing.toggle() } label: {
                         Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget)
-                            .overlay { Capsule().strokeBorder(Theme.border, lineWidth: 1) }
+                            .harborControlSurface()
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("harbor.profiles.manage")
                 }
-                .padding(Theme.contentPadding)
-                .frame(maxWidth: 620)
+                .padding(.horizontal, Theme.contentPadding)
+                .padding(.top, 24)
+                .padding(.bottom, 28)
+                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 332)
                 .frame(maxWidth: .infinity)
                 .opacity(entered ? 1 : 0)
                 .scaleEffect(entered ? 1 : 0.98)

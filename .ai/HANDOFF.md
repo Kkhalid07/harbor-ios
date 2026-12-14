@@ -1,3 +1,9 @@
+## Unify the startup and in-app profile chooser layout
+
+يلزم بناء يدوي لتأكيد صحة التخطيط والصور على iPhone. استكمل اختيار الخط وفق UIFontPickerViewController.
+
+معرّف نقطة الأساس لهذه المرحلة: d13cfdd. الالتزام الناتج يحمل عنوان هذا القسم.
+
 ## Rebuild provider cards with bounded glass lighting
 
 تحقق بصريًا من الشعار والظهور في iOS 26 وiOS 16 بعد البناء اليدوي. على iOS 16 يعتمد تتبع الظهور على دورة حياة العناصر الكسولة.
