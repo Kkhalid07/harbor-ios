@@ -103,6 +103,29 @@ actor SubtitleFileCache {
         }
     }
 
+    func storedBytes() -> Int {
+        cachedEntries().reduce(0) { $0 + $1.size }
+    }
+
+    func clearUnused() {
+        pins = pins.mapValues { $0.filter { $0.value.isActive } }.filter { !$0.value.isEmpty }
+        let pending = Set(downloads.keys.compactMap { files[$0] })
+        for entry in cachedEntries() where pins[entry.url] == nil && !pending.contains(entry.url) {
+            if (try? FileManager.default.removeItem(at: entry.url)) != nil {
+                files = files.filter { $0.value != entry.url }
+            }
+        }
+    }
+
+    private func cachedEntries() -> [(url: URL, size: Int)] {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+        return urls.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }
+            return (url, values.fileSize ?? 0)
+        }
+    }
+
     private func makeRoom(for incoming: Int) throws {
         pins = pins.mapValues { $0.filter { $0.value.isActive } }.filter { !$0.value.isEmpty }
         let pendingFiles = Set(downloads.keys.compactMap { files[$0] })

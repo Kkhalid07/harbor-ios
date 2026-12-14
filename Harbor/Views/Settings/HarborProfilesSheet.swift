@@ -17,7 +17,7 @@ struct HarborProfileButton: View {
     }
 }
 
-private extension HarborProfile {
+extension HarborProfile {
     var displayTitle: String {
         name.isEmpty ? HarborLocalization.text("Default profile") : name
     }
@@ -312,7 +312,7 @@ private struct HarborProfileEditor: View {
     }
 }
 
-private struct ProfileAvatar: View {
+struct ProfileAvatar: View {
     let link: String?
     let symbol: String
     @State private var bitmap: UIImage?
