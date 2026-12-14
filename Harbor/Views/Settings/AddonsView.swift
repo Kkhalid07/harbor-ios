@@ -4,6 +4,8 @@ struct AddonsView: View {
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var manager = AddonManager.shared
     @State private var newAddonURL = ""
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @State private var exchangeOpen = false
 
     var body: some View {
         List {
@@ -57,6 +59,11 @@ struct AddonsView: View {
                 }
             }
             .listRowBackground(Theme.surface)
+
+            Button(HarborLocalization.text("Share or import addons")) { exchangeOpen = true }
+                .sheet(isPresented: $exchangeOpen) {
+                    AddonExchangeView(activeProfile: profiles.activeID)
+                }
 
             Section(HarborLocalization.text("Add by URL")) {
                 TextField("https://example.com/manifest.json", text: $newAddonURL)
@@ -170,5 +177,67 @@ struct AddonsView: View {
             return visible.map { HarborLocalization.text($0.capitalized) }.joined(separator: "، ")
         }
         return visible.joined(separator: ", ")
+    }
+}
+
+private struct AddonExchangeView: View {
+    let activeProfile: UUID
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @State private var otherProfile: UUID?
+    @State private var importing = false
+    @State private var selected: Set<String> = []
+    @State private var failed = false
+
+    private let manager = AddonManager.shared
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Toggle(HarborLocalization.text("Import from another profile"), isOn: $importing)
+                Picker(HarborLocalization.text("Profiles"), selection: $otherProfile) {
+                    Text(HarborLocalization.text("None")).tag(nil as UUID?)
+                    ForEach(profiles.profiles.filter { $0.id != activeProfile }) { profile in
+                        Text(profile.name.isEmpty ? HarborLocalization.text("Default profile") : profile.name)
+                            .tag(Optional(profile.id))
+                    }
+                }
+                if let otherProfile {
+                    ForEach(manager.addons(in: importing ? otherProfile : activeProfile)) { addon in
+                        VStack(alignment: .leading) {
+                            Toggle(addon.displayName, isOn: Binding(
+                                get: { selected.contains(addon.id) },
+                                set: { if $0 { selected.insert(addon.id) } else { selected.remove(addon.id) } }
+                            ))
+                            let names = profiles.profiles.filter { profile in
+                                manager.addons(in: profile.id).contains { $0.id == addon.id }
+                            }.map { $0.name.isEmpty ? HarborLocalization.text("Default profile") : $0.name }
+                            if !names.isEmpty { Text(names.joined(separator: " · ")).font(.caption) }
+                        }
+                    }
+                }
+                if failed { Text(HarborLocalization.text("Could not import addons")) }
+            }
+            .onChange(of: importing) { _ in selected.removeAll() }
+            .onChange(of: otherProfile) { _ in selected.removeAll() }
+            .navigationTitle(HarborLocalization.text("Share or import addons"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(HarborLocalization.text("Close")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(HarborLocalization.text("Save")) {
+                        guard let otherProfile, profiles.activeID == activeProfile else { return }
+                        do {
+                            try manager.copyAddons(from: importing ? otherProfile : activeProfile,
+                                                   to: importing ? activeProfile : otherProfile,
+                                                   ids: selected)
+                            dismiss()
+                        } catch { failed = true }
+                    }
+                    .disabled(selected.isEmpty)
+                }
+            }
+        }
     }
 }
