@@ -181,11 +181,6 @@ struct TMDBGenreRow: View {
                             genreTile(genre)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("harbor.provider.\(provider.id)")
-                        .modifier(ProviderCardVisibility { visible in
-                            if visible { visibleProviders.insert(provider.id) }
-                            else { visibleProviders.remove(provider.id) }
-                        })
                     }
                 }
                 .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)

@@ -78,7 +78,7 @@ struct AddonCatalogDef: Codable, Equatable {
     let extra: [AddonCatalogExtra]?
 
     var animeGenreOption: String? {
-        extra?.first { $0.name == "genre" }?.options?.first(Self.isAnimeLabel)
+        extra?.first { $0.name == "genre" }?.options?.first(where: Self.isAnimeLabel)
     }
 
     var declaresAnime: Bool {
