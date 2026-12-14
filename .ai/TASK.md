@@ -1,3 +1,7 @@
+## خطة Harbor Profile Experience System
+
+وثيقة الخطة docs/PROFILE_EXPERIENCE_PLAN.md. التنفيذ الحالي يقتصر على تأسيس ProfileConfiguration وترحيل إعدادات الملف محليًا.
+
 ## إصلاح أرشفة Swift بعد aa0a96b
 
 إصلاح ترجمة Swift لفشل الأرشفة غير الموقعة في البناء اليدوي وفق logs_133240629746.zip. اقتصر إصلاح التطبيق على Addon.swift وTMDBProviderViews.swift.
