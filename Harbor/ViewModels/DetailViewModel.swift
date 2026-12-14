@@ -18,21 +18,21 @@ final class DetailViewModel: ObservableObject {
 
     init(
         navigation: MetaNavigation,
-        library: LibraryStore = .shared,
-        auth: AuthStore = .shared,
-        tmdbSettings: TMDBSettingsStore = .shared,
+        library: LibraryStore? = nil,
+        auth: AuthStore? = nil,
+        tmdbSettings: TMDBSettingsStore? = nil,
         addonClient: AddonClient = .shared,
         tmdbClient: TMDBDetailLoading = TMDBClient.shared
     ) {
         self.navigation = navigation
-        self.library = library
-        self.auth = auth
-        self.tmdbSettings = tmdbSettings
+        self.library = library ?? .shared
+        self.auth = auth ?? .shared
+        self.tmdbSettings = tmdbSettings ?? .shared
         self.addonClient = addonClient
         self.tmdbClient = tmdbClient
 
         refreshBookmarkFlag()
-        librarySubscription = library.$items.sink { [weak self] _ in
+        librarySubscription = self.library.$items.sink { [weak self] _ in
             self?.refreshBookmarkFlag()
         }
     }

@@ -8,7 +8,7 @@ enum AddonClientError: LocalizedError {
     }
 }
 
-final class AddonClient {
+final class AddonClient: Sendable {
     static let shared = AddonClient()
     static let cinemetaBase = "https://v3-cinemeta.strem.io"
 

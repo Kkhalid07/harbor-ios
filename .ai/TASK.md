@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## إصلاح ترجمة HarborPlaybackActivity في الأرشفة
+
+من `2ce5f7d` على `feature/performance-settings-overhaul`. أصلح أخطاء UUID المبلّغ عنها في Archive Harbor (unsigned) على Xcode 26.3، وراجع استيرادات ملفات Swift من مرحلتي المشغّل والحركة وعزل DetailViewModel وتزامن TMDBClient. احفظ وادفع الالتزام بعنوان `fix: resolve playback activity compilation failure`. يبقى تشغيل Codemagic وGitHub Actions يدويًا بيد المستخدم.
+
 ## Harbor Interface Redesign & Advanced Motion Experience
 
 على `feature/performance-settings-overhaul`، ابدأ من `97c59b1`. أعد بناء توزيع المشغّل وشريط التنقل حسب الصورتين، مع تخصيص المشغّل لكل ملف على حدة وخيارات الواجهة العامة. استخدم سطحًا مشتركًا لحركة شريط التنقل وزر الرجوع ولحركة صورة الملف بين المنتقي والرئيسية. حافظ على iOS 16 والتعريب وأداء المشغّل والمخازن الحالية. حدّث وثائق التسليم وارفع الالتزامات دفعًا عاديًا. يبقى بناء IPA واختبار iPhone بيد المستخدم.

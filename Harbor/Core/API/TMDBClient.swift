@@ -26,13 +26,13 @@ private struct TMDBErrorPayload: Decodable {
     enum CodingKeys: String, CodingKey { case statusCode = "status_code" }
 }
 
-final class TMDBClient: @unchecked Sendable {
+final class TMDBClient: Sendable {
     private final class OriginGuard: NSObject, URLSessionTaskDelegate {
         func urlSession(
             _ session: URLSession, task: URLSessionTask,
             willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             guard let destination = request.url,
                   destination.scheme == "https", destination.host?.lowercased() == "api.themoviedb.org",
@@ -151,17 +151,19 @@ final class TMDBClient: @unchecked Sendable {
             common["with_genres"] = "16"
             common["with_keywords"] = "210024"
         }
+        let movieParameters = common.merging(["region": effectiveRegion]) { current, _ in current }
+        let seriesParameters = common
         async let movies = catalog(
             path: "discover/movie",
             apiKey: apiKey,
-            parameters: common.merging(["region": effectiveRegion]) { current, _ in current },
+            parameters: movieParameters,
             language: language,
             kind: .movie
         )
         async let series = catalog(
             path: "discover/tv",
             apiKey: apiKey,
-            parameters: common,
+            parameters: seriesParameters,
             language: language,
             kind: .series
         )

@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 
 /// Tracks whether a full-screen player is on top of the app.
 ///

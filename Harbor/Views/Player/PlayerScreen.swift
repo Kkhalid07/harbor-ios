@@ -1,3 +1,4 @@
+import Foundation
 import AVFAudio
 import OSLog
 import SwiftUI

@@ -128,12 +128,18 @@ final class ExperienceUpgradeTests: XCTestCase {
         defer { activity.end(owner: first); activity.end(owner: second) }
 
         XCTAssertTrue(activity.begin(owner: first))
+        XCTAssertTrue(activity.begin(owner: first))
         XCTAssertFalse(activity.begin(owner: second))
         activity.end(owner: second)
         XCTAssertTrue(activity.isPlaying)
         activity.end(owner: first)
         XCTAssertFalse(activity.isPlaying)
         XCTAssertTrue(activity.begin(owner: second))
+        activity.end(owner: first)
+        XCTAssertTrue(activity.isPlaying)
+        activity.end(owner: second)
+        activity.end(owner: second)
+        XCTAssertFalse(activity.isPlaying)
     }
 
     @MainActor
