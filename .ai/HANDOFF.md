@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Playback Engine Migration & Player Customization
+
+نقطة الاستئناف هي `2eb3696` على الفرع التجريبي، وتليه وثائق التسليم. شغّل Harbor Full Build يدويًا للتحقق من ترجمة Swift/Xcode، ثم اختبر MP4 وMKV بتوقيع اصطناعي وإعادة توجيه وHLS وDASH، ونفّذ اختبارات الواجهة للمشغّل والإعدادات. قارن شاشة الأداء بين `bb0d721` ونسخة المرحلة على الجهاز نفسه. راجع مصفوفة المحتوى في docs/PLAYBACK_ENGINE_MIGRATION.md. لا توجد عملية بناء خارجية لهذه الدفعة. عند المراجعة التالية، يمكن تجربة AVPlayer لمجموعة محددة من المصادر مع إبقاء VLC للصيغ أو الميزات غير المتكافئة.
+
 ## Harbor Stability Fixes & Simplified Profile Experience
 
 نقطة الاستئناف هي الفرع `feature/performance-settings-overhaul` والالتزام البرمجي `63f3333` بعنوان `Fix settings navigation and simplify profile onboarding`، وتليه وثائق التسليم. راجع docs/UI_UX_REFINEMENT.md وdocs/PROFILE_EXPERIENCE_PLAN.md. عند أول Harbor Full Build يدوي، تحقّق من ترجمة Xcode ونتائج XCTest، ثم على iPhone افتح الإعدادات مرارًا من تبويب ممرّر، وجرّب الفروع التسعة وتبديل اللغة والرجوع الأصلي داخل الأقسام، والتنبيه ورابط المزودات من الإنشاء البارد والسريع والإدارة، والتحرير والحذف وإلغاءهما. تحقّق من العودة من الخلفية وإعادة التشغيل، ومن VoiceOver وReduce Motion على iOS 16 وأحدث، ومن الفيديو والصوت والاتجاه. كرّر الحالات على iPad. إذا تكررت شاشة سوداء، سجّل الجهاز والنظام والمسار واللغة ولقطة من سجلات العرض (مع إخفاء أي بيانات حساسة). يشغّل المستخدم البناء. لا يوجد رابط تشغيل لهذه الدفعة.
