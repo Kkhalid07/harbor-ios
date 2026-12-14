@@ -1,3 +1,6 @@
+## Record static verification and guard profile import prerequisites
+اجتاز التحليل النحوي المقارن لـ96 ملف Swift، وتطابقت 357 ترجمة لكل لغة، ونجح تحليل XcodeGen والتحقق من iOS 16 وgit diff --check. يمنع الاستيراد الصامت دون جلسة ويمنع تكرار قياس بداية الفيديو بعد الانتقال. البناء السريع والكامل محفوظان دون تشغيل؛ جاهزية Xcode والجهاز لم تُثبت.
+
 ## Add cold-start profile coverage and verify recommendation enumeration
 أضيف اختبار واجهة لظهور اختيار الملفات عند بدء جلسة مسجّلة، وأزيلت إعادة تقييم مرشح التوصيات الكسول. فحص diff فقط إلى حين تنفيذ التحليل النهائي. لا بناء سحابي ولا XCTest في Windows.
 

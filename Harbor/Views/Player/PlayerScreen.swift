@@ -156,6 +156,7 @@ struct PlayerScreen: View {
         .onAppear { begin() }
         .onChange(of: player.hasRenderedVideoFrame) { rendered in
             guard rendered, let startupClock else { return }
+            self.startupClock = nil
             let playerMs = Int((ProcessInfo.processInfo.systemUptime - startupClock) * 1_000)
             let selectionMs = max(0, Int(Date().timeIntervalSince(sourceSelectedAt) * 1_000))
             Self.startupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")

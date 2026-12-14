@@ -253,7 +253,11 @@ private struct HarborProfileEditor: View {
                         Task { @MainActor in
                             defer { saving = false }
                             do {
-                                if profile == nil, importMain, let authKey = AuthStore.shared.authKey {
+                                if profile == nil, importMain {
+                                    guard let authKey = AuthStore.shared.authKey else {
+                                        importFailed = true
+                                        return
+                                    }
                                     try await AddonManager.shared.importMainAddons(into: id, authKey: authKey)
                                 } else if profile == nil, let sourceProfile {
                                     try AddonManager.shared.copyAddons(from: sourceProfile, to: id, ids: addonIDs)
