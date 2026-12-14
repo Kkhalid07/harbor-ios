@@ -150,7 +150,8 @@ private struct HarborTabs: View {
     @State private var visitOrder: [HarborTab] = [.home]
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @Namespace private var indicator
-    @Namespace private var settingsTransition
+    @State private var paths: [HarborTab: NavigationPath] = [:]
+    @State private var keyboardVisible = false
     @State private var reselections: [HarborTab: Int] = [:]
     private var animatesNavigation: Bool { !reducedEffects && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
     private var kinds: Set<HarborContentKind> { HarborProfiles.shared.active.enabledKinds }
@@ -169,38 +170,46 @@ private struct HarborTabs: View {
     var body: some View {
         HStack(spacing: 0) {
             if isPad { sidebar }
-            ZStack {
-                ForEach(visibleTabs) { tab in
-                    if opened.contains(tab) || tab == selectedTab {
-                        page(tab)
-                            .environment(\.harborTabActive, tab == selectedTab)
-                            .environment(\.harborTabReselect, reselections[tab, default: 0])
-                            .opacity(tab == selectedTab ? 1 : 0)
-                            .allowsHitTesting(tab == selectedTab)
-                            .accessibilityHidden(tab != selectedTab)
-                            .zIndex(tab == selectedTab ? 1 : 0)
-                            .background {
-                                if tab == selectedTab {
-                                    GeometryReader { geometry in
-                                        Color.clear.onAppear {
-                                            guard geometry.size.width > 0 && geometry.size.height > 0 else { return }
-                                            PerformanceDiagnostics.shared.tabViewLaidOut(id: tab.id)
+            VStack(spacing: 0) {
+                ZStack {
+                    ForEach(visibleTabs) { tab in
+                        if opened.contains(tab) || tab == selectedTab {
+                            page(tab)
+                                .scrollIndicators(.hidden)
+                                .environment(\.harborTabActive, tab == selectedTab)
+                                .environment(\.harborTabReselect, reselections[tab, default: 0])
+                                .opacity(tab == selectedTab ? 1 : 0)
+                                .allowsHitTesting(tab == selectedTab)
+                                .accessibilityHidden(tab != selectedTab)
+                                .zIndex(tab == selectedTab ? 1 : 0)
+                                .background {
+                                    if tab == selectedTab {
+                                        GeometryReader { geometry in
+                                            Color.clear.onAppear {
+                                                guard geometry.size.width > 0 && geometry.size.height > 0 else { return }
+                                                PerformanceDiagnostics.shared.tabViewLaidOut(id: tab.id)
+                                            }
                                         }
+                                        .accessibilityHidden(true)
+                                        .allowsHitTesting(false)
                                     }
-                                    .accessibilityHidden(true)
-                                    .allowsHitTesting(false)
                                 }
-                            }
+                        }
                     }
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isPad && selectedTab != .settings {
-                    floatingBar.matchedGeometryEffect(id: "settings-control", in: settingsTransition)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if !isPad, !keyboardVisible, paths[selectedTab]?.isEmpty != false {
+                    floatingBar.padding(.top, 6)
                 }
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
         .task(id: selectedTab) {
             let tab = selectedTab
             await Task.yield()
@@ -211,26 +220,30 @@ private struct HarborTabs: View {
 
     @ViewBuilder
     private func page(_ tab: HarborTab) -> some View {
+        let path = Binding(
+            get: { paths[tab] ?? NavigationPath() },
+            set: { paths[tab] = $0 }
+        )
         switch tab {
         case .home:
             if kinds == [.cinema] || kinds == [.anime] {
-                HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) },
+                HomeView(path: path, catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) },
                          animeOnly: kinds == [.anime])
             } else {
-                ProfileCatalogView(kinds: kinds, mode: .browse)
+                ProfileCatalogView(path: path, kinds: kinds, mode: .browse)
             }
         case .discover:
-                        if kinds == [.cinema] { SearchView() }
-            else if kinds == [.anime] { AnimeCatalogTab(catalog: catalog, mode: .search) }
-            else { ProfileCatalogView(kinds: kinds, mode: .search) }
-        case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie, animeOnly: kinds == [.anime])
-        case .series: HarborMediaBrowser(catalog: catalog, kind: .series, animeOnly: kinds == [.anime])
+            if kinds == [.cinema] { SearchView(path: path) }
+            else if kinds == [.anime] { AnimeCatalogTab(path: path, catalog: catalog, mode: .search) }
+            else { ProfileCatalogView(path: path, kinds: kinds, mode: .search) }
+        case .movies: HarborMediaBrowser(path: path, catalog: catalog, kind: .movie, animeOnly: kinds == [.anime])
+        case .series: HarborMediaBrowser(path: path, catalog: catalog, kind: .series, animeOnly: kinds == [.anime])
         case .library:
-                        if kinds == [.cinema] { LibraryView() }
-            else if kinds == [.anime] { AnimeCatalogTab(catalog: catalog, mode: .library) }
-            else { ProfileCatalogView(kinds: kinds, mode: .library) }
+            if kinds == [.cinema] { LibraryView(path: path) }
+            else if kinds == [.anime] { AnimeCatalogTab(path: path, catalog: catalog, mode: .library) }
+            else { ProfileCatalogView(path: path, kinds: kinds, mode: .library) }
         case .settings:
-            SettingsView(backControl: AnyView(
+            SettingsView(path: path, backControl: AnyView(
                 Button { select(.home) } label: {
                     Image(systemName: "chevron.backward")
                         .frame(width: 48, height: 48)
@@ -238,7 +251,6 @@ private struct HarborTabs: View {
                 }
                 .accessibilityLabel(HarborLocalization.text("Home"))
                 .accessibilityIdentifier("harbor.settings.return.home")
-                .matchedGeometryEffect(id: "settings-control", in: settingsTransition, isSource: selectedTab == .settings)
             ))
         }
     }
@@ -285,7 +297,10 @@ private struct HarborTabs: View {
             recency: order.map { $0.rawValue.lowercased() }
         )
         let pruned = Set(HarborTab.allCases.filter { retained.contains($0.rawValue.lowercased()) })
-        if pruned != opened { opened = pruned }
+        if pruned != opened {
+            paths = paths.filter { pruned.contains($0.key) }
+            opened = pruned
+        }
         visitOrder.removeAll { !opened.contains($0) }
     }
 
@@ -348,7 +363,7 @@ private struct HarborTabs: View {
                         Image(systemName: selection == tab ? tab.icons.selected : tab.icons.normal)
                             .font(.system(size: 17, weight: .semibold))
                         Text(tabTitle(tab))
-                            .font(.caption2.weight(.semibold))
+                            .harborFont(.tab)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }

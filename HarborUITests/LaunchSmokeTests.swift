@@ -52,12 +52,8 @@ final class LaunchSmokeTests: XCTestCase {
         )
         capture("Settings", app: app)
 
-        // Compact layouts replace the floating tab bar with the glass return
-        // control inside Settings, so the compact tab button no longer exists;
-        // the pad sidebar keeps its button selected.
-        if settingsTab.exists {
-            XCTAssertTrue(settingsTab.isSelected)
-        }
+        XCTAssertTrue(settingsTab.exists)
+        XCTAssertTrue(settingsTab.isSelected)
         let returnHome = app.buttons["harbor.settings.return.home"]
         XCTAssertTrue(returnHome.waitForExistence(timeout: 5))
         XCTAssertTrue(returnHome.isHittable)
@@ -86,16 +82,12 @@ final class LaunchSmokeTests: XCTestCase {
 
         let window = app.windows.firstMatch
         let landscapeExpectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate { object, _ in
-                guard let element = object as? XCUIElement else { return false }
-                return element.frame.width > element.frame.height
-            },
-            object: window
+            predicate: NSPredicate { _, _ in window.frame.width > window.frame.height },
+            object: nil
         )
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [landscapeExpectation], timeout: 5),
-            .completed
-        )
+        landscapeExpectation.isInverted = true
+        XCTAssertEqual(XCTWaiter.wait(for: [landscapeExpectation], timeout: 3), .completed)
+        XCTAssertGreaterThan(window.frame.height, window.frame.width)
 
         XCTAssertTrue(app.buttons["harbor.tab.home"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["harbor.sidebar.home"].exists)

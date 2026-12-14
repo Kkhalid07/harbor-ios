@@ -39,7 +39,7 @@ struct ProfileQuickSetupView: View {
                             .disabled(!model.canSave)
                         if !model.canSave {
                             Text(HarborLocalization.text("Verify the new key or remove it before saving."))
-                                .font(.footnote)
+                                .harborFont(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -90,7 +90,7 @@ struct ProfileQuickSetupView: View {
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
             Text(HarborLocalization.text(isAnime ? "Set up your anime profile" : "Set up your movies and series profile"))
-                .font(.largeTitle.bold())
+                .harborFont(.page)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(isAnime ? "harbor.quickSetup.anime" : "harbor.quickSetup.cinema")
             Text(HarborLocalization.text(isAnime
@@ -109,7 +109,7 @@ struct ProfileQuickSetupView: View {
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(HarborLocalization.text("You can start without an external key."))
-                .font(.subheadline)
+                .harborFont(.secondary)
                 .foregroundStyle(.secondary)
             primary("Recommended setup", id: "harbor.quickSetup.recommended") { finish() }
             Button(HarborLocalization.text("Custom setup")) {
@@ -128,7 +128,7 @@ struct ProfileQuickSetupView: View {
     private func primary(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(HarborLocalization.text(title))
-                .font(.headline)
+                .harborFont(.headline)
                 .frame(maxWidth: .infinity, minHeight: Theme.touchTarget)
                 .contentShape(Rectangle())
         }

@@ -85,11 +85,18 @@ final class ExperienceGalleryTests: XCTestCase {
         guard wait(element("harbor.discover.header", in: app)) else { return }
         capture("\(language)-Discover", app)
         let search = app.textFields.firstMatch
-        if wait(search) {
-            search.tap()
-            capture("\(language)-Search", app)
-        }
-        app.buttons["harbor.tab.library"].tap()
+        let libraryTab = app.buttons["harbor.tab.library"]
+        guard wait(search) else { return }
+        search.tap()
+        guard wait(app.keyboards.firstMatch) else { return }
+        let barHiddenByKeyboard = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: libraryTab
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [barHiddenByKeyboard], timeout: 5), .completed)
+        capture("\(language)-Search", app)
+        element("harbor.discover.header", in: app).tap()
+        guard wait(libraryTab) else { return }
+        libraryTab.tap()
         guard wait(element("harbor.library.header", in: app)) else { return }
         capture("\(language)-Library", app)
         app.buttons["harbor.tab.settings"].tap()
@@ -113,8 +120,6 @@ final class ExperienceGalleryTests: XCTestCase {
         launch(app, language: language, fixture: "player")
         let options = app.buttons["harbor.player.options"]
         guard wait(options, timeout: 35) else { return }
-        capture("\(language)-Player-Portrait", app)
-        XCUIDevice.shared.orientation = .landscapeLeft
         let window = app.windows.firstMatch
         let landscape = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in window.frame.width > window.frame.height },
@@ -130,12 +135,6 @@ final class ExperienceGalleryTests: XCTestCase {
         captureLandscape("\(language)-Player-Fullscreen", window: window)
         surface.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).tap()
         guard wait(options) else { return }
-        XCUIDevice.shared.orientation = .portrait
-        let portrait = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in window.frame.height > window.frame.width },
-            object: nil
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 10), .completed)
         options.tap()
         for (identifier, name) in [
             ("harbor.player.audio.heading", "Audio"),
@@ -147,6 +146,19 @@ final class ExperienceGalleryTests: XCTestCase {
             XCTAssertTrue(heading.exists, identifier)
             capture("\(language)-\(name)", app)
         }
+        // Dismiss the native options sheet, then the player itself.
+        guard wait(app.buttons["harbor.player.options.close"]) else { return }
+        app.buttons["harbor.player.options.close"].tap()
+        let close = app.buttons["harbor.player.close"]
+        guard wait(close) else { return }
+        close.tap()
+        guard wait(app.buttons["harbor.fixture.openPlayer"]) else { return }
+        let portrait = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in window.frame.height > window.frame.width },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 10), .completed)
+        capture("\(language)-Player-Returned-Portrait", app)
     }
 
     private func launch(_ app: XCUIApplication, language: String, fixture: String? = nil, signedIn: Bool = true) {

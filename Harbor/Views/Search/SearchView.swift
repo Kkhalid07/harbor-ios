@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SearchView: View {
+    @Binding var path: NavigationPath
     @StateObject private var viewModel = SearchViewModel()
     @StateObject private var browseModel = HomeViewModel()
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
@@ -16,7 +17,6 @@ struct SearchView: View {
     private var horizontalPadding: CGFloat { horizontalSizeClass == .regular ? 28 : 16 }
 
     @Environment(\.harborTabReselect) private var tabReselect
-    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryView: View {
+    @Binding var path: NavigationPath
     @ObservedObject private var library = LibraryStore.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.harborTabActive) private var active
@@ -11,7 +12,6 @@ struct LibraryView: View {
     }
 
     @Environment(\.harborTabReselect) private var tabReselect
-    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -31,7 +31,7 @@ struct LibraryView: View {
 
                     if let error = library.errorMessage {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
+                            .harborFont(.footnote)
                             .foregroundColor(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)

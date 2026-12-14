@@ -322,7 +322,6 @@
 "This Stremio account is already linked to another profile." = "حساب Stremio هذا مرتبط بالفعل بملف شخصي آخر.";
 "Harbor could not save the session securely." = "تعذّر على Harbor حفظ الجلسة بشكل آمن.";
 "Open your existing profile online before linking a new Stremio account." = "افتح ملفك الحالي أثناء الاتصال بالإنترنت قبل ربط حساب Stremio جديد.";
-"Startup sound" = "صوت بدء التطبيق";
 "This source has no direct video link." = "لا يحتوي هذا المصدر على رابط فيديو مباشر.";
 "This source requires a different player or app." = "يتطلب هذا المصدر مشغّلًا أو تطبيقًا آخر.";
 "The source returned an invalid video link." = "أعاد المصدر رابط فيديو غير صالح.";
@@ -334,9 +333,6 @@
 "Audio is playing, but no video track is visible." = "يعمل الصوت، لكن لا تظهر صورة الفيديو.";
 "No selectable audio track was detected." = "لم يُكتشف مسار صوتي قابل للاختيار.";
 "Harbor uses the TMDB API and is not endorsed or certified by TMDB." = "يستخدم Harbor واجهة TMDB البرمجية، ولا ترعاه TMDB ولا تعتمده.";
-"Preview opening sound" = "تجربة صوت الافتتاح";
-"Other audio is playing." = "يُشغّل صوت آخر حاليًا.";
-"The opening sound could not be played." = "تعذّر تشغيل صوت الافتتاح.";
 "Profiles share one Stremio account. Libraries and progress stay on this device." = "تستخدم الملفات حساب Stremio واحدًا، وتُحفظ المكتبات والتقدم على هذا الجهاز.";
 "Changes to addons affect this profile only." = "تغييرات الإضافات تخص هذا الملف فقط.";
 "Disable addon" = "تعطيل الإضافة";
@@ -417,7 +413,6 @@
 "Measurements are sampled on demand. The report contains no account, addon, or stream details." = "تُجمع القياسات عند الطلب فقط. لا يتضمن التقرير بيانات حساب أو إضافات أو مصادر بث.";
 "Account and profiles" = "الحساب والملفات الشخصية";
 "Animate streaming cards" = "تحريك بطاقات خدمات البث";
-"App font" = "خط التطبيق";
 "Appearance" = "المظهر";
 "Aspect ratio" = "نسبة الأبعاد";
 "Clear temporary caches" = "مسح التخزين المؤقت";
@@ -433,12 +428,9 @@
 "Subtitle position" = "موضع الترجمة";
 "Subtitle size" = "حجم الترجمة";
 "Subtitles" = "الترجمة";
-"System font" = "خط النظام";
 "Popular anime" = "أعمال الأنمي الرائجة";
 "This torrent needs a P2P engine. Harbor currently plays direct video links." = "يحتاج هذا التورنت إلى محرك P2P. يشغّل Harbor حاليًا روابط الفيديو المباشرة.";
 "Add or import anime addons" = "إضافة أو استيراد إضافات الأنمي";
-"Choose installed font" = "اختيار خط مثبت";
-"Use system font" = "استخدام خط النظام";
 
 "Cinemeta" = "Cinemeta";
 "TMDB" = "TMDB";
@@ -532,3 +524,17 @@
 "Profile setup is incomplete" = "إعداد الملف غير مكتمل";
 "Profile setup was deferred" = "إعداد الملف مؤجّل";
 "Profile setup is complete" = "اكتمل إعداد الملف";
+"Account and setup" = "الحساب والإعداد";
+"Languages" = "اللغات";
+"Sources and library" = "المصادر والمكتبة";
+"Notifications" = "الإشعارات";
+"System" = "النظام";
+"Help and about" = "المساعدة وحول التطبيق";
+"Updates and backup" = "التحديثات والنسخ الاحتياطي";
+"Harbor does not send notifications yet." = "لا يرسل Harbor إشعارات حاليًا.";
+"Open iOS settings" = "فتح إعدادات iOS";
+"Report an issue" = "الإبلاغ عن مشكلة";
+"Version history" = "سجل الإصدارات";
+"Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device." = "يزامن Harbor عناصر المكتبة المدعومة عبر Stremio. تُحفظ بيانات الملفات الشخصية المحلية وتفضيلاتها على هذا الجهاز.";
+"Your profile" = "ملفك الشخصي";
+"Refresh library" = "تحديث المكتبة";

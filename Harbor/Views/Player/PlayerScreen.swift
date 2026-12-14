@@ -151,6 +151,11 @@ struct PlayerScreen: View {
         .task(id: activeTarget) { await subtitleEngine.load(target: activeTarget) }
         .task(id: activeTarget) { await loadNextEpisodeCandidate() }
         .task(id: automaticSubtitleTrigger) { await preferArabicSubtitleIfAvailable() }
+        .background {
+            HarborVideoOrientation(active: player.state != .errored)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {

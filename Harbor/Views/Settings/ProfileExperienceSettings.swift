@@ -2,12 +2,16 @@ import SwiftUI
 
 @MainActor
 struct ProfileExperienceSettings: View {
+    enum Section: Equatable { case providers, content }
+
+    let section: Section
     @ObservedObject private var profiles = HarborProfiles.shared
     @AppStorage("harbor.profileExperience.appearance") private var appearance: ProfileExperienceAppearance = .system
     @StateObject private var model: ProfileExperienceModel
     @State private var wizardPresented = false
 
-    init(profile: HarborProfile) {
+    init(profile: HarborProfile, section: Section) {
+        self.section = section
         _model = StateObject(wrappedValue: ProfileExperienceModel(profile: profile))
     }
 
@@ -15,22 +19,25 @@ struct ProfileExperienceSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(model.profile.displayTitle)
-                    .font(.title.bold())
+                    .harborFont(.title)
                     .accessibilityAddTraits(.isHeader)
-                ProfileProviderCards(model: model, allowsDeletion: true)
-                if !model.edits.isEmpty {
-                    Button(HarborLocalization.text("Save provider changes")) { model.save(completeSetup: false) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!model.canSave)
-                        .accessibilityIdentifier("harbor.provider.save")
-                    if !model.canSave {
-                        Text(HarborLocalization.text("Verify the new key or remove it before saving."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                if section == .providers {
+                    ProfileProviderCards(model: model, allowsDeletion: true)
+                    if !model.edits.isEmpty {
+                        Button(HarborLocalization.text("Save provider changes")) { model.save(completeSetup: false) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!model.canSave)
+                            .accessibilityIdentifier("harbor.provider.save")
+                        if !model.canSave {
+                            Text(HarborLocalization.text("Verify the new key or remove it before saving."))
+                                .harborFont(.footnote).foregroundStyle(.secondary)
+                        }
                     }
+                } else {
+                    contentSettings
+                    setupSettings
                 }
                 if model.storageError { ProfileStorageError() }
-                contentSettings
-                setupSettings
             }
             .padding(20)
             .frame(maxWidth: 650)
@@ -68,26 +75,17 @@ struct ProfileExperienceSettings: View {
 
     private var contentSettings: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(HarborLocalization.text("Content preferences")).font(.headline)
+            Text(HarborLocalization.text("Content preferences")).harborFont(.headline)
             ProfileCatalogRegionPicker(region: Binding(
                 get: { model.region }, set: { model.setRegion($0, immediate: true) }
             ))
-            HarborLanguagePicker()
             Text(HarborLocalization.text("Content language follows the app language where supported."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .harborFont(.footnote).foregroundStyle(.secondary)
             let ratings = model.providers.filter { $0.capabilities.contains(.ratings) }.map(\.name)
             if !ratings.isEmpty {
                 LabeledContent(HarborLocalization.text("Available rating sources")) {
                     Text(ratings.joined(separator: " · "))
                         .foregroundStyle(.secondary)
-                }
-            }
-            if profiles.activeID == model.profile.id {
-                NavigationLink {
-                    AddonsView()
-                        .navigationTitle(HarborLocalization.text("Addons"))
-                } label: {
-                    Label(HarborLocalization.text("Manage profile addons"), systemImage: "puzzlepiece.extension")
                 }
             }
         }
@@ -98,7 +96,7 @@ struct ProfileExperienceSettings: View {
     private var setupSettings: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let state = model.configuration?.setupState {
-                Text(HarborLocalization.text(stateTitle(state))).font(.footnote).foregroundStyle(.secondary)
+                Text(HarborLocalization.text(stateTitle(state))).harborFont(.footnote).foregroundStyle(.secondary)
             }
             Button {
                 model.cancelVerification()

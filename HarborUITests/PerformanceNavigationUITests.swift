@@ -47,15 +47,8 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5)
         )
-        // The floating tab bar is replaced by the glass return control on
-        // compact layouts; the pad sidebar stays visible and selected.
-        if !app.buttons["harbor.sidebar.home"].exists {
-            let tabGone = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "exists == false"),
-                object: app.buttons["harbor.tab.home"]
-            )
-            XCTAssertEqual(XCTWaiter.wait(for: [tabGone], timeout: 5), .completed)
-        }
+        XCTAssertTrue(settingsTab.exists)
+        XCTAssertTrue(settingsTab.isSelected)
 
         let back = app.buttons["harbor.settings.return.home"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -81,6 +74,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
+        openCategory("system", app: app)
         openSection("diagnostics", app: app)
         let link = app.descendants(matching: .any)["harbor.settings.performanceDiagnostics"]
         for _ in 0..<8 where !link.exists {
@@ -105,7 +99,10 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(title.exists)
         XCTAssertEqual(title.label, "Who is watching?")
         XCTAssertTrue(app.buttons["harbor.profiles.manage"].exists)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile.")).firstMatch.exists)
+        let profile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile.")).firstMatch
+        XCTAssertTrue(profile.exists)
+        XCTAssertEqual(profile.value as? String, "Movies and series")
+        XCTAssertTrue(profile.isSelected)
         XCTAssertFalse(app.textFields["Email"].exists)
         XCTAssertFalse(app.secureTextFields["Password"].exists)
         capture("Profile-Picker", app: app)
@@ -210,7 +207,8 @@ final class PerformanceNavigationUITests: XCTestCase {
             let settings = navigationButton("settings", app: app)
             XCTAssertTrue(settings.waitForExistence(timeout: 12))
             settings.tap()
-            openSection("metadata", app: app)
+            openCategory("sources", app: app)
+            openSection("content", app: app)
             let picker = app.descendants(matching: .any)["harbor.settings.catalogRegion"].firstMatch
             XCTAssertTrue(picker.waitForExistence(timeout: 5))
             return picker
@@ -244,10 +242,8 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
-        let metadata = app.descendants(matching: .any)["harbor.settings.metadataProviders"]
-        for _ in 0..<10 where !metadata.exists { app.swipeUp() }
-        XCTAssertTrue(metadata.waitForExistence(timeout: 5))
-        metadata.tap()
+        openCategory("sources", app: app)
+        openSection("metadata", app: app)
         capture("Metadata-Providers", app: app)
         app.terminate()
 
@@ -258,6 +254,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 12))
         settings.tap()
 
+        openCategory("system", app: diagnosticsApp)
         openSection("diagnostics", app: diagnosticsApp)
         let playback = diagnosticsApp.descendants(matching: .any)["harbor.settings.playbackDiagnostics"]
         for _ in 0..<10 where !playback.exists { diagnosticsApp.swipeUp() }
@@ -278,23 +275,96 @@ final class PerformanceNavigationUITests: XCTestCase {
             settings.tap()
             XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
             capture("\(language)-Settings-Index", app: app)
-            for category in ["account", "addons", "player", "subtitles", "appearance", "metadata",
-                             "debrid", "storage", "privacy", "diagnostics", "about"] {
-                openSection(category, app: app)
+            let categories: [(String, [String])] = [
+                ("account", ["stremio"]), ("playback", ["player", "debrid"]), ("languages", ["subtitles"]),
+                ("sources", ["addons", "metadata", "content", "library"]), ("appearance", []), ("notifications", []),
+                ("system", ["storage", "privacy", "diagnostics"]), ("help", ["about"]), ("updates", [])
+            ]
+            for (category, pages) in categories {
+                openCategory(category, app: app)
                 let nav = app.navigationBars.firstMatch
-                XCTAssertTrue(nav.waitForExistence(timeout: 5), category)
+                guard nav.waitForExistence(timeout: 5) else {
+                    XCTFail("Missing settings category: \(category)")
+                    return
+                }
+                XCTAssertFalse(app.buttons["harbor.tab.home"].exists)
+                if category == "account" {
+                    XCTAssertTrue(app.buttons["harbor.settings.yourProfile"].exists)
+                    XCTAssertTrue(app.buttons["harbor.settings.manageProfiles"].exists)
+                } else if category == "appearance" {
+                    XCTAssertFalse(app.buttons["harbor.settings.chooseFont"].exists)
+                    XCTAssertFalse(app.switches["harbor.settings.launchSound"].exists)
+                } else if category == "languages" {
+                    XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.interfaceLanguage"].firstMatch.exists)
+                }
                 capture("\(language)-Settings-\(category)", app: app)
-                let back = nav.buttons.firstMatch
-                XCTAssertTrue(back.exists, category)
-                back.tap()
+                for page in pages {
+                    openSection(page, app: app)
+                    XCTAssertTrue(nav.waitForExistence(timeout: 5), page)
+                    capture("\(language)-Settings-\(page)", app: app)
+                    guard nav.buttons.firstMatch.isHittable else { XCTFail("Missing back button for \(page)"); return }
+                    nav.buttons.firstMatch.tap()
+                    XCTAssertTrue(nav.waitForExistence(timeout: 5), category)
+                }
+                guard nav.buttons.firstMatch.isHittable else { XCTFail("Missing back button for \(category)"); return }
+                nav.buttons.firstMatch.tap()
                 XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["harbor.tab.settings"].waitForExistence(timeout: 5))
             }
             app.terminate()
         }
     }
 
+    func testLastBrowseCardClearsTabBarAndKeepsScrollPositionAfterDetails() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborNavigationData", "-HarborNavigationShort",
+                               "-harbor.language", "en"]
+        app.launch()
+        defer { app.terminate() }
+
+        let movies = app.buttons["harbor.tab.movies"]
+        guard movies.waitForExistence(timeout: 12), movies.isHittable else {
+            XCTFail("Movies tab is unavailable")
+            return
+        }
+        movies.tap()
+        let catalog = app.descendants(matching: .any)["harbor.browser.movie"].firstMatch
+        guard catalog.waitForExistence(timeout: 6) else {
+            XCTFail("Movies catalog did not appear")
+            return
+        }
+        let last = app.buttons["harbor.browser.card.movie.navigation-0-14"].firstMatch
+        for _ in 0..<9 where !last.isHittable || last.frame.maxY > movies.frame.minY {
+            app.swipeUp()
+        }
+        guard last.isHittable else { XCTFail("Last card is not reachable"); return }
+        XCTAssertLessThanOrEqual(last.frame.maxY, movies.frame.minY + 1)
+        capture("Movies-Last-Card-Above-Navigation", app)
+        last.tap()
+        let detail = app.descendants(matching: .any)["harbor.detail.content"].firstMatch
+        guard detail.waitForExistence(timeout: 6) else { XCTFail("Details did not open"); return }
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: movies)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed)
+        capture("Movie-Details-Without-Navigation", app)
+
+        let back = app.navigationBars.firstMatch.buttons.firstMatch
+        guard back.waitForExistence(timeout: 5), back.isHittable else { XCTFail("Details back button missing"); return }
+        back.tap()
+        XCTAssertTrue(movies.waitForExistence(timeout: 5))
+        XCTAssertTrue(movies.isSelected)
+        XCTAssertTrue(last.isHittable, "The catalog should keep its previous scroll position")
+        XCTAssertLessThanOrEqual(last.frame.maxY, movies.frame.minY + 1)
+    }
+
+    private func openCategory(_ id: String, app: XCUIApplication) {
+        openSettingsLink("harbor.settings.category." + id, app: app)
+    }
+
     private func openSection(_ id: String, app: XCUIApplication) {
-        let identifier = id == "metadata" ? "harbor.settings.metadataProviders" : "harbor.settings.section." + id
+        openSettingsLink(id == "metadata" ? "harbor.settings.metadataProviders" : "harbor.settings.section." + id, app: app)
+    }
+
+    private func openSettingsLink(_ identifier: String, app: XCUIApplication) {
         let link = app.descendants(matching: .any)[identifier].firstMatch
         for _ in 0..<8 where !link.isHittable { app.swipeUp() }
         XCTAssertTrue(link.isHittable, identifier)

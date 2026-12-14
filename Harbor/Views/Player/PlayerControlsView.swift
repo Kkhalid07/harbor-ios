@@ -45,7 +45,7 @@ struct PlayerControlsView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .harborFont(.headline)
                     .foregroundColor(.white)
                     .lineLimit(1)
                 if player.videoSize.width > 0 && player.videoSize.height > 0 {

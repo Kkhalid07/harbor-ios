@@ -199,7 +199,7 @@ struct DetailView: View {
                     .padding(.vertical, 40)
             } else if videos.isEmpty {
                 Text(HarborLocalization.text("Episode information is not available for this series."))
-                    .font(.subheadline)
+                    .harborFont(.secondary)
                     .foregroundColor(Theme.textSecondary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 24)

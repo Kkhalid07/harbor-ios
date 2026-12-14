@@ -64,6 +64,7 @@ struct PlayerOptionsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(HarborLocalization.text("Done")) { dismiss() }
+                        .accessibilityIdentifier("harbor.player.options.close")
                 }
             }
             .onDisappear { downloadTask?.cancel() }

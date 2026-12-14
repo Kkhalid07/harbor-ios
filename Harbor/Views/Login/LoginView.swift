@@ -42,7 +42,7 @@ struct LoginView: View {
                     form
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
+                            .harborFont(.footnote)
                             .foregroundColor(.orange)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,7 +72,7 @@ struct LoginView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("harbor.login.heading")
             Text(HarborLocalization.text("Sign in with Stremio to sync your library and installed addons."))
-                .font(.subheadline)
+                .harborFont(.secondary)
                 .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,7 +111,7 @@ struct LoginView: View {
                         Image(systemName: "arrow.forward.to.line")
                     }
                     Text(isBusy ? HarborLocalization.text("Signing in") : HarborLocalization.text("Sign In"))
-                        .font(.headline)
+                        .harborFont(.headline)
                 }
                 .frame(maxWidth: .infinity)
             }

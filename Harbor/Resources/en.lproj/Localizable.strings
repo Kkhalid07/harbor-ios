@@ -322,7 +322,6 @@
 "This Stremio account is already linked to another profile." = "This Stremio account is already linked to another profile.";
 "Harbor could not save the session securely." = "Harbor could not save the session securely.";
 "Open your existing profile online before linking a new Stremio account." = "Open your existing profile online before linking a new Stremio account.";
-"Startup sound" = "Startup sound";
 "This source has no direct video link." = "This source has no direct video link.";
 "This source requires a different player or app." = "This source requires a different player or app.";
 "The source returned an invalid video link." = "The source returned an invalid video link.";
@@ -334,9 +333,6 @@
 "Audio is playing, but no video track is visible." = "Audio is playing, but no video track is visible.";
 "No selectable audio track was detected." = "No selectable audio track was detected.";
 "Harbor uses the TMDB API and is not endorsed or certified by TMDB." = "Harbor uses the TMDB API and is not endorsed or certified by TMDB.";
-"Preview opening sound" = "Preview opening sound";
-"Other audio is playing." = "Other audio is playing.";
-"The opening sound could not be played." = "The opening sound could not be played.";
 "Profiles share one Stremio account. Libraries and progress stay on this device." = "Profiles share one Stremio account. Libraries and progress stay on this device.";
 "Changes to addons affect this profile only." = "Changes to addons affect this profile only.";
 "Disable addon" = "Disable addon";
@@ -417,7 +413,6 @@
 "Measurements are sampled on demand. The report contains no account, addon, or stream details." = "Measurements are sampled on demand. The report contains no account, addon, or stream details.";
 "Account and profiles" = "Account and profiles";
 "Animate streaming cards" = "Animate streaming cards";
-"App font" = "App font";
 "Appearance" = "Appearance";
 "Aspect ratio" = "Aspect ratio";
 "Clear temporary caches" = "Clear temporary caches";
@@ -433,12 +428,9 @@
 "Subtitle position" = "Subtitle position";
 "Subtitle size" = "Subtitle size";
 "Subtitles" = "Subtitles";
-"System font" = "System font";
 "Popular anime" = "Popular anime";
 "This torrent needs a P2P engine. Harbor currently plays direct video links." = "This torrent needs a P2P engine. Harbor currently plays direct video links.";
 "Add or import anime addons" = "Add or import anime addons";
-"Choose installed font" = "Choose installed font";
-"Use system font" = "Use system font";
 
 "Cinemeta" = "Cinemeta";
 "TMDB" = "TMDB";
@@ -532,3 +524,17 @@
 "Profile setup is incomplete" = "Profile setup is incomplete";
 "Profile setup was deferred" = "Profile setup was deferred";
 "Profile setup is complete" = "Profile setup is complete";
+"Account and setup" = "Account and setup";
+"Languages" = "Languages";
+"Sources and library" = "Sources and library";
+"Notifications" = "Notifications";
+"System" = "System";
+"Help and about" = "Help and about";
+"Updates and backup" = "Updates and backup";
+"Harbor does not send notifications yet." = "Harbor does not send notifications yet.";
+"Open iOS settings" = "Open iOS settings";
+"Report an issue" = "Report an issue";
+"Version history" = "Version history";
+"Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device." = "Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device.";
+"Your profile" = "Your profile";
+"Refresh library" = "Refresh library";

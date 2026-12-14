@@ -20,12 +20,13 @@ struct AnimeSourceActions: View {
 }
 
 struct AnimeCatalogTab: View {
+    @Binding var path: NavigationPath
     @ObservedObject var catalog: HomeViewModel
     let mode: ProfileCatalogView.Mode
     @Environment(\.harborTabActive) private var active
 
     var body: some View {
-        ProfileCatalogView(kinds: [.anime], mode: mode, animeRails: catalog.rails, animeRailRevision: catalog.contentRevision)
+        ProfileCatalogView(path: $path, kinds: [.anime], mode: mode, animeRails: catalog.rails, animeRailRevision: catalog.contentRevision)
             .task(id: active) {
                 guard active, mode != .library else { return }
                 await catalog.loadIfNeeded()
@@ -34,6 +35,7 @@ struct AnimeCatalogTab: View {
 }
 
 struct ProfileCatalogView: View {
+    @Binding var path: NavigationPath
     enum Mode { case browse, search, library }
 
     let kinds: Set<HarborContentKind>
@@ -67,7 +69,6 @@ struct ProfileCatalogView: View {
     }
 
     @Environment(\.harborTabReselect) private var tabReselect
-    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {

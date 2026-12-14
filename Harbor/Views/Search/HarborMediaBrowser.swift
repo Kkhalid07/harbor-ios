@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HarborMediaBrowser: View {
+    @Binding var path: NavigationPath
     @ObservedObject var catalog: HomeViewModel
     let kind: TMDBMediaKind
     var animeOnly = false
@@ -75,7 +76,6 @@ struct HarborMediaBrowser: View {
     }
 
     @Environment(\.harborTabReselect) private var tabReselect
-    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {

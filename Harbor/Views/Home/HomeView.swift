@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct HomeView: View {
+    @Binding var path: NavigationPath
     @ObservedObject var catalog: HomeViewModel
     let onSearch: () -> Void
     let onLibrary: () -> Void
@@ -15,7 +16,6 @@ struct HomeView: View {
     @Environment(\.harborCatalogRegion) private var region
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
-    @State private var path = NavigationPath()
     @State private var pendingHero: MetaNavigation?
     @State private var similarTitles: [Meta] = []
     @State private var suggestionRefresh = UUID()
@@ -132,6 +132,7 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 14)
             }
+            .scrollIndicators(.hidden)
             .accessibilityIdentifier(animeOnly ? "harbor.home.anime" : "harbor.home.cinema")
             .safeAreaInset(edge: .top, spacing: 0) {
                 homeHeader
@@ -425,7 +426,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     heroMetadata(meta)
                     Text(meta.name)
-                        .font(.system(usesExpandedMetrics ? .largeTitle : .title2).bold())
+                        .harborFont(usesExpandedMetrics ? .page : .title)
                         .lineLimit(2)
                     if let description = meta.description, !description.isEmpty {
                         Text(description)
@@ -522,7 +523,7 @@ struct HomeView: View {
             .accessibilityHidden(true)
             Text(HarborLocalization.text("Curating Harbor"))
                 .foregroundColor(Theme.textSecondary)
-                .font(.subheadline)
+                .harborFont(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, horizontalPadding)

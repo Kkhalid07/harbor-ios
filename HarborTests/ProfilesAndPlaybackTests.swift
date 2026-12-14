@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import Harbor
 
@@ -70,18 +71,29 @@ final class ProfilesAndPlaybackTests: XCTestCase {
         XCTAssertFalse(store.remove(HarborProfile.primaryID))
     }
 
-    func testStartupAudioDefaultsOnAndPreservesExplicitOptOut() throws {
-        XCTAssertTrue(HarborLaunchSound.defaultEnabled)
-        let suite = "HarborStartupTests.\(UUID())"
-        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { storage.removePersistentDomain(forName: suite) }
-        storage.set(false, forKey: HarborLaunchSound.preferenceKey)
-        XCTAssertFalse(try XCTUnwrap(UserDefaults(suiteName: suite)).bool(forKey: HarborLaunchSound.preferenceKey))
-        XCTAssertNotNil(HarborLaunchSound.bundledCueURL)
-        let bytes = HarborLaunchSound.originalCue()
-        XCTAssertEqual(String(decoding: bytes.prefix(4), as: UTF8.self), "RIFF")
-        XCTAssertEqual(String(decoding: bytes[8..<12], as: UTF8.self), "WAVE")
-        XCTAssertGreaterThan(bytes.count, 44)
+    @MainActor
+    func testOrientationPolicyLocksOnlyIPhoneAndOnlyVideoUsesLandscape() {
+        XCTAssertEqual(HarborOrientation.mask(isPhone: true, showingVideo: false), .portrait)
+        XCTAssertEqual(HarborOrientation.mask(isPhone: true, showingVideo: true), .landscape)
+        XCTAssertEqual(HarborOrientation.mask(isPhone: false, showingVideo: false), .all)
+        XCTAssertEqual(HarborOrientation.mask(isPhone: false, showingVideo: true), .all)
+    }
+
+    func testLaunchBundleDoesNotIncludeTheRetiredAudioCue() {
+        XCTAssertNil(Bundle.main.url(forResource: "HarborLaunchCue", withExtension: "wav"))
+    }
+
+    func testArabicTypographySelectsThmanyahWeightsAndRejectsOtherFamilies() throws {
+        XCTAssertNil(HarborTypography.arabicFonts(for: .english))
+        XCTAssertNil(HarborTypography.resolveThmanyahFaces(["OtherFont-Regular"]))
+        let fonts = try XCTUnwrap(HarborTypography.resolveThmanyahFaces(
+            ["ThmanyahSans-Regular", "ThmanyahSans-Medium", "ThmanyahSans-Bold"]
+        ))
+        XCTAssertEqual(fonts.name(for: .body), "ThmanyahSans-Regular")
+        XCTAssertEqual(fonts.name(for: .control), "ThmanyahSans-Medium")
+        XCTAssertEqual(fonts.name(for: .page), "ThmanyahSans-Bold")
+        let regular = try XCTUnwrap(HarborTypography.resolveThmanyahFaces(["ThmanyahSans-Regular"]))
+        XCTAssertEqual(regular.name(for: .page), "ThmanyahSans-Regular")
     }
 
     func testEnrichedArtworkUpdatesAtTheSameCloudTimestamp() throws {

@@ -34,19 +34,29 @@ extension HarborProfile {
     }
 }
 
+private extension HarborContentKind {
+    var profileIcon: String {
+        switch self {
+        case .cinema: return "film"
+        case .anime: return "sparkles"
+        case .reading: return "book"
+        case .live: return "dot.radiowaves.left.and.right"
+        case .custom: return "square.grid.2x2"
+        }
+    }
+}
+
 struct HarborProfilesSheet: View {
     var onSelection: (() -> Void)? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @ScaledMetric(relativeTo: .body) private var avatarSize = 104.0
-    private var diameter: CGFloat { min(CGFloat(avatarSize), 110) }
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .body) private var avatarSize = 96.0
+    private var diameter: CGFloat { min(CGFloat(avatarSize), 112) }
     private var columns: [GridItem] {
-        if UIDevice.current.userInterfaceIdiom == .pad, sizeClass == .regular {
-            return [GridItem(.adaptive(minimum: 128, maximum: 160), spacing: 18)]
-        }
-        return Array(repeating: GridItem(.flexible(), spacing: 18), count: 2)
+        if textSize.isAccessibilitySize { return [GridItem(.flexible())] }
+        return [GridItem(.adaptive(minimum: 104, maximum: 164), spacing: 16, alignment: .top)]
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
@@ -62,88 +72,98 @@ struct HarborProfilesSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HarborWordmark()
-                        .frame(maxWidth: .infinity)
-                    Text(HarborLocalization.text("Who is watching?"))
-                        .harborFont(.page)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("harbor.profiles.title")
-                    LazyVGrid(
-                        columns: columns,
-                        spacing: 19
-                    ) {
-                        ForEach(profiles.profiles) { profile in
-                            Button {
-                                if editing { editor = Editor(profile: profile) }
-                                else {
-                                    AuthStore.shared.switchProfile(to: profile.id)
-                                    if let onSelection { onSelection() } else { dismiss() }
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        HarborWordmark()
+                            .frame(maxWidth: .infinity)
+                        Spacer(minLength: onSelection == nil ? 0 : 16)
+                        Text(HarborLocalization.text("Who is watching?"))
+                            .harborFont(.page)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("harbor.profiles.title")
+                        LazyVGrid(columns: columns, alignment: .center, spacing: 24) {
+                            Button { editor = Editor(profile: nil) } label: {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "plus")
+                                        .font(.title2.weight(.semibold))
+                                        .frame(width: diameter, height: diameter)
+                                        .background(Theme.surface, in: Circle())
+                                        .overlay { Circle().strokeBorder(Theme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [4, 5])) }
+                                    Text(HarborLocalization.text("Add profile")).harborFont(.control)
+                                        .multilineTextAlignment(.center)
                                 }
-                            } label: {
-                                tile(profile)
+                                .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
-                            .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
-                            .contextMenu {
-                                Button { editor = Editor(profile: profile) } label: {
-                                    Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
-                                }
-                                if ProfileConfiguration.supports(profile) {
-                                    Button { setupProfile = profile } label: {
-                                        Label(HarborLocalization.text("Open quick setup"), systemImage: "wand.and.stars")
+                            .accessibilityIdentifier("harbor.profiles.add")
+                            ForEach(profiles.profiles) { profile in
+                                Button {
+                                    if editing { editor = Editor(profile: profile) }
+                                    else {
+                                        AuthStore.shared.switchProfile(to: profile.id)
+                                        if let onSelection { onSelection() } else { dismiss() }
                                     }
+                                } label: {
+                                    tile(profile)
                                 }
-                                if !profile.isPrimary {
-                                    Button(role: .destructive) { deleting = profile } label: {
-                                        Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(profile.displayTitle)
+                                .accessibilityValue(HarborLocalization.text((profile.contentKind ?? .cinema).title))
+                                .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
+                                .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
+                                .contextMenu {
+                                    Button { editor = Editor(profile: profile) } label: {
+                                        Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
+                                    }
+                                    if ProfileConfiguration.supports(profile) {
+                                        Button { setupProfile = profile } label: {
+                                            Label(HarborLocalization.text("Open quick setup"), systemImage: "wand.and.stars")
+                                        }
+                                    }
+                                    if !profile.isPrimary {
+                                        Button(role: .destructive) { deleting = profile } label: {
+                                            Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
+                                        }
                                     }
                                 }
                             }
                         }
-                        Button { editor = Editor(profile: nil) } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: "plus")
-                                    .font(.title2.weight(.semibold))
-                                    .frame(width: diameter, height: diameter)
-                                    .background(Theme.surface, in: Circle())
-                                    .overlay { Circle().strokeBorder(Theme.border, lineWidth: 1) }
-                                Text(HarborLocalization.text("Add profile")).font(.caption.weight(.semibold))
-                            }
-                            .frame(maxWidth: .infinity)
+                        Button { editing.toggle() } label: {
+                            Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"),
+                                  systemImage: editing ? "checkmark" : "pencil")
+                                .harborFont(.control)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: Theme.touchTarget)
+                                .harborControlSurface()
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("harbor.profiles.add")
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("harbor.profiles.manage")
+                        Spacer(minLength: 0)
                     }
-                    Button { editing.toggle() } label: {
-                        Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
-                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget)
-                            .harborControlSurface()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("harbor.profiles.manage")
-                }
-                .padding(.horizontal, Theme.contentPadding)
-                .padding(.top, 24)
-                .padding(.bottom, 28)
-                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 332)
-                .frame(maxWidth: .infinity)
-                .opacity(entered ? 1 : 0)
-                .scaleEffect(entered ? 1 : 0.98)
-                .onAppear {
-                    guard !entered else { return }
-                    if reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled {
-                        entered = true
-                    } else {
-                        withAnimation(.easeOut(duration: 0.22)) { entered = true }
+                    .padding(.horizontal, Theme.contentPadding)
+                    .padding(.top, 24)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 430)
+                    .frame(minHeight: onSelection == nil ? 0 : geometry.size.height)
+                    .frame(maxWidth: .infinity)
+                    .opacity(entered ? 1 : 0)
+                    .scaleEffect(entered ? 1 : 0.98)
+                    .onAppear {
+                        guard !entered else { return }
+                        if reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled {
+                            entered = true
+                        } else {
+                            withAnimation(.easeOut(duration: 0.22)) { entered = true }
+                        }
                     }
                 }
+                .scrollIndicators(.hidden)
+                .background(Color.black)
+                .foregroundStyle(.white)
             }
-            .background(Color.black)
-            .foregroundStyle(.white)
             .navigationTitle(HarborLocalization.text("Profiles"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(onSelection == nil ? .visible : .hidden, for: .navigationBar)
@@ -178,29 +198,38 @@ struct HarborProfilesSheet: View {
     }
 
     private func tile(_ profile: HarborProfile) -> some View {
-        VStack(spacing: 8) {
-            ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol)
+        let selected = profile.id == profiles.activeID
+        let kind = profile.contentKind ?? .cinema
+        return VStack(spacing: 7) {
+            ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol == "person.fill" ? kind.profileIcon : profile.symbol)
                 .frame(width: diameter, height: diameter)
                 .background(profile.tileColor, in: Circle())
                 .clipShape(Circle())
-                .overlay {
-                    Circle().strokeBorder(profile.id == profiles.activeID ? .white : Theme.border, lineWidth: 1)
+                .overlay { Circle().strokeBorder(selected ? Color.white : Theme.border, lineWidth: selected ? 2 : 1) }
+                .overlay(alignment: .bottomTrailing) {
+                    if editing || selected {
+                        Image(systemName: editing ? "pencil" : "checkmark")
+                            .font(.caption.weight(.bold))
+                            .frame(width: 28, height: 28)
+                            .background(selected ? Theme.accent : Theme.surfaceRaised, in: Circle())
+                            .foregroundStyle(selected ? .black : .white)
+                    }
                 }
                 .accessibilityHidden(true)
             Text(profile.displayTitle)
-                .font(.caption.weight(.semibold))
-                .lineLimit(2)
+                .harborFont(.headline)
                 .multilineTextAlignment(.center)
-            Image(systemName: editing ? "pencil.circle" : "checkmark.circle.fill")
-                .font(.caption)
-                .opacity(editing || profile.id == profiles.activeID ? 1 : 0)
-                .accessibilityHidden(true)
+            Text(HarborLocalization.text(kind.title))
+                .harborFont(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
     }
+
 }
 
-private struct HarborProfileEditor: View {
+struct HarborProfileEditor: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool

@@ -47,7 +47,7 @@ struct DetailHeroView: View {
 
                     if let story {
                         Text(story)
-                            .font(.subheadline)
+                            .harborFont(.secondary)
                             .foregroundColor(.white.opacity(0.72))
                             .lineLimit(3)
                             .frame(maxWidth: 340, alignment: .leading)
@@ -89,7 +89,7 @@ struct DetailHeroView: View {
             metadataBadges
             if let genres = meta.genres, !genres.isEmpty {
                 Text(genres.prefix(3).map { HarborLocalization.text($0) }.joined(separator: " · "))
-                    .font(.subheadline)
+                    .harborFont(.secondary)
                     .foregroundStyle(Theme.textSecondary)
             }
         }

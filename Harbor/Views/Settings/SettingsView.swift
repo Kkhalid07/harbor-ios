@@ -2,81 +2,106 @@ import SwiftUI
 import UIKit
 
 private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
-    case account, addons, player, subtitles, appearance, metadata, debrid, storage, privacy, diagnostics, about
+    case account, playback, languages, sources, appearance, notifications, system, help, updates
 
     var id: String { rawValue }
 
-    var label: (String, String) {
+    var label: (title: String, icon: String) {
         switch self {
-        case .account: return ("Account and profiles", "person.crop.circle")
-        case .addons: return ("Addons", "puzzlepiece.extension")
+        case .account: return ("Account and setup", "person.crop.circle")
+        case .playback: return ("Playback Options", "play.rectangle")
+        case .languages: return ("Languages", "globe")
+        case .sources: return ("Sources and library", "books.vertical")
+        case .appearance: return ("Appearance", "paintbrush")
+        case .notifications: return ("Notifications", "bell")
+        case .system: return ("System", "gearshape")
+        case .help: return ("Help and about", "info.circle")
+        case .updates: return ("Updates and backup", "arrow.clockwise")
+        }
+    }
+}
+
+private enum SettingsPage: String, Hashable {
+    case stremio, player, subtitles, addons, metadata, content, debrid, library, storage, privacy, diagnostics, about
+
+    var label: (title: String, icon: String) {
+        switch self {
+        case .stremio: return ("Stremio account", "person.crop.circle")
         case .player: return ("Playback Options", "play.rectangle")
         case .subtitles: return ("Subtitles", "captions.bubble")
-        case .appearance: return ("Appearance", "paintbrush")
+        case .addons: return ("Addons", "puzzlepiece.extension")
         case .metadata: return ("Metadata providers", "film.stack")
+        case .content: return ("Content preferences", "slider.horizontal.3")
         case .debrid: return ("Streaming & Debrid", "wand.and.stars")
+        case .library: return ("Library", "books.vertical")
         case .storage: return ("Performance and storage", "internaldrive")
         case .privacy: return ("Privacy", "hand.raised")
         case .diagnostics: return ("Diagnostics", "waveform.path.ecg")
         case .about: return ("About", "info.circle")
         }
     }
+
+    var accessibilityID: String {
+        self == .metadata ? "harbor.settings.metadataProviders" : "harbor.settings.section." + rawValue
+    }
 }
 
 struct SettingsView: View {
+    @Binding var path: NavigationPath
     var backControl: AnyView? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.harborTabReselect) private var tabReselect
-    @State private var path = NavigationPath()
+
+    private var canConfigureMetadata: Bool {
+        !profiles.active.enabledKinds.isDisjoint(with: [.cinema, .anime])
+    }
+
+    private var canPlayVideo: Bool {
+        !profiles.active.enabledKinds.isDisjoint(with: [.cinema, .anime, .live])
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         HarborPageHeader(title: HarborLocalization.text("Settings"))
                             .accessibilityIdentifier("harbor.settings.header")
                         Spacer(minLength: 8)
                         backControl
                     }
-                    HStack(spacing: 12) {
-                        ProfileAvatar(link: profiles.active.avatarLink, symbol: profiles.active.symbol)
-                            .frame(width: 40, height: 40)
-                        Text(profiles.active.displayTitle).font(.headline)
-                    }
                     VStack(spacing: 0) {
-                        ForEach(SettingsCategory.allCases) { category in
+                        ForEach(SettingsCategory.allCases.filter { $0 != .playback || canPlayVideo }) { category in
                             NavigationLink(value: category) {
-                                HStack {
-                                    Label(HarborLocalization.text(category.label.0), systemImage: category.label.1)
-                                        .harborFont(.control)
-                                    Spacer()
-                                    Image(systemName: "chevron.forward").font(.caption)
-                                }
-                                .padding(.vertical, 13)
-                                .padding(.horizontal, 12)
-                                .contentShape(Rectangle())
+                                SettingsRow(title: category.label.title, icon: category.label.icon)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier(category == .metadata
-                                ? "harbor.settings.metadataProviders" : "harbor.settings.section." + category.id)
-                            if category != .about { Divider() }
+                            .accessibilityIdentifier("harbor.settings.category." + category.id)
+                            if category != .updates { Divider().padding(.leading, 54) }
                         }
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
                 .id("harbor-tab-start")
             }
             .scrollIndicators(.hidden)
-            .background(Color.black)
+            .background(Theme.background)
             .modifier(HarborTabScrollTop())
             .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: SettingsCategory.self) { category in
-                destination(category)
-                    .navigationTitle(HarborLocalization.text(category.label.0))
+                categoryPage(category)
+                    .navigationTitle(HarborLocalization.text(category.label.title))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+            }
+            .navigationDestination(for: SettingsPage.self) { page in
+                leafPage(page)
+                    .navigationTitle(HarborLocalization.text(page.label.title))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar(.visible, for: .navigationBar)
             }
@@ -87,20 +112,86 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private func destination(_ category: SettingsCategory) -> some View {
+    private func categoryPage(_ category: SettingsCategory) -> some View {
         switch category {
-        case .account: AccountSettingsPage()
-        case .addons: AddonsView()
+        case .account:
+            AccountSetupPage()
+        case .playback:
+            SettingsList {
+                pageLink(.player)
+                pageLink(.debrid)
+            }
+        case .languages:
+            SettingsList {
+                HarborLanguagePicker().accessibilityIdentifier("harbor.settings.interfaceLanguage")
+                if canPlayVideo { pageLink(.subtitles) }
+            }
+        case .sources:
+            SettingsList {
+                pageLink(.addons)
+                if canConfigureMetadata { pageLink(.metadata) }
+                if ProfileConfiguration.supports(profiles.active) { pageLink(.content) }
+                pageLink(.library)
+            }
+        case .appearance:
+            AppearanceSettingsPage()
+        case .notifications:
+            SettingsList {
+                Text(HarborLocalization.text("Harbor does not send notifications yet."))
+                    .foregroundStyle(.secondary)
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link(destination: url) {
+                        Label(HarborLocalization.text("Open iOS settings"), systemImage: "gearshape")
+                    }
+                }
+            }
+        case .system:
+            SettingsList {
+                pageLink(.storage)
+                pageLink(.privacy)
+                pageLink(.diagnostics)
+            }
+        case .help:
+            SettingsList {
+                pageLink(.about)
+                Link(destination: URL(string: "https://github.com/Kkhalid07/harbor-ios/issues")!) {
+                    Label(HarborLocalization.text("Report an issue"), systemImage: "questionmark.circle")
+                }
+            }
+        case .updates:
+            SettingsList {
+                Link(destination: URL(string: "https://github.com/Kkhalid07/harbor-ios/releases")!) {
+                    Label(HarborLocalization.text("Version history"), systemImage: "arrow.clockwise")
+                }
+                Text(HarborLocalization.text("Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device."))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func pageLink(_ page: SettingsPage) -> some View {
+        NavigationLink(value: page) {
+            SettingsRow(title: page.label.title, icon: page.label.icon, showsChevron: false)
+        }
+        .accessibilityIdentifier(page.accessibilityID)
+    }
+
+    @ViewBuilder
+    private func leafPage(_ page: SettingsPage) -> some View {
+        switch page {
+        case .stremio: AccountSettingsPage()
         case .player: PlaybackPreferencesPage(subtitles: false)
         case .subtitles: PlaybackPreferencesPage(subtitles: true)
-        case .appearance: AppearanceSettingsPage()
+        case .addons: AddonsView()
         case .metadata:
             if ProfileConfiguration.supports(profiles.active) {
-                ProfileExperienceSettings(profile: profiles.active)
+                ProfileExperienceSettings(profile: profiles.active, section: .providers)
             } else {
                 MetadataSettingsPage()
             }
+        case .content: ProfileExperienceSettings(profile: profiles.active, section: .content)
         case .debrid: DebridSetupView()
+        case .library: LibrarySettingsPage()
         case .storage: SettingsStoragePage()
         case .privacy: PrivacySettingsPage()
         case .diagnostics:
@@ -121,6 +212,90 @@ struct SettingsView: View {
                 Link(HarborLocalization.text("Harbor uses the TMDB API and is not endorsed or certified by TMDB."),
                      destination: URL(string: "https://www.themoviedb.org")!)
             }
+        }
+    }
+}
+
+private struct SettingsRowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct SettingsRow: View {
+    let title: String
+    let icon: String
+    var showsChevron = true
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.body.weight(.medium))
+                .frame(width: 28)
+                .foregroundStyle(Theme.textSecondary)
+                .accessibilityHidden(true)
+            Text(HarborLocalization.text(title)).harborFont(.control)
+            Spacer(minLength: 8)
+            if showsChevron { SettingsRowChevron() }
+        }
+        .frame(minHeight: 48)
+        .padding(.horizontal, 14)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct AccountSetupPage: View {
+    @ObservedObject private var profiles = HarborProfiles.shared
+    @State private var editProfile = false
+    @State private var chooseProfiles = false
+
+    var body: some View {
+        SettingsList {
+            Button { editProfile = true } label: {
+                SettingsRow(title: "Your profile", icon: "person.crop.circle", showsChevron: false)
+            }
+            .accessibilityIdentifier("harbor.settings.yourProfile")
+            Button { chooseProfiles = true } label: {
+                SettingsRow(title: "Profiles", icon: "person.2", showsChevron: false)
+            }
+            .accessibilityIdentifier("harbor.settings.manageProfiles")
+            NavigationLink(value: SettingsPage.stremio) {
+                SettingsRow(title: "Stremio account", icon: "person.badge.key", showsChevron: false)
+            }
+            .accessibilityIdentifier(SettingsPage.stremio.accessibilityID)
+        }
+        .sheet(isPresented: $editProfile) {
+            HarborProfileEditor(profile: profiles.active) { _ in }
+        }
+        .sheet(isPresented: $chooseProfiles) {
+            HarborProfilesSheet()
+        }
+    }
+}
+
+private struct LibrarySettingsPage: View {
+    @ObservedObject private var auth = AuthStore.shared
+    @ObservedObject private var library = LibraryStore.shared
+    @State private var syncTask: Task<Void, Never>?
+
+    var body: some View {
+        SettingsList {
+            Button(HarborLocalization.text("Refresh library")) {
+                guard let key = auth.authKey, syncTask == nil else { return }
+                syncTask = Task {
+                    await library.refresh(authKey: key, force: true)
+                    if !Task.isCancelled { syncTask = nil }
+                }
+            }
+            .disabled(auth.authKey == nil || syncTask != nil)
+            if let message = library.errorMessage { Text(message).foregroundStyle(.secondary) }
+        }
+        .onDisappear {
+            syncTask?.cancel()
+            syncTask = nil
         }
     }
 }
@@ -152,7 +327,6 @@ private struct AccountSettingsPage: View {
             } else {
                 Text(HarborLocalization.text("Not signed in"))
             }
-            HarborProfileButton()
         }
         .confirmationDialog(HarborLocalization.text("Sign out of Stremio?"), isPresented: $confirmSignOut) {
             Button(HarborLocalization.text("Sign Out"), role: .destructive) { auth.signOut() }
@@ -212,45 +386,14 @@ private struct PlaybackPreferencesPage: View {
 }
 
 private struct AppearanceSettingsPage: View {
-    @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
-    @AppStorage(HarborTypography.preferenceKey) private var fontName = ""
-    @Environment(\.harborFontName) private var activeFontName
-    @State private var fontPicker = false
-    @State private var launchPreviewMessage: String?
 
     var body: some View {
         SettingsList {
-            HarborLanguagePicker()
-            LabeledRow(label: HarborLocalization.text("App font"),
-                       value: activeFontName ?? HarborLocalization.text("System font"))
-            Button(HarborLocalization.text("Choose installed font")) { fontPicker = true }
-                .accessibilityIdentifier("harbor.settings.chooseFont")
-            if !fontName.isEmpty {
-                Button(HarborLocalization.text("Use system font")) { fontName = "" }
-            }
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
             Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
                 .disabled(reducedEffects)
-            Toggle(HarborLocalization.text("Startup sound"), isOn: $launchSound)
-                .accessibilityIdentifier("harbor.settings.launchSound")
-            Button(HarborLocalization.text("Preview opening sound")) {
-                Task {
-                    switch await HarborLaunchSound.playIfAppropriate() {
-                    case .started: launchPreviewMessage = nil
-                    case .otherAudio: launchPreviewMessage = "Other audio is playing."
-                    case .unavailable: launchPreviewMessage = "The opening sound could not be played."
-                    }
-                }
-            }
-            if let launchPreviewMessage { Text(HarborLocalization.text(launchPreviewMessage)) }
-        }
-        .sheet(isPresented: $fontPicker) {
-            HarborInstalledFontPicker { name in
-                if let name { fontName = name }
-                fontPicker = false
-            }
         }
     }
 }

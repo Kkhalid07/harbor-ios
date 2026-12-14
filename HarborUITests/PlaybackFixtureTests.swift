@@ -66,9 +66,15 @@ final class PlaybackFixtureTests: XCTestCase {
     }
 
     private func sampleGreenPatch(in screenshot: XCUIScreenshot) throws -> (rendered: Bool, pixel: [UInt8]) {
-        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let screenshotImage = screenshot.image
+        let upright = screenshotImage.imageOrientation == .up ? screenshotImage :
+            UIGraphicsImageRenderer(size: screenshotImage.size).image { _ in
+                screenshotImage.draw(in: CGRect(origin: .zero, size: screenshotImage.size))
+            }
+        let image = try XCTUnwrap(upright.cgImage)
+        let shortSide = min(image.width, image.height)
         let videoPatch = CGRect(x: CGFloat(image.width / 2 - 10),
-                                y: CGFloat(image.height / 2 - image.width / 7),
+                                y: CGFloat(image.height / 2 - shortSide / 7),
                                 width: 20, height: 20)
         let patch = try XCTUnwrap(image.cropping(to: videoPatch))
         var pixel = [UInt8](repeating: 0, count: 4)

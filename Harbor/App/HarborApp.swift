@@ -2,6 +2,10 @@ import SwiftUI
 import UIKit
 
 final class HarborAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        HarborOrientation.supported(for: window?.windowScene)
+    }
+
     func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
         PerformanceDiagnostics.shared.noteMemoryWarning()
         Task { await ArtworkLoader.shared.purgeMemory() }
@@ -21,7 +25,6 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
 struct HarborApp: App {
     @UIApplicationDelegateAdaptor(HarborAppDelegate.self) private var appDelegate
 
-    @AppStorage(HarborTypography.preferenceKey) private var fontName = ""
     @AppStorage(HarborLanguage.preferenceKey) private var language: HarborLanguage = .system
 
     var body: some Scene {
@@ -41,8 +44,14 @@ struct HarborApp: App {
                 .environment(\.layoutDirection, language.layoutDirection)
                 .background(HarborKeyboardDismissal().allowsHitTesting(false))
                 .modifier(HarborLaunchOverlay())
-                .environment(\.harborFontName, HarborTypography.usableName(fontName))
+                .harborFont(.body)
+                .environment(\.harborArabicFonts, HarborTypography.arabicFonts(for: language.resolved()))
                 .preferredColorScheme(.dark)
+                .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { notification in
+                    if let scene = notification.object as? UIWindowScene {
+                        HarborOrientation.requestCurrentPolicy(in: scene)
+                    }
+                }
         }
     }
 }

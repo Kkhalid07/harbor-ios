@@ -22,9 +22,12 @@ enum HarborFixture {
 
     static func navigationRails(anime: Bool) -> [Rail] {
         guard !ProcessInfo.processInfo.arguments.contains("-HarborNavigationEmpty") else { return [] }
-        return (0..<10).map { rail in
+        let shortCatalog = ProcessInfo.processInfo.arguments.contains("-HarborNavigationShort")
+        let railCount = shortCatalog ? 2 : 10
+        let titlesPerRail = shortCatalog ? 15 : 24
+        return (0..<railCount).map { rail in
             let type = rail.isMultiple(of: 2) ? "movie" : "series"
-            let items = (0..<24).map { index in
+            let items = (0..<titlesPerRail).map { index in
                 let id = "navigation-\(rail)-\(index)"
                 return Meta(id: id, type: type, name: "Harbor \(anime ? "Anime" : "Cinema") \(rail + 1).\(index + 1)",
                             poster: nil, background: nil, logo: nil, description: nil, releaseInfo: nil,
@@ -170,6 +173,7 @@ enum HarborFixture {
 struct HarborFixtureView: View {
     let route: String
     @State private var clip: URL?
+    @State private var previewPresented = false
     @State private var request: StreamPlaybackRequest?
     @State private var failure: String?
 
@@ -183,8 +187,9 @@ struct HarborFixtureView: View {
             NavigationStack { StreamsSheet(target: HarborFixture.target) }
         case "player":
             Group {
-                if let clip {
-                    PlayerScreen(streamURL: clip, title: HarborFixture.target.title, target: HarborFixture.target)
+                if clip != nil {
+                    Button(HarborLocalization.text("Play")) { previewPresented = true }
+                        .accessibilityIdentifier("harbor.fixture.openPlayer")
                 } else if let failure {
                     Text(failure)
                 } else {
@@ -193,8 +198,19 @@ struct HarborFixtureView: View {
             }
             .task {
                 guard clip == nil else { return }
-                do { clip = try await HarborFixture.video() }
-                catch { if !Task.isCancelled { failure = error.localizedDescription } }
+                do {
+                    let rendered = try await HarborFixture.video()
+                    guard !Task.isCancelled else { return }
+                    clip = rendered
+                    previewPresented = true
+                } catch {
+                    if !Task.isCancelled { failure = error.localizedDescription }
+                }
+            }
+            .fullScreenCover(isPresented: $previewPresented) {
+                if let clip {
+                    PlayerScreen(streamURL: clip, title: HarborFixture.target.title, target: HarborFixture.target)
+                }
             }
         case "mp4", "mkv", "hls", "dash":
             Group {

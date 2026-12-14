@@ -22,7 +22,9 @@ final class ProfileQuickSetupUITests: XCTestCase {
         XCTAssertFalse(arabicAnime.descendants(matching: .any)["harbor.provider.card.anilist"].exists)
         arabicAnime.buttons["harbor.quickSetup.later"].tap()
         XCTAssertTrue(arabicAnime.buttons["harbor.profiles.add"].waitForExistence(timeout: 6))
-        let tile = arabicAnime.buttons.containing(.staticText, identifier: name).firstMatch
+        let tile = arabicAnime.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "harbor.profiles.tile.", name
+        )).firstMatch
         for _ in 0..<6 where !tile.isHittable { arabicAnime.swipeUp() }
         XCTAssertTrue(tile.isHittable)
         tile.press(forDuration: 1.0)
