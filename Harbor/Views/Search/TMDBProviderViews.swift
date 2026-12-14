@@ -11,6 +11,13 @@ struct TMDBStreamingProvidersRow: View {
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @State private var logos: [Int: URL] = [:]
     @State private var resolvedRegion: String?
+    @State private var rowVisible = false
+    @State private var visibleProviders = Set<String>()
+
+    private var animatedProvider: String? {
+        guard rowVisible else { return nil }
+        return providers.first { visibleProviders.contains($0.id) }?.id
+    }
 
     private var padding: CGFloat { horizontalSizeClass == .regular ? 28 : 16 }
 
@@ -32,16 +39,21 @@ struct TMDBStreamingProvidersRow: View {
                             TMDBProviderCard(
                                 provider: provider,
                                 logo: provider.providerIDs.compactMap { logos[$0] }.first,
-                                apiKey: settings.apiKey, region: region, animeOnly: animeOnly,
-                                animatesBackdrop: provider.id == providers.first?.id
+                                animatesLight: provider.id == animatedProvider
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("harbor.provider.\(provider.id)")
+                        .modifier(ProviderCardVisibility { visible in
+                            if visible { visibleProviders.insert(provider.id) }
+                            else { visibleProviders.remove(provider.id) }
+                        })
                     }
                 }
                 .padding(.horizontal, padding)
             }
         }
+        .modifier(ProviderCardVisibility { rowVisible = $0 })
         .environment(\.harborTabActive, mayLoadArtwork)
         .task(id: [String(mayLoadArtwork), settings.apiKey, region]) {
             guard mayLoadArtwork, settings.hasAPIKey, resolvedRegion != region else { return }
@@ -58,41 +70,44 @@ struct TMDBStreamingProvidersRow: View {
     }
 }
 
+private struct ProviderCardVisibility: ViewModifier {
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollVisibilityChange(threshold: 0.6, changed)
+        } else {
+            content.onAppear { changed(true) }.onDisappear { changed(false) }
+        }
+    }
+}
+
 private struct TMDBProviderCard: View {
     let provider: TMDBStreamingProvider
     let logo: URL?
-    let apiKey: String
-    let region: String
-    var animeOnly = false
-    /// Only the leading card runs the slow backdrop drift; several concurrent
-    /// continuous animations used to compete for main-thread and GPU time.
-    var animatesBackdrop = false
+    let animatesLight: Bool
     @Environment(\.harborTabActive) private var active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var playback = HarborPlaybackActivity.shared
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
-    @State private var backdrop: URL?
-    @State private var zoom = false
-    @State private var visible = false
-    @State private var loadedRegion: String?
+    @State private var illuminated = false
 
     private var accent: Color { Color(harborHex: provider.tintHex) }
-
     private var mayAnimate: Bool {
-        animatesBackdrop && visible && active && scenePhase == .active
-            && !reduceMotion && !lowPower && !playback.isPlaying && !reducedEffects && animateCards
+        animatesLight && active && !reduceMotion && !reduceTransparency && !lowPower
+            && !reducedEffects && animateCards
     }
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        HarborArtwork(url: logo, pointLimit: 70) { phase in
+        let shape = RoundedRectangle(cornerRadius: 18)
+        HarborArtwork(url: logo, pointLimit: 76) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFit()
-                    .frame(width: 58, height: 58)
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Text(provider.name)
                     .font(.headline)
@@ -101,68 +116,52 @@ private struct TMDBProviderCard: View {
             }
         }
         .foregroundStyle(.white)
-        .frame(width: horizontalSizeClass == .regular ? 230 : 176,
-               height: horizontalSizeClass == .regular ? 129 : 99)
+        .frame(width: horizontalSizeClass == .regular ? 232 : 176,
+               height: horizontalSizeClass == .regular ? 130 : 99)
         .background {
-            GeometryReader { geometry in
+            if reduceTransparency {
+                Theme.surface
+            } else {
                 ZStack {
-                    Theme.surface
-                    HarborArtwork(url: backdrop, pointLimit: 260) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() }
-                    }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .scaleEffect(zoom ? 1.09 : 1)
-                    LinearGradient(
-                        colors: [.black.opacity(0.7), .black.opacity(0.28), .black.opacity(0.85)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                    RadialGradient(
-                        colors: [accent.opacity(0.55), accent.opacity(0.12), .clear],
-                        center: zoom ? .bottomTrailing : .topLeading,
-                        startRadius: 0, endRadius: geometry.size.width * 0.85
-                    )
+                    Color(harborHex: "111114")
+                    LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.7)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    RadialGradient(colors: [accent.opacity(0.54), accent.opacity(0.13), .clear],
+                                   center: .bottomTrailing, startRadius: 2, endRadius: 144)
+                    LinearGradient(colors: [.clear, accent.opacity(0.20), .white.opacity(0.12), .clear],
+                                   startPoint: .bottomLeading, endPoint: .topTrailing)
+                        .scaleEffect(x: 0.7, y: 1)
+                        .offset(x: illuminated ? 46 : -46)
+                        .opacity(illuminated ? 0.9 : 0.35)
                 }
-                .clipped()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
-        .onAppear { visible = true }
-        .onDisappear { visible = false; zoom = false }
-        .task(id: [region, String(active), String(apiKey.isEmpty), String(animeOnly)]) {
-            guard active, !apiKey.isEmpty, loadedRegion != region else { return }
-            do {
-                let image = try await TMDBClient.shared.serviceBackdrop(
-                    apiKey: apiKey, provider: provider, region: region, animeOnly: animeOnly
-                )
-                guard !Task.isCancelled else { return }
-                withAnimation(mayAnimate ? .easeOut(duration: 0.35) : nil) { backdrop = image }
-                loadedRegion = region
-            } catch {
-                // A failed request can retry on the next activation.
-            }
-        }
-        .task(id: mayAnimate && backdrop != nil) {
-            zoom = false
-            guard mayAnimate else { return }
-            withAnimation(.easeInOut(duration: 9)) { zoom = true }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .clipShape(shape)
         .overlay {
-            RoundedRectangle(cornerRadius: 18).strokeBorder(
-                LinearGradient(colors: [accent.opacity(0.9), .white.opacity(0.13), accent.opacity(0.72)],
-                               startPoint: zoom ? .bottomTrailing : .topLeading,
-                               endPoint: zoom ? .topLeading : .bottomTrailing),
-                lineWidth: 1
+            shape.strokeBorder(
+                LinearGradient(colors: [accent.opacity(0.74), .white.opacity(0.12), accent.opacity(0.63)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1
             )
             .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .accessibilityLabel(provider.name)
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .task(id: mayAnimate) {
+            guard mayAnimate else {
+                illuminated = false
+                return
+            }
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 3.8)) { illuminated.toggle() }
+                do { try await Task.sleep(nanoseconds: 3_800_000_000) }
+                catch { return }
+            }
+        }
     }
 }
-
 struct TMDBGenreRow: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -182,6 +181,11 @@ struct TMDBGenreRow: View {
                             genreTile(genre)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("harbor.provider.\(provider.id)")
+                        .modifier(ProviderCardVisibility { visible in
+                            if visible { visibleProviders.insert(provider.id) }
+                            else { visibleProviders.remove(provider.id) }
+                        })
                     }
                 }
                 .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 16)
