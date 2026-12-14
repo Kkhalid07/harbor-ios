@@ -47,6 +47,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
+        openSection("diagnostics", app: app)
         let link = app.descendants(matching: .any)["harbor.settings.performanceDiagnostics"]
         for _ in 0..<8 where !link.exists {
             app.swipeUp()
@@ -142,6 +143,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 12))
         settings.tap()
 
+        openSection("diagnostics", app: diagnosticsApp)
         let playback = diagnosticsApp.descendants(matching: .any)["harbor.settings.playbackDiagnostics"]
         for _ in 0..<10 where !playback.exists { diagnosticsApp.swipeUp() }
         XCTAssertTrue(playback.waitForExistence(timeout: 5))
@@ -151,6 +153,39 @@ final class PerformanceNavigationUITests: XCTestCase {
 
     /// Resolves a tab control for the current idiom: the compact floating bar
     /// on iPhone or the sidebar on iPad.
+    func testSettingsSectionsGallery() {
+        for language in ["ar", "en"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", language]
+            app.launch()
+            let settings = navigationButton("settings", app: app)
+            XCTAssertTrue(settings.waitForExistence(timeout: 12))
+            settings.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
+            capture("\(language)-Settings-Index", app: app)
+            for category in ["account", "addons", "player", "subtitles", "appearance", "metadata",
+                             "debrid", "storage", "privacy", "diagnostics", "about"] {
+                openSection(category, app: app)
+                let nav = app.navigationBars.firstMatch
+                XCTAssertTrue(nav.waitForExistence(timeout: 5), category)
+                capture("\(language)-Settings-\(category)", app: app)
+                let back = nav.buttons.firstMatch
+                XCTAssertTrue(back.exists, category)
+                back.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
+            }
+            app.terminate()
+        }
+    }
+
+    private func openSection(_ id: String, app: XCUIApplication) {
+        let identifier = id == "metadata" ? "harbor.settings.metadataProviders" : "harbor.settings.section." + id
+        let link = app.descendants(matching: .any)[identifier].firstMatch
+        for _ in 0..<8 where !link.isHittable { app.swipeUp() }
+        XCTAssertTrue(link.isHittable, identifier)
+        if link.isHittable { link.tap() }
+    }
+
     private func navigationButton(_ name: String, app: XCUIApplication) -> XCUIElement {
         let compact = app.buttons["harbor.tab.\(name)"]
         if compact.waitForExistence(timeout: 2) { return compact }

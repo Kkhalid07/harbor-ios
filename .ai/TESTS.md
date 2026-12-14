@@ -1,3 +1,6 @@
+## Cover settings category navigation and localize the new controls
+عُدّلت اختبارات الوصول للتشخيصات وفق الفهرس الجديد، وأضيف معرض لقطات الصفحات بالعربية والإنجليزية للاستخدام عند البناء اليدوي. لم يشغل أي اختبار أو محاكٍ ولم تُنتج لقطات. حافظة المرفق تحتوي الملف النصي وحده.
+
 ## Use discoverable installed fonts and expose profile addon controls
 يبحث Typography عبر UIFont عن عائلة ثمانية Sans المتاحة ويستخدم أسماء PostScript التي يعيدها النظام مع Dynamic Type، وإلا يعرض خط النظام. لم تُضمّن ملفات أو تُرفع. لا يوجد جهاز عليه الخط للتحقق. واجهة الإضافات تعرض التفعيل عبر Toggle والاستيراد الصريح من الحساب.
 
