@@ -16,7 +16,13 @@ final class TMDBCatalogStore: ObservableObject {
     private var animeRequestID = UUID()
 
     func loadAnime(apiKey: String, region: String, force: Bool = false) async {
-        guard !apiKey.isEmpty, !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return }
+        guard !apiKey.isEmpty else {
+            animeRequestID = UUID()
+            animeSignature = nil
+            if !animeTitles.isEmpty { animeTitles = [] }
+            return
+        }
         let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
         guard force || animeSignature != signature else { return }
         let token = UUID()
@@ -28,7 +34,8 @@ final class TMDBCatalogStore: ObservableObject {
                                               endpoint: .discover(.series), parameters: parameters)
         async let movies = client.collection(apiKey: apiKey, definition: movie, region: region)
         async let shows = client.collection(apiKey: apiKey, definition: series, region: region)
-        let (movieResults, seriesResults) = await ((try? movies), (try? shows))
+        let movieResults = try? await movies
+        let seriesResults = try? await shows
         guard !Task.isCancelled, animeRequestID == token,
               movieResults != nil || seriesResults != nil else { return }
         let movieTitles = movieResults ?? animeTitles.filter { $0.type == "movie" }

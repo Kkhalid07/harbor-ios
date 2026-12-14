@@ -2,6 +2,7 @@ import Foundation
 
 enum StreamPlaybackIssue: Error, Equatable {
     case missingDirectURL
+    case torrentEngineRequired
     case unsupportedSource
     case invalidURL
     case unsupportedHeaders
@@ -9,6 +10,7 @@ enum StreamPlaybackIssue: Error, Equatable {
     var title: String {
         switch self {
         case .missingDirectURL: return HarborLocalization.text("This source has no direct video link.")
+        case .torrentEngineRequired: return HarborLocalization.text("This torrent needs a P2P engine. Harbor currently plays direct video links.")
         case .unsupportedSource: return HarborLocalization.text("This source requires a different player or app.")
         case .invalidURL: return HarborLocalization.text("The source returned an invalid video link.")
         case .unsupportedHeaders: return HarborLocalization.text("This source requires request headers Harbor cannot send safely.")
@@ -26,7 +28,10 @@ struct StreamPlaybackRequest: Equatable {
         if stream.ytId != nil || stream.externalUrl != nil || stream.playerFrameUrl != nil {
             if stream.url == nil { return .failure(.unsupportedSource) }
         }
-        guard let raw = stream.url, !raw.isEmpty else { return .failure(.missingDirectURL) }
+        guard let raw = stream.url, !raw.isEmpty else {
+            return .failure(stream.infoHash?.isEmpty == false ? .torrentEngineRequired : .missingDirectURL)
+        }
+        if raw.lowercased().hasPrefix("magnet:") { return .failure(.torrentEngineRequired) }
         guard !raw.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               raw.range(of: "%(?![0-9A-Fa-f]{2})", options: .regularExpression) == nil,
               let url = URL(string: raw.replacingOccurrences(of: " ", with: "%20")),

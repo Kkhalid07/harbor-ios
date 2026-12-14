@@ -73,6 +73,10 @@ struct HomeView: View {
                                 : HarborLocalization.text("Connect TMDB or sign in to pull your installed addon catalogs.")
                         )
                         .frame(minHeight: 320)
+                        if animeOnly && !tmdbSettings.hasAPIKey {
+                            TMDBKeyPrompt(compact: true)
+                                .padding(.horizontal, horizontalPadding)
+                        }
                     } else {
                         if !content.continueWatching.isEmpty {
                             continueWatchingRow(content.continueWatching)

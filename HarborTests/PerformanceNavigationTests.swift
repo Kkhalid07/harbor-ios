@@ -112,6 +112,22 @@ final class PerformanceNavigationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAnimeCatalogUsesExplicitAnimeFiltersAndCachesSuccessfulLoad() async {
+        let client = CountingTMDBCollectionLoader()
+        let store = TMDBCatalogStore(client: client)
+        await store.loadAnime(apiKey: "key", region: "US")
+        await store.loadAnime(apiKey: "key", region: "US")
+        XCTAssertEqual(client.callCount, 2)
+        XCTAssertEqual(Set(client.collectionIDs), ["anime-movie", "anime-series"])
+        XCTAssertTrue(client.collectionParameters.allSatisfy {
+            $0["with_genres"] == "16" && $0["with_keywords"] == "210024"
+        })
+        XCTAssertTrue(store.homeTrending.isEmpty)
+        await store.loadAnime(apiKey: "", region: "US")
+        XCTAssertTrue(store.animeTitles.isEmpty)
+    }
+
     // MARK: - Duplicate and stale requests
 
     @MainActor
@@ -188,6 +204,19 @@ private actor AsyncGate {
 private final class CountingTMDBCollectionLoader: @unchecked Sendable, TMDBCollectionLoading {
     private let lock = NSLock()
     private var calls = 0
+    private var definitions: [TMDBCollectionDefinition] = []
+
+    var collectionIDs: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return definitions.map(\.id)
+    }
+
+    var collectionParameters: [[String: String]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return definitions.map(\.parameters)
+    }
 
     var callCount: Int {
         lock.lock()
@@ -197,11 +226,12 @@ private final class CountingTMDBCollectionLoader: @unchecked Sendable, TMDBColle
 
     func collection(
         apiKey _: String,
-        definition _: TMDBCollectionDefinition,
+        definition: TMDBCollectionDefinition,
         region: String
     ) async throws -> [Meta] {
         lock.lock()
         calls += 1
+        definitions.append(definition)
         lock.unlock()
         return [Self.meta(named: "\(region) result")]
     }
