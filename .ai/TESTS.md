@@ -1,3 +1,7 @@
+## Validate native torrent inputs and single HTTP byte ranges
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Preserve compatible anime catalog sources across browsing tabs
 
 اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.

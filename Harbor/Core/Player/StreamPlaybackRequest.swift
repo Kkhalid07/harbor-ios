@@ -29,9 +29,14 @@ struct StreamPlaybackRequest: Equatable {
             if stream.url == nil { return .failure(.unsupportedSource) }
         }
         guard let raw = stream.url, !raw.isEmpty else {
-            return .failure(stream.infoHash?.isEmpty == false ? .torrentEngineRequired : .missingDirectURL)
+                        if stream.infoHash?.isEmpty == false {
+                return .failure(TorrentSource.resolve(stream) == nil ? .invalidURL : .torrentEngineRequired)
+            }
+            return .failure(.missingDirectURL)
         }
-        if raw.lowercased().hasPrefix("magnet:") { return .failure(.torrentEngineRequired) }
+        if raw.lowercased().hasPrefix("magnet:") {
+            return .failure(TorrentSource.resolve(stream) == nil ? .invalidURL : .torrentEngineRequired)
+        }
         guard !raw.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               raw.range(of: "%(?![0-9A-Fa-f]{2})", options: .regularExpression) == nil,
               let url = URL(string: raw.replacingOccurrences(of: " ", with: "%20")),
