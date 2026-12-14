@@ -1,3 +1,9 @@
+## Read persisted library snapshots away from the main actor
+
+نُقل فتح JSON للمكتبة في refresh إلى مهمة خارج MainActor مع حارس جيل الملف ومنع استبدال طفرات أحدث. أضيفت عينات تحميل بيانات المتصفح والاكتشاف والمكتبة منفصلة عن زمن التخطيط وعن اختبارات الواجهة.
+
+الملفات: Harbor/Core/Stores/LibraryStore.swift, Harbor/Core/Support/PerformanceDiagnostics.swift, Harbor/Views/Search/HarborMediaBrowser.swift, Harbor/Views/Search/ProfileCatalogView.swift
+
 ## Keep anime episode identifiers through the detail route
 
 كانت EpisodeRow تستخدم series ثابتة حتى حين تعلن الإضافة نوع anime. يُعرض العمل وفق التصنيف المرئي وتحتفظ طلبات المصدر بنوع الإضافة ومعرّف الحلقة. أضيف اختبار بيانات واختبار واجهة يصل إلى تفاصيل الأنمي والحلقات باللغتين.

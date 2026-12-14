@@ -132,6 +132,7 @@ final class PerformanceDiagnostics: ObservableObject {
         homeLoadRecorded = false
         homeLoadStarted = nil
         homeLoadMilliseconds = nil
+        pageDataTimes.removeAll()
         // Keep an in-flight profile-open start: the picker records it in the
         // same tap that changes `activeID`, and this reset runs afterwards.
         profileOpenMilliseconds = nil
@@ -154,6 +155,11 @@ final class PerformanceDiagnostics: ObservableObject {
 
     private var latestNavigation: (id: String, selection: Int, layout: Int?)?
     private var homeModelInitializations = 0
+    private var pageDataTimes: [String: Int] = [:]
+
+    func recordPageData(id: String, started: TimeInterval) {
+        pageDataTimes[id] = Self.milliseconds(since: started)
+    }
 
     func noteHomeModelInitialization() {
         #if DEBUG
@@ -266,6 +272,9 @@ final class PerformanceDiagnostics: ObservableObject {
         #if DEBUG
         lines.append("Home models initialized: \(homeModelInitializations)")
         #endif
+        for id in pageDataTimes.keys.sorted() {
+            lines.append("Page data (\(id)): \(Self.optionalMilliseconds(pageDataTimes[id]))")
+        }
         lines.append(images.items > 0
             ? "Image cache: \(images.items) items, \(Self.bytes(UInt64(images.bytes))) (approximate)"
             : "Image cache: empty")

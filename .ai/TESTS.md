@@ -1,3 +1,7 @@
+## Read persisted library snapshots away from the main actor
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Keep anime episode identifiers through the detail route
 
 اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.

@@ -108,7 +108,11 @@ struct ProfileCatalogView: View {
             .task(id: [String(active), query]) {
                 guard active else { return }
                 if mode == .browse { PerformanceDiagnostics.shared.markHomeVisible() }
+                let started = ProcessInfo.processInfo.systemUptime
                 await load()
+                guard !Task.isCancelled, query.isEmpty else { return }
+                let key = mode == .library ? "library" : mode == .search ? "discover" : "profile-home"
+                PerformanceDiagnostics.shared.recordPageData(id: key, started: started)
             }
             .refreshable { await load() }
         }

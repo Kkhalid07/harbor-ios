@@ -140,9 +140,13 @@ struct HarborMediaBrowser: View {
             .navigationDestination(for: MetaNavigation.self) { DetailView(nav: $0) }
             .task(id: [String(active), settings.apiKey, region]) {
                 guard active else { return }
+                let started = ProcessInfo.processInfo.systemUptime
                 async let browse: Void = catalog.loadIfNeeded()
                 async let trending: Void = loadTrending()
                 _ = await (browse, trending)
+                if !Task.isCancelled {
+                    PerformanceDiagnostics.shared.recordPageData(id: kind.harborType, started: started)
+                }
             }
         }
     }

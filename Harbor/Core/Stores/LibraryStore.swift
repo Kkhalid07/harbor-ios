@@ -55,9 +55,13 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Sync
 
-    private func openLocalLibrary() -> String {
+    private var localLibraryKey: String {
         let account = AuthStore.shared.user?.id ?? "unverified"
-        let key = HarborProfiles.scoped("harbor.local-library.v1." + account)
+        return HarborProfiles.scoped("harbor.local-library.v1." + account)
+    }
+
+    private func openLocalLibrary() -> String {
+        let key = localLibraryKey
         if loadedKey != key {
             loadedKey = key
             items = UserDefaults.standard.data(forKey: key).flatMap {
@@ -75,7 +79,22 @@ final class LibraryStore: ObservableObject {
 
     func refresh(authKey: String, force: Bool = false) async {
         guard !Task.isCancelled, AuthStore.shared.authKey == authKey, AuthStore.shared.user != nil else { return }
-        let key = openLocalLibrary()
+        let key = localLibraryKey
+        let openingGeneration = AuthStore.shared.generation
+        if loadedKey != key {
+            let worker = Task.detached(priority: .userInitiated) {
+                UserDefaults.standard.data(forKey: key).flatMap {
+                    try? JSONDecoder().decode([LibraryItem].self, from: $0)
+                } ?? []
+            }
+            let snapshot = await worker.value
+            guard !Task.isCancelled, AuthStore.shared.generation == openingGeneration else { return }
+            // A mutation or another refresh may already have opened and updated this library.
+            if loadedKey != key {
+                loadedKey = key
+                items = snapshot
+            }
+        }
         let profile = HarborProfiles.shared.activeID
         let importKey = key + ".imported"
         if UserDefaults.standard.bool(forKey: importKey) || isLoading {
