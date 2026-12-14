@@ -141,6 +141,10 @@ private struct ProfileReaderView: View {
     @State private var document: Document?
     @State private var unavailable = false
     @ScaledMetric(relativeTo: .body) private var textSize = 17.0
+    @State private var horizontal = false
+    @State private var rightToLeft = false
+    @State private var zoom: CGFloat = 1
+    @State private var textScale = 1.0
 
     private enum Document { case text(String), image(UIImage) }
 
@@ -149,7 +153,7 @@ private struct ProfileReaderView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ScrollView(horizontal ? .horizontal : .vertical) {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(meta.videos ?? []) { video in
                     Button(video.displayTitle) {
@@ -169,8 +173,14 @@ private struct ProfileReaderView: View {
                     }
                 }
                 switch document {
-                case .text(let text): Text(text).font(.system(size: textSize))
-                case .image(let image): Image(uiImage: image).resizable().scaledToFit()
+                case .text(let text):
+                    Text(text).font(.system(size: textSize * textScale))
+                        .frame(idealWidth: horizontal ? 320 : nil)
+                case .image(let image):
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(idealWidth: 340 * zoom)
+                        .scaleEffect(zoom, anchor: .top)
+                        .gesture(MagnificationGesture().onChanged { zoom = min(max($0, 1), 3) })
                 case nil:
                     if unavailable { Text(HarborLocalization.text("Unsupported chapter format")) }
                 }
@@ -178,8 +188,19 @@ private struct ProfileReaderView: View {
             .padding()
         }
         .background(Color.black)
+        .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
         .navigationTitle(meta.name)
         .toolbar {
+            Menu {
+                Toggle(HarborLocalization.text("Horizontal reading"), isOn: $horizontal)
+                Toggle(HarborLocalization.text("Read right to left"), isOn: $rightToLeft)
+                if case .text = document {
+                    Button(HarborLocalization.text("Larger text")) { textScale = min(2, textScale + 0.15) }
+                    Button(HarborLocalization.text("Smaller text")) { textScale = max(0.8, textScale - 0.15) }
+                }
+            } label: {
+                Label(HarborLocalization.text("Reader options"), systemImage: "textformat.size")
+            }
             Button {
                 guard let key = AuthStore.shared.authKey else { return }
                 Task { await library.toggleBookmark(authKey: key, meta: meta) }
