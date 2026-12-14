@@ -1,6 +1,40 @@
 import XCTest
 
 final class PerformanceNavigationUITests: XCTestCase {
+    func testTabVisibilityWithEmptyAndPopulatedCatalogs() {
+        var measurements: [String] = []
+        for anime in [false, true] {
+            for empty in [true, false] {
+                let app = XCUIApplication()
+                app.launchArguments = ["-HarborUITestSignedIn", "-HarborNavigationData", "-harbor.language", "en"]
+                if anime { app.launchArguments.append("-HarborUITestAnimeProfile") }
+                if empty { app.launchArguments.append("-HarborNavigationEmpty") }
+                app.launch()
+                let home = app.descendants(matching: .any)[anime ? "harbor.home.anime" : "harbor.home.cinema"].firstMatch
+                XCTAssertTrue(home.waitForExistence(timeout: 12))
+                if !empty {
+                    let title = anime ? "Harbor Anime 1.1" : "Harbor Cinema 1.1"
+                    XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
+                }
+                let movies = navigationButton("movies", app: app)
+                let back = navigationButton("home", app: app)
+                for _ in 0..<3 {
+                    let start = ProcessInfo.processInfo.systemUptime
+                    movies.tap()
+                    XCTAssertTrue(app.descendants(matching: .any)["harbor.browser.movie"].firstMatch.waitForExistence(timeout: 5))
+                    measurements.append("anime=\(anime) empty=\(empty) movie tab visible: \(ProcessInfo.processInfo.systemUptime - start) s")
+                    back.tap()
+                    XCTAssertTrue(home.waitForExistence(timeout: 5))
+                }
+                app.terminate()
+            }
+        }
+        let attachment = XCTAttachment(string: measurements.joined(separator: "\n"))
+        attachment.name = "Navigation visibility (includes XCTest input and accessibility observation)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testSettingsReturnControlRestoresHomeAndTabBar() {
         let app = XCUIApplication()
         app.launchArguments = ["-HarborUITestSignedIn"]

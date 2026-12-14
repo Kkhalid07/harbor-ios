@@ -112,15 +112,26 @@ struct RootView: View {
     }
 }
 
+@MainActor
+private final class HarborTabModels: ObservableObject {
+    let catalog: HomeViewModel
+
+    init(animeOnly: Bool) {
+        catalog = HomeViewModel(animeOnly: animeOnly)
+    }
+}
+
 private struct HarborTabs: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @StateObject private var catalog: HomeViewModel
+    // Children observe the catalog individually. Its publications must not invalidate the tab shell.
+    @StateObject private var models: HarborTabModels
+    private var catalog: HomeViewModel { models.catalog }
     @Binding var selection: HarborTab
     init(selection: Binding<HarborTab>) {
         _selection = selection
-        _catalog = StateObject(wrappedValue: HomeViewModel(animeOnly: HarborProfiles.shared.active.enabledKinds == [.anime]))
+        _models = StateObject(wrappedValue: HarborTabModels(animeOnly: HarborProfiles.shared.active.enabledKinds == [.anime]))
     }
 
     @State private var opened: Set<HarborTab> = [.home]
@@ -156,6 +167,18 @@ private struct HarborTabs: View {
                             .allowsHitTesting(tab == selectedTab)
                             .accessibilityHidden(tab != selectedTab)
                             .zIndex(tab == selectedTab ? 1 : 0)
+                            .background {
+                                if tab == selectedTab {
+                                    GeometryReader { geometry in
+                                        Color.clear.onAppear {
+                                            guard geometry.size.width > 0 && geometry.size.height > 0 else { return }
+                                            PerformanceDiagnostics.shared.tabViewLaidOut(id: tab.id)
+                                        }
+                                    }
+                                    .accessibilityHidden(true)
+                                    .allowsHitTesting(false)
+                                }
+                            }
                     }
                 }
             }
@@ -171,7 +194,6 @@ private struct HarborTabs: View {
             await Task.yield()
             guard !Task.isCancelled, tab == selectedTab else { return }
             pruneOpened(keeping: tab)
-            PerformanceDiagnostics.shared.tabViewActivated(id: tab.id)
         }
     }
 
@@ -222,16 +244,17 @@ private struct HarborTabs: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             return
         }
+        PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
         opened.insert(tab)
         visitOrder.removeAll { $0 == tab }
         visitOrder.append(tab)
-        PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
         let crossesSettings = selectedTab == .settings || tab == .settings
         if crossesSettings && animatesNavigation {
             withAnimation(.easeInOut(duration: 0.26)) { selection = tab }
         } else {
             selection = tab
         }
+        PerformanceDiagnostics.shared.tabSelectionChanged(id: tab.id)
         UISelectionFeedbackGenerator().selectionChanged()
     }
 

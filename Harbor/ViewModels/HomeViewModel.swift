@@ -3,15 +3,22 @@ import Foundation
 
 @MainActor
 final class HomeViewModel: ObservableObject {
-    @Published private(set) var rails: [Rail] = []
+    @Published private(set) var rails: [Rail] = [] {
+        didSet { contentRevision &+= 1 }
+    }
+    private(set) var contentRevision = 0
     @Published private(set) var isLoading = false
 
     private let animeOnly: Bool
 
     init(animeOnly: Bool = false) {
         self.animeOnly = animeOnly
+        PerformanceDiagnostics.shared.noteHomeModelInitialization()
         #if DEBUG
-        if HarborFixture.usesGalleryData {
+        if HarborFixture.usesNavigationData {
+            rails = HarborFixture.navigationRails(anime: animeOnly)
+            loadedOnce = true
+        } else if HarborFixture.usesGalleryData {
             rails = HarborFixture.galleryRails()
             loadedOnce = true
         }
@@ -28,7 +35,10 @@ final class HomeViewModel: ObservableObject {
 
     func load(forceAddonRefresh: Bool = false) async {
         #if DEBUG
-        if HarborFixture.usesGalleryData { return }
+        if HarborFixture.usesNavigationData {
+            rails = HarborFixture.navigationRails(anime: animeOnly)
+            loadedOnce = true
+        } else if HarborFixture.usesGalleryData || HarborFixture.usesNavigationData { return }
         #endif
         let requestID = UUID()
         self.requestID = requestID

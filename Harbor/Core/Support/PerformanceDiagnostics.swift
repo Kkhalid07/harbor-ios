@@ -144,7 +144,7 @@ final class PerformanceDiagnostics: ObservableObject {
 
     // MARK: - Memory
 
-    private var pendingNavigation: (id: String, start: TimeInterval, before: UInt64?)?
+    private var pendingNavigation: (id: String, start: TimeInterval)?
     private var profileMemoryBytes: UInt64?
     private var playbackClosedMemoryBytes: UInt64?
 
@@ -152,17 +152,29 @@ final class PerformanceDiagnostics: ObservableObject {
         playbackClosedMemoryBytes = HarborMemory.footprint()
     }
 
-    private var latestNavigation: (time: Int, before: UInt64?, after: UInt64?)?
+    private var latestNavigation: (id: String, selection: Int, layout: Int?)?
+    private var homeModelInitializations = 0
 
-    func tabSelectionStarted(id: String) {
-        pendingNavigation = (id, ProcessInfo.processInfo.systemUptime, HarborMemory.footprint())
+    func noteHomeModelInitialization() {
+        #if DEBUG
+        homeModelInitializations += 1
+        #endif
     }
 
-    func tabViewActivated(id: String) {
-        guard let pendingNavigation, pendingNavigation.id == id else { return }
-        self.pendingNavigation = nil
-        latestNavigation = (Self.milliseconds(since: pendingNavigation.start),
-                            pendingNavigation.before, HarborMemory.footprint())
+    func tabSelectionStarted(id: String) {
+        pendingNavigation = (id, ProcessInfo.processInfo.systemUptime)
+    }
+
+    func tabSelectionChanged(id: String) {
+        guard let navigation = pendingNavigation, navigation.id == id else { return }
+        latestNavigation = (id, Self.milliseconds(since: navigation.start), nil)
+    }
+
+    func tabViewLaidOut(id: String) {
+        guard let navigation = pendingNavigation, navigation.id == id,
+              let latestNavigation, latestNavigation.id == id else { return }
+        pendingNavigation = nil
+        self.latestNavigation = (id, latestNavigation.selection, Self.milliseconds(since: navigation.start))
     }
 
     func sampleMemory() {
@@ -248,11 +260,12 @@ final class PerformanceDiagnostics: ObservableObject {
         if let profileMemoryBytes { lines.append("Memory at profile activation: \(Self.bytes(profileMemoryBytes))") }
         if let playbackClosedMemoryBytes { lines.append("Memory after player teardown: \(Self.bytes(playbackClosedMemoryBytes))") }
         if let latestNavigation {
-            lines.append("Tab activation: \(latestNavigation.time) ms")
-            let before = latestNavigation.before.map(Self.bytes) ?? "unknown"
-            let after = latestNavigation.after.map(Self.bytes) ?? "unknown"
-            lines.append("Tab memory: \(before) → \(after)")
+            lines.append("Tab selection (\(latestNavigation.id)): \(latestNavigation.selection) ms")
+            lines.append("Tab layout after tap: \(Self.optionalMilliseconds(latestNavigation.layout))")
         }
+        #if DEBUG
+        lines.append("Home models initialized: \(homeModelInitializations)")
+        #endif
         lines.append(images.items > 0
             ? "Image cache: \(images.items) items, \(Self.bytes(UInt64(images.bytes))) (approximate)"
             : "Image cache: empty")

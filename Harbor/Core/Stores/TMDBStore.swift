@@ -5,13 +5,19 @@ import Foundation
 final class TMDBCatalogStore: ObservableObject {
     static let shared = TMDBCatalogStore()
 
-    @Published private(set) var homeTrending: [Meta] = []
+    @Published private(set) var homeTrending: [Meta] = [] {
+        didSet { trendingRevision &+= 1 }
+    }
+    private(set) var trendingRevision = 0
     @Published private(set) var shelves: [TMDBShelf] = []
     @Published private(set) var isLoadingHome = false
     @Published private(set) var isLoadingDiscovery = false
     @Published private(set) var errorMessage: String?
 
-    @Published private(set) var animeTitles: [Meta] = []
+    @Published private(set) var animeTitles: [Meta] = [] {
+        didSet { animeRevision &+= 1 }
+    }
+    private(set) var animeRevision = 0
     @Published private(set) var isLoadingAnime = false
     private var animeSignature: String?
     private var animeRequestID = UUID()

@@ -1,3 +1,9 @@
+## Move catalog projection off the tab navigation path
+
+وجدنا فرز المكتبة والتوصيات وتصنيف المتصفح داخل body، واشتراك حاوية التنقل في تغييرات الكتالوج. فُصل النموذج عن إشعارات الحاوية وانتقل الإسقاط إلى المهام القابلة للإلغاء. قياس اختيار التبويب منفصل عن تخطيط الواجهة، والاختبار يقارن 10×24 عنصرًا متساويًا للأنمي والسينما مع بيانات فارغة.
+
+الملفات: Harbor/App/HarborFixture.swift, Harbor/App/RootView.swift, Harbor/Core/Analytics/AnalyticsSchema.swift, Harbor/Core/Models/Catalog.swift, Harbor/Core/Models/LibraryItem.swift, Harbor/Core/Models/Meta.swift, Harbor/Core/Stores/TMDBStore.swift, Harbor/Core/Support/PerformanceDiagnostics.swift, Harbor/ViewModels/HomeViewModel.swift, Harbor/Views/Home/HomeView.swift, Harbor/Views/Search/HarborMediaBrowser.swift, HarborUITests/PerformanceNavigationUITests.swift
+
 ## Record static verification and manual-build handoff for anime update
 اجتاز التحليل النحوي 106 ملفات Swift، وتطابقت 436 ترجمة لكل لغة، وفُحص XcodeGen وiOS 16 وgit diff --check. راجعنا نطاق المتغيرات في الدوال المعدلة يدويًا. الرفع إلى الفرع الحالي لا يطابق محفزات main أو وسوم الإصدار. لا بناء أو اختبار. التحقق الفعلي من السرعة والشريط وحركة البطاقات والخط ينتظر الجهاز.
 

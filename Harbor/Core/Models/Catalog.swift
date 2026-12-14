@@ -1,6 +1,6 @@
 import Foundation
 
-struct Rail: Identifiable {
+struct Rail: Identifiable, Sendable {
     let id: String
     let title: String
     let type: String

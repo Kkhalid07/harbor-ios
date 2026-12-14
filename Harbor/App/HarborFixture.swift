@@ -16,6 +16,27 @@ enum HarborFixture {
         ProcessInfo.processInfo.arguments.contains("-HarborDesignGallery")
     }
 
+    static var usesNavigationData: Bool {
+        ProcessInfo.processInfo.arguments.contains("-HarborNavigationData")
+    }
+
+    static func navigationRails(anime: Bool) -> [Rail] {
+        guard !ProcessInfo.processInfo.arguments.contains("-HarborNavigationEmpty") else { return [] }
+        return (0..<10).map { rail in
+            let type = rail.isMultiple(of: 2) ? "movie" : "series"
+            let items = (0..<24).map { index in
+                let id = "navigation-\(rail)-\(index)"
+                return Meta(id: id, type: type, name: "Harbor \(anime ? "Anime" : "Cinema") \(rail + 1).\(index + 1)",
+                            poster: nil, background: nil, logo: nil, description: nil, releaseInfo: nil,
+                            imdbRating: nil, genres: anime ? ["Anime"] : ["Drama"], runtime: nil, country: nil,
+                            network: nil, videos: type == "series" ? [MetaVideo(id: "\(id):1:1", title: "Harbor Episode", season: 1, episode: 1)] : nil)
+            }
+            return Rail(id: "navigation-\(rail)", title: "Harbor \(rail + 1)", type: type, metas: items,
+                        base: "https://example.invalid", catalogId: "navigation-\(rail)", extras: nil,
+                        identifiesAnime: anime)
+        }
+    }
+
     @MainActor
     static func galleryRails() -> [Rail] {
         let items = [false, true].compactMap { series -> Meta? in

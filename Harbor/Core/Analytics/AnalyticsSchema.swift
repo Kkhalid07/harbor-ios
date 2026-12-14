@@ -131,7 +131,7 @@ enum HarborScreen: String {
     case debridSetup = "debrid_setup"
 }
 
-enum HarborNavigationSource: String, Hashable {
+enum HarborNavigationSource: String, Hashable, Sendable {
     case home, search, watchlist, continueWatching = "continue_watching", library, unknown
 }
 

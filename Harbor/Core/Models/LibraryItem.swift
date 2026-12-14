@@ -1,6 +1,6 @@
 import Foundation
 
-struct LibraryItem: Codable, Identifiable, Equatable {
+struct LibraryItem: Codable, Identifiable, Equatable, Sendable {
     let id: String
     var type: String
     var name: String
@@ -42,7 +42,7 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     }
 }
 
-struct LibraryState: Codable, Equatable {
+struct LibraryState: Codable, Equatable, Sendable {
     var timeOffset: Double?
     var duration: Double?
     var timeWatched: Double?
@@ -93,7 +93,7 @@ struct LibraryState: Codable, Equatable {
     }
 }
 
-struct LibraryBehaviorHints: Codable, Equatable {
+struct LibraryBehaviorHints: Codable, Equatable, Sendable {
     var defaultVideoId: String?
     var featuredVideoId: String?
     var hasScheduledVideos: Bool?

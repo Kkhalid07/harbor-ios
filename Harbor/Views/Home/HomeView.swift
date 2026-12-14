@@ -37,11 +37,19 @@ struct HomeView: View {
 
     @Environment(\.harborTabReselect) private var tabReselect
 
-    /// Derived home data, computed once per render instead of once per section.
-    /// The rails filter, the dedupe sets, and the recommendation merge used to
-    /// run several times per body pass; the arrays below are built in one pass
-    /// and then only read by the sections.
-    private struct HomeContent {
+    @State private var content = HomeContent()
+    @State private var contentRevision = 0
+
+    private struct ProjectionKey: Equatable {
+        let active: Bool
+        let expanded: Bool
+        let rails: Int
+        let trending: Int
+        let library: Int
+        let suggestions: Int
+    }
+
+    private struct HomeContent: Sendable {
         var rails: [Rail] = []
         var trending: [Meta] = []
         var continueWatching: [LibraryItem] = []
@@ -51,8 +59,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        let content = homeContent()
-        return NavigationStack(path: $path) {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     Color.clear.frame(height: 0).id("harbor-tab-start")
@@ -143,12 +150,12 @@ struct HomeView: View {
                     await LibraryStore.shared.refresh(authKey: authKey, force: true)
                 }
             }
-            .task(id: [String(active), tmdbSettings.apiKey, region]) {
-                guard active else { return }
+            .task(id: [String(active && !playback.isPlaying), tmdbSettings.apiKey, region]) {
+                guard active, !playback.isPlaying else { return }
                 await loadMetadata(apiKey: tmdbSettings.apiKey, region: region)
             }
-            .task(id: active) {
-                guard active else { return }
+            .task(id: active && !playback.isPlaying) {
+                guard active, !playback.isPlaying else { return }
                 PerformanceDiagnostics.shared.markHomeVisible()
                 PerformanceDiagnostics.shared.beginHomeLoad()
                 await catalog.loadIfNeeded()
@@ -167,6 +174,15 @@ struct HomeView: View {
                     guard !Task.isCancelled else { return }
                     await refreshSuggestions()
                 }
+            }
+            .task(id: ProjectionKey(
+                active: active && !playback.isPlaying, expanded: usesExpandedMetrics,
+                rails: catalog.contentRevision,
+                trending: animeOnly ? tmdbCatalog.animeRevision : tmdbCatalog.trendingRevision,
+                library: library.revision, suggestions: contentRevision
+            )) {
+                guard active, !playback.isPlaying else { return }
+                await updateHomeContent()
             }
             .onChange(of: active) { if !$0 { pendingHero = nil } }
             .task(id: pendingHero) {
@@ -195,23 +211,70 @@ struct HomeView: View {
         }
     }
 
-    private func homeContent() -> HomeContent {
-        let trending = visibleTrending
-        let rails = visibleRails
-        let existingSeeds = Set(recommendationSeeds.map(\.id))
-        var content = HomeContent()
-        content.trending = trending
-        content.rails = rails
-        content.continueWatching = visibleContinueWatching(trending: trending, rails: rails)
-        content.featured = featuredNavigations(trending: trending, rails: rails)
-        content.seriesSuggestions = suggestions(type: "series", trending: trending, rails: rails, existing: existingSeeds)
-        content.moviesSuggestions = suggestions(type: "movie", trending: trending, rails: rails, existing: existingSeeds)
-        return content
+    private func updateHomeContent() async {
+        let trending = animeOnly ? tmdbCatalog.animeTitles : tmdbCatalog.homeTrending
+        let rails = catalog.rails
+        let items = library.items
+        let watching = library.continueWatching
+        let similar = similarTitles
+        let anime = animeOnly
+        let limit = usesExpandedMetrics ? 5 : 4
+        let worker = Task.detached(priority: .userInitiated) {
+            Self.makeHomeContent(rails: rails, trending: trending, items: items, watching: watching,
+                                 similar: similar, animeOnly: anime, featuredLimit: limit)
+        }
+        let result = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        content = result
     }
 
-    private var recommendationSeeds: [LibraryItem] {
-        library.items.filter { $0.isBookmarked || $0.isContinueWatching || $0.isWatchedFlagged }
-            .sorted { $0.sortTimestamp > $1.sortTimestamp }
+    private nonisolated static func makeHomeContent(
+        rails: [Rail], trending: [Meta], items: [LibraryItem], watching: [LibraryItem],
+        similar: [Meta], animeOnly: Bool, featuredLimit: Int
+    ) -> HomeContent {
+        let visibleRails = animeOnly ? rails.compactMap { source -> Rail? in
+            var rail = source
+            if !rail.identifiesAnime { rail.metas = rail.metas.filter(isAnime) }
+            return rail.metas.isEmpty ? nil : rail
+        } : rails
+        let fallbacks = trending + visibleRails.flatMap(\.metas)
+        let confirmed = animeOnly ? Set(fallbacks) : []
+        let knownIDs = animeOnly ? Set(fallbacks.map(\.id)) : []
+        let existing = Set(items.lazy.filter(isRecommendationSeed).map(\.id))
+        let candidates = similar + fallbacks
+        let featured = trending.isEmpty
+            ? (visibleRails.first?.metas.prefix(4).map {
+                MetaNavigation(meta: $0, base: visibleRails.first?.base, source: .home)
+            } ?? [])
+            : trending.prefix(featuredLimit).map { MetaNavigation(meta: $0, base: nil, source: .home) }
+
+        func suggestions(type: String) -> [Meta] {
+            var seen = Set<String>()
+            var matches: [Meta] = []
+            for meta in candidates {
+                guard !Task.isCancelled else { break }
+                guard meta.type == type, !animeOnly || isAnime(meta) || confirmed.contains(meta),
+                      !existing.contains(meta.id), seen.insert(meta.id).inserted else { continue }
+                matches.append(meta)
+                if matches.count == 12 { break }
+            }
+            return matches
+        }
+
+        return HomeContent(
+            rails: visibleRails, trending: trending,
+            continueWatching: animeOnly ? watching.filter { $0.type == "anime" || knownIDs.contains($0.id) } : watching,
+            featured: featured, seriesSuggestions: suggestions(type: "series"),
+            moviesSuggestions: suggestions(type: "movie")
+        )
+    }
+
+    private nonisolated static func isRecommendationSeed(_ item: LibraryItem) -> Bool {
+        item.isBookmarked || item.isContinueWatching || item.isWatchedFlagged
     }
 
     private var suggestionRequestKey: String {
@@ -227,6 +290,7 @@ struct HomeView: View {
         if similarTitles.isEmpty, let data = UserDefaults.standard.data(forKey: cacheKey),
            let snapshot = try? JSONDecoder().decode([Meta].self, from: data) {
             similarTitles = snapshot
+            contentRevision &+= 1
         }
         try? await Task.sleep(nanoseconds: 400_000_000)
         guard !Task.isCancelled else { return }
@@ -234,8 +298,14 @@ struct HomeView: View {
         lastSuggestionFetch = Date()
         let key = tmdbSettings.apiKey
         var results: [Meta] = []
+        let items = library.items
+        let worker = Task.detached(priority: .utility) {
+            items.filter(Self.isRecommendationSeed).sorted { $0.sortTimestamp > $1.sortTimestamp }
+        }
+        let orderedSeeds = await worker.value
+        guard !Task.isCancelled else { return }
         for kind in ["series", "movie"] {
-            let seeds = recommendationSeeds.filter { $0.type == kind }
+            let seeds = orderedSeeds.lazy.filter { $0.type == kind }
             for seed in seeds.prefix(2) {
                 guard !Task.isCancelled, generation == AuthStore.shared.generation else { return }
                 let matches = (try? await TMDBClient.shared.similarTitles(apiKey: key, meta: seed.asMeta())) ?? []
@@ -245,17 +315,8 @@ struct HomeView: View {
         guard !Task.isCancelled, generation == AuthStore.shared.generation,
               key == tmdbSettings.apiKey, !results.isEmpty else { return }
         similarTitles = results
+        contentRevision &+= 1
         if let data = try? JSONEncoder().encode(results) { UserDefaults.standard.set(data, forKey: cacheKey) }
-    }
-
-    private func suggestions(type: String, trending: [Meta], rails: [Rail], existing: Set<String>) -> [Meta] {
-        let fallbacks = trending + rails.flatMap(\.metas)
-        let confirmed = animeOnly ? Set(fallbacks) : []
-        var seen = Set<String>()
-        return Array((similarTitles + fallbacks).filter {
-            $0.type == type && (!animeOnly || Self.isAnime($0) || confirmed.contains($0))
-                && !existing.contains($0.id) && seen.insert($0.id).inserted
-        }.prefix(12))
     }
 
     private var homeHeader: some View {
@@ -269,7 +330,7 @@ struct HomeView: View {
         .padding(.horizontal, horizontalPadding)
     }
 
-    static func isAnime(_ meta: Meta) -> Bool {
+    nonisolated static func isAnime(_ meta: Meta) -> Bool {
         meta.type.lowercased() == "anime" || (meta.genres ?? []).contains {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "anime"
         }
@@ -293,37 +354,6 @@ struct HomeView: View {
     private func loadMetadata(apiKey: String, region: String, force: Bool = false) async {
         if animeOnly { await tmdbCatalog.loadAnime(apiKey: apiKey, region: region, force: force) }
         else { await tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: force) }
-    }
-
-    private var visibleTrending: [Meta] {
-        animeOnly ? tmdbCatalog.animeTitles : tmdbCatalog.homeTrending
-    }
-
-    private var visibleRails: [Rail] {
-        guard animeOnly else { return catalog.rails }
-        return catalog.rails.compactMap { rail in
-            var result = rail
-            result.metas = rail.identifiesAnime ? rail.metas : rail.metas.filter(Self.isAnime)
-            return result.metas.isEmpty ? nil : result
-        }
-    }
-
-    private func visibleContinueWatching(trending: [Meta], rails: [Rail]) -> [LibraryItem] {
-        guard animeOnly else { return library.continueWatching }
-        let known = Set((trending + rails.flatMap(\.metas)).map(\.id))
-        return library.continueWatching.filter { $0.type == "anime" || known.contains($0.id) }
-    }
-
-    private func featuredNavigations(trending: [Meta], rails: [Rail]) -> [MetaNavigation] {
-        if !trending.isEmpty {
-            return trending.prefix(usesExpandedMetrics ? 5 : 4).map {
-                MetaNavigation(meta: $0, base: nil, source: .home)
-            }
-        }
-        guard let rail = rails.first else { return [] }
-        return rail.metas.prefix(4).map {
-            MetaNavigation(meta: $0, base: rail.base, source: .home)
-        }
     }
 
     private func featuredCarousel(_ featured: [MetaNavigation]) -> some View {

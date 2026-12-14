@@ -21,27 +21,54 @@ struct HarborMediaBrowser: View {
         return HarborLocalization.text(kind == .movie ? "Movies" : "Series")
     }
 
-    private var rails: [Rail] {
-        catalog.rails.filter { rail in
-            rail.metas.contains { $0.type == kind.harborType && (!animeOnly || rail.identifiesAnime || HomeView.isAnime($0)) }
-        }
+    @State private var rails: [Rail] = []
+    @State private var items: [MetaNavigation] = []
+
+    private struct BrowserQuery: Equatable {
+        let active: Bool
+        let catalogRevision: Int
+        let metadataRevision: Int
+        let selectedRail: String?
+        let query: String
     }
 
-    private var items: [MetaNavigation] {
-        var ids = Set<String>()
-        let trending = selectedRail == nil
-            ? (animeOnly ? tmdb.animeTitles : tmdb.homeTrending).map { MetaNavigation(meta: $0, base: nil, source: .home) }
-            : []
-        let local = rails.filter { selectedRail == nil || selectedRail == $0.id }.flatMap { rail in
-            rail.metas.filter { !animeOnly || rail.identifiesAnime || HomeView.isAnime($0) }
-                .map { MetaNavigation(meta: $0, base: rail.base, source: .home) }
-        }
+    private func updateResults() async {
+        let catalog = catalog.rails
+        let trending = animeOnly ? tmdb.animeTitles : tmdb.homeTrending
+        let anime = animeOnly
+        let type = kind.harborType
+        let selection = selectedRail
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (trending + local).filter {
-            $0.meta.type == kind.harborType &&
-                (needle.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(needle)) &&
-                ids.insert($0.meta.id).inserted
+        let worker = Task.detached(priority: .userInitiated) {
+            let rails = catalog.filter { rail in
+                rail.metas.contains { $0.type == type && (!anime || rail.identifiesAnime || HomeView.isAnime($0)) }
+            }
+            var ids = Set<String>()
+            var results: [MetaNavigation] = []
+            func append(_ meta: Meta, from base: String?) {
+                guard meta.type == type, (needle.isEmpty || meta.name.localizedCaseInsensitiveContains(needle)),
+                      ids.insert(meta.id).inserted else { return }
+                results.append(MetaNavigation(meta: meta, base: base, source: .home))
+            }
+            if selection == nil {
+                for meta in trending where !Task.isCancelled { append(meta, from: nil) }
+            }
+            for rail in rails where selection == nil || selection == rail.id {
+                if Task.isCancelled { break }
+                for meta in rail.metas where !anime || rail.identifiesAnime || HomeView.isAnime(meta) {
+                    append(meta, from: rail.base)
+                }
+            }
+            return (rails, results)
         }
+        let result = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        rails = result.0
+        items = result.1
     }
 
     @Environment(\.harborTabReselect) private var tabReselect
@@ -92,7 +119,16 @@ struct HarborMediaBrowser: View {
                 }
                 .padding(Theme.contentPadding)
             }
+            .accessibilityIdentifier("harbor.browser.\(kind.harborType)")
             .scrollDismissesKeyboard(.interactively)
+            .task(id: BrowserQuery(
+                active: active, catalogRevision: catalog.contentRevision,
+                metadataRevision: animeOnly ? tmdb.animeRevision : tmdb.trendingRevision,
+                selectedRail: selectedRail, query: query
+            )) {
+                guard active else { return }
+                await updateResults()
+            }
             .modifier(HarborTabScrollTop())
             .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .background(Theme.background)

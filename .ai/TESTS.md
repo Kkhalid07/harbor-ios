@@ -1,3 +1,7 @@
+## Move catalog projection off the tab navigation path
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Record static verification and manual-build handoff for anime update
 اجتاز التحليل النحوي 106 ملفات Swift، وتطابقت 436 ترجمة لكل لغة، وفُحص XcodeGen وiOS 16 وgit diff --check. راجعنا نطاق المتغيرات في الدوال المعدلة يدويًا. الرفع إلى الفرع الحالي لا يطابق محفزات main أو وسوم الإصدار. لا بناء أو اختبار. التحقق الفعلي من السرعة والشريط وحركة البطاقات والخط ينتظر الجهاز.
 

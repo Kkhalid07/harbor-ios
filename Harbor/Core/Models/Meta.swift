@@ -1,6 +1,6 @@
 import Foundation
 
-struct Meta: Codable, Identifiable, Hashable {
+struct Meta: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let type: String
     let name: String
@@ -26,7 +26,7 @@ struct Meta: Codable, Identifiable, Hashable {
     }
 }
 
-struct MetaVideo: Codable, Identifiable, Hashable {
+struct MetaVideo: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String?
     let title: String?
@@ -109,7 +109,7 @@ struct MetaVideo: Codable, Identifiable, Hashable {
 
 /// Navigation payload carrying the originating addon base so detail can fetch
 /// meta from the right source (falls back to Cinemeta).
-struct MetaNavigation: Hashable {
+struct MetaNavigation: Hashable, Sendable {
     let meta: Meta
     let base: String?
     let source: HarborNavigationSource
