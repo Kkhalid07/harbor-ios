@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Stability Fixes & Simplified Profile Experience
+
+نقطة الاستئناف هي الفرع `feature/performance-settings-overhaul` والالتزام البرمجي `63f3333` بعنوان `Fix settings navigation and simplify profile onboarding`، وتليه وثائق التسليم. راجع docs/UI_UX_REFINEMENT.md وdocs/PROFILE_EXPERIENCE_PLAN.md. عند أول Harbor Full Build يدوي، تحقّق من ترجمة Xcode ونتائج XCTest، ثم على iPhone افتح الإعدادات مرارًا من تبويب ممرّر، وجرّب الفروع التسعة وتبديل اللغة والرجوع الأصلي داخل الأقسام، والتنبيه ورابط المزودات من الإنشاء البارد والسريع والإدارة، والتحرير والحذف وإلغاءهما. تحقّق من العودة من الخلفية وإعادة التشغيل، ومن VoiceOver وReduce Motion على iOS 16 وأحدث، ومن الفيديو والصوت والاتجاه. كرّر الحالات على iPad. إذا تكررت شاشة سوداء، سجّل الجهاز والنظام والمسار واللغة ولقطة من سجلات العرض (مع إخفاء أي بيانات حساسة). يشغّل المستخدم البناء. لا يوجد رابط تشغيل لهذه الدفعة.
+
 الالتزام البرمجي 0b4a710. المطلوب عند أول Harbor Full Build يدوي مراجعة الرجوع بالسحب، وإخفاء الشريط أثناء كامل مسار الإعدادات، والآيفون القديم وiOS 16، وتحريك الصورة وVoiceOver وReduce Motion، واختبارات الموضع السابق والسعة والتشغيل البارد والفيديو والصوت. راجع docs/UI_UX_REFINEMENT.md.
 
 ## Harbor UI & UX Refinement
