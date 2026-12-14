@@ -60,7 +60,8 @@ struct HomeView: View {
                         featuredCarousel(content.featured)
                     }
 
-                    if content.rails.isEmpty && catalog.isLoading && content.trending.isEmpty {
+                    if content.rails.isEmpty && content.trending.isEmpty
+                        && (catalog.isLoading || (animeOnly && tmdbCatalog.isLoadingAnime)) {
                         loadingState
                     } else if content.rails.isEmpty
                                 && content.continueWatching.isEmpty

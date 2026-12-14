@@ -12,6 +12,7 @@ final class TMDBCatalogStore: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     @Published private(set) var animeTitles: [Meta] = []
+    @Published private(set) var isLoadingAnime = false
     private var animeSignature: String?
     private var animeRequestID = UUID()
 
@@ -20,6 +21,7 @@ final class TMDBCatalogStore: ObservableObject {
         guard !apiKey.isEmpty else {
             animeRequestID = UUID()
             animeSignature = nil
+            isLoadingAnime = false
             if !animeTitles.isEmpty { animeTitles = [] }
             return
         }
@@ -27,6 +29,8 @@ final class TMDBCatalogStore: ObservableObject {
         guard force || animeSignature != signature else { return }
         let token = UUID()
         animeRequestID = token
+        isLoadingAnime = true
+        defer { if animeRequestID == token { isLoadingAnime = false } }
         let parameters = ["with_genres": "16", "with_keywords": "210024", "sort_by": "popularity.desc"]
         let movie = TMDBCollectionDefinition(id: "anime-movie", title: "", subtitle: "",
                                              endpoint: .discover(.movie), parameters: parameters)
@@ -153,6 +157,7 @@ final class TMDBCatalogStore: ObservableObject {
     func reset() {
         animeRequestID = UUID()
         animeTitles = []
+        isLoadingAnime = false
         animeSignature = nil
         homeRequestID = UUID()
         discoveryRequestID = UUID()

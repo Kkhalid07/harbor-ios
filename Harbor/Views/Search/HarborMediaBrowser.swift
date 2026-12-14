@@ -71,7 +71,7 @@ struct HarborMediaBrowser: View {
                         }
                     }
                     if items.isEmpty {
-                        if catalog.isLoading || tmdb.isLoadingHome {
+                        if catalog.isLoading || (animeOnly ? tmdb.isLoadingAnime : tmdb.isLoadingHome) {
                             ProgressView().frame(maxWidth: .infinity, minHeight: 180)
                         } else {
                             ContentUnavailableCompat(icon: "film", title: HarborLocalization.text("No results"), message: "")
