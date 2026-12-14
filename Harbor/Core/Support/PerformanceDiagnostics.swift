@@ -106,6 +106,7 @@ final class PerformanceDiagnostics: ObservableObject {
         // report nothing rather than a misleading number.
         guard elapsed <= 30_000 else { return }
         profileOpenMilliseconds = elapsed
+        profileMemoryBytes = HarborMemory.footprint()
         sampleMemory()
     }
 
@@ -144,6 +145,13 @@ final class PerformanceDiagnostics: ObservableObject {
     // MARK: - Memory
 
     private var pendingNavigation: (id: String, start: TimeInterval, before: UInt64?)?
+    private var profileMemoryBytes: UInt64?
+    private var playbackClosedMemoryBytes: UInt64?
+
+    func recordPlaybackClosedMemory() {
+        playbackClosedMemoryBytes = HarborMemory.footprint()
+    }
+
     private var latestNavigation: (time: Int, before: UInt64?, after: UInt64?)?
 
     func tabSelectionStarted(id: String) {
@@ -237,6 +245,8 @@ final class PerformanceDiagnostics: ObservableObject {
             "Network cancelled: \(network.cancelled)",
             "Network failed: \(network.failed)",
         ]
+        if let profileMemoryBytes { lines.append("Memory at profile activation: \(Self.bytes(profileMemoryBytes))") }
+        if let playbackClosedMemoryBytes { lines.append("Memory after player teardown: \(Self.bytes(playbackClosedMemoryBytes))") }
         if let latestNavigation {
             lines.append("Tab activation: \(latestNavigation.time) ms")
             let before = latestNavigation.before.map(Self.bytes) ?? "unknown"

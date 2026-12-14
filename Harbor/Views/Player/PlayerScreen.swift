@@ -167,7 +167,6 @@ struct PlayerScreen: View {
             Self.startupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")
         }
         .onDisappear {
-            HarborPlaybackActivity.shared.end()
             controlsHideTask?.cancel()
             nextPlaybackTask?.cancel()
             persistProgress(force: true)
@@ -178,6 +177,8 @@ struct PlayerScreen: View {
             )
             player.stop()
             subtitleUse.close()
+            PerformanceDiagnostics.shared.recordPlaybackClosedMemory()
+            HarborPlaybackActivity.shared.end()
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {

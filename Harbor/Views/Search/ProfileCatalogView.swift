@@ -61,6 +61,7 @@ struct ProfileCatalogView: View {
             .navigationDestination(for: Entry.self) { destination(for: $0) }
             .task(id: [String(active), query]) {
                 guard active else { return }
+                if mode == .browse { PerformanceDiagnostics.shared.markHomeVisible() }
                 await load()
             }
             .refreshable { await load() }
