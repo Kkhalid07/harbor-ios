@@ -48,7 +48,17 @@ final class VLCPlayerController: NSObject, ObservableObject {
     @Published private(set) var subtitleVerticalPosition: Double = 0
     @Published private(set) var subtitleError: String?
 
-    let mediaPlayer = VLCMediaPlayer()
+    let mediaPlayer: VLCMediaPlayer = {
+        #if DEBUG && targetEnvironment(simulator)
+        if HarborFixture.route != nil,
+           ProcessInfo.processInfo.arguments.contains("-HarborFixtureHeadlessAudio") {
+            // Keep decoding and track discovery active without opening the simulator's RemoteIO device.
+            VLCPlayerController.diagnostics.info("Playback fixture using VLC dummy audio output")
+            return VLCMediaPlayer(options: ["--aout=dummy"])
+        }
+        #endif
+        return VLCMediaPlayer()
+    }()
     private weak var drawableView: UIView?
     private var pendingStart: PendingStart?
     private var currentMediaURL: URL?

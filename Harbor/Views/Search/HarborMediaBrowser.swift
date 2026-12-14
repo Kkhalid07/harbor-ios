@@ -117,6 +117,7 @@ struct HarborMediaBrowser: View {
                                     PosterCard(meta: navigation.meta, width: 106)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("harbor.browser.card.\(kind.harborType).\(navigation.meta.id)")
                             }
                         }
                     }

@@ -236,10 +236,12 @@ private struct AppearanceSettingsPage: View {
             Toggle(HarborLocalization.text("Startup sound"), isOn: $launchSound)
                 .accessibilityIdentifier("harbor.settings.launchSound")
             Button(HarborLocalization.text("Preview opening sound")) {
-                switch HarborLaunchSound.playIfAppropriate() {
-                case .started: launchPreviewMessage = nil
-                case .otherAudio: launchPreviewMessage = "Other audio is playing."
-                case .unavailable: launchPreviewMessage = "The opening sound could not be played."
+                Task {
+                    switch await HarborLaunchSound.playIfAppropriate() {
+                    case .started: launchPreviewMessage = nil
+                    case .otherAudio: launchPreviewMessage = "Other audio is playing."
+                    case .unavailable: launchPreviewMessage = "The opening sound could not be played."
+                    }
                 }
             }
             if let launchPreviewMessage { Text(HarborLocalization.text(launchPreviewMessage)) }

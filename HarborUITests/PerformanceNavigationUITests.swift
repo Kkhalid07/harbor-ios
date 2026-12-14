@@ -117,24 +117,41 @@ final class PerformanceNavigationUITests: XCTestCase {
             app.launchArguments = ["-HarborUITestSignedIn", "-HarborUITestAnimeProfile",
                                    "-HarborNavigationData", "-harbor.language", language]
             app.launch()
-            XCTAssertTrue(app.staticTexts["Harbor Anime 1.1"].firstMatch.waitForExistence(timeout: 12))
+            defer { app.terminate() }
+            guard app.staticTexts["Harbor Anime 1.1"].firstMatch.waitForExistence(timeout: 12) else {
+                XCTFail("Anime home is missing its featured title (\(language))")
+                return
+            }
             capture("\(language)-Anime-Home-Populated", app: app)
-            for (tab, title) in [("discover", "Harbor Anime 1.1"),
-                                 ("movies", "Harbor Anime 1.1"), ("series", "Harbor Anime 2.1")] {
-                navigationButton(tab, app: app).tap()
-                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 6), tab)
+            for (tab, cardID) in [("discover", nil), ("movies", "harbor.browser.card.movie.navigation-0-0"),
+                                  ("series", "harbor.browser.card.series.navigation-1-0")] {
+                let tabButton = navigationButton(tab, app: app)
+                guard tabButton.isHittable else {
+                    XCTFail("Missing navigation button for \(tab) (\(language))")
+                    return
+                }
+                tabButton.tap()
+                let card = cardID.map { app.buttons[$0].firstMatch }
+                    ?? app.staticTexts["Harbor Anime 1.1"].firstMatch
+                guard card.waitForExistence(timeout: 6) else {
+                    XCTFail("Anime title is not visible in \(tab) (\(language))")
+                    return
+                }
                 capture("\(language)-Anime-\(tab)", app: app)
                 if tab == "series" {
-                    app.staticTexts[title].firstMatch.tap()
+                    guard card.isHittable else {
+                        XCTFail("The series card could not be opened (\(language))")
+                        return
+                    }
+                    card.tap()
                     let detail = app.descendants(matching: .any)["harbor.detail.content"].firstMatch
                     XCTAssertTrue(detail.waitForExistence(timeout: 6))
                     let episode = app.buttons["harbor.detail.episode.navigation-1-0:1:1"]
                     for _ in 0..<5 where !episode.isHittable { app.swipeUp() }
                     XCTAssertTrue(episode.isHittable)
-                    capture("\(language)-Anime-Details-Episodes", app: app)
+                    if episode.isHittable { capture("\(language)-Anime-Details-Episodes", app: app) }
                 }
             }
-            app.terminate()
         }
     }
 

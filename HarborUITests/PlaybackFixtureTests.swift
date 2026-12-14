@@ -5,33 +5,37 @@ final class PlaybackFixtureTests: XCTestCase {
     func testDirectSignedRedirectedAndAdaptiveVideoDisplaysAFrame() throws {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait
-        defer { app.terminate() }
+        defer { if app.state != .notRunning { app.terminate() } }
 
         for format in ["mp4", "mkv", "hls", "dash"] {
-            app.terminate()
-            app.launchArguments = ["-HarborFixture", format, "-AppleLanguages", "(en)"]
+            if app.state != .notRunning { app.terminate() }
+            app.launchArguments = ["-HarborFixture", format, "-HarborFixtureHeadlessAudio", "-AppleLanguages", "(en)"]
             app.launch()
 
             let ready = app.descendants(matching: .any)["harbor.fixture.playback-ready"].firstMatch
             let diagnosticsElement = app.descendants(matching: .any)["harbor.fixture.diagnostics"].firstMatch
             let failureElement = app.descendants(matching: .any)["harbor.fixture.failure"].firstMatch
 
-            guard ready.waitForExistence(timeout: 28) else {
-                let diag = diagnosticsText(diagnosticsElement: diagnosticsElement, failureElement: failureElement, format: format)
-                let screenshot = app.screenshot()
-                attachDiagnosticArtifacts(format: format, screenshot: screenshot, diagnostics: "\(diag) | firstFrameCheck=not-ready")
-                XCTFail("VLC did not report a progressing \(format) video with the expected tracks. \(diag)")
+            let readyOrExited = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                app.state != .runningForeground || ready.exists
+            }, object: nil)
+            let result = XCTWaiter.wait(for: [readyOrExited], timeout: 28)
+            guard app.state == .runningForeground, result == .completed, ready.exists else {
+                recordPlaybackFailure(app: app, format: format, stage: "waiting for playback readiness",
+                                      diagnosticsElement: diagnosticsElement, failureElement: failureElement)
                 continue
             }
 
-            var finalScreenshot = app.screenshot()
+            var finalScreenshot: XCUIScreenshot?
             var finalPixel = [UInt8](repeating: 0, count: 4)
             var finalRendered = false
             var passedGreenFrame = false
 
-            let frameDeadline = Date().addingTimeInterval(8)
-            while Date() < frameDeadline {
-                let shot = app.screenshot()
+            let frameDeadline = ProcessInfo.processInfo.systemUptime + 8
+            while ProcessInfo.processInfo.systemUptime < frameDeadline, app.state == .runningForeground {
+                // Device capture remains valid if the app dies between the state check and capture.
+                let shot = XCUIScreen.main.screenshot()
+                guard app.state == .runningForeground else { break }
                 finalScreenshot = shot
                 let sampled = try sampleGreenPatch(in: shot)
                 finalRendered = sampled.rendered
@@ -44,6 +48,11 @@ final class PlaybackFixtureTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.4)
             }
 
+            guard app.state == .runningForeground else {
+                recordPlaybackFailure(app: app, format: format, stage: "sampling the rendered frame",
+                                      diagnosticsElement: diagnosticsElement, failureElement: failureElement)
+                continue
+            }
             let diag = diagnosticsText(diagnosticsElement: diagnosticsElement, failureElement: failureElement, format: format)
             let rgbSummary = "rgb=(\(finalPixel[0]),\(finalPixel[1]),\(finalPixel[2]))"
             let fullDiagnostics = "\(diag) | pixelCheck=\(passedGreenFrame ? "pass" : "fail") \(rgbSummary)"
@@ -90,11 +99,31 @@ final class PlaybackFixtureTests: XCTestCase {
         return "format=\(format) | engine=MobileVLCKit | state=unavailable | error=diagnostics-missing"
     }
 
-    private func attachDiagnosticArtifacts(format: String, screenshot: XCUIScreenshot, diagnostics: String) {
-        let imageAttachment = XCTAttachment(screenshot: screenshot)
-        imageAttachment.name = "Playback-\(format.uppercased())"
-        imageAttachment.lifetime = .keepAlways
-        add(imageAttachment)
+    private func recordPlaybackFailure(
+        app: XCUIApplication,
+        format: String,
+        stage: String,
+        diagnosticsElement: XCUIElement,
+        failureElement: XCUIElement
+    ) {
+        let appState = app.state
+        let diagnostics = appState == .runningForeground
+            ? diagnosticsText(diagnosticsElement: diagnosticsElement, failureElement: failureElement, format: format)
+            : "format=\(format) | engine=MobileVLCKit | appState=\(appState.rawValue)"
+        let details = "\(diagnostics) | failed during \(stage)"
+        NSLog("HarborPlaybackTest: %@", details)
+        let screenshot = appState == .runningForeground ? XCUIScreen.main.screenshot() : nil
+        attachDiagnosticArtifacts(format: format, screenshot: screenshot, diagnostics: details)
+        XCTFail("Playback check failed. \(details)")
+    }
+
+    private func attachDiagnosticArtifacts(format: String, screenshot: XCUIScreenshot?, diagnostics: String) {
+        if let screenshot {
+            let imageAttachment = XCTAttachment(screenshot: screenshot)
+            imageAttachment.name = "Playback-\(format.uppercased())"
+            imageAttachment.lifetime = .keepAlways
+            add(imageAttachment)
+        }
 
         let logAttachment = XCTAttachment(string: diagnostics)
         logAttachment.name = "Playback-\(format.uppercased())-Diagnostics"

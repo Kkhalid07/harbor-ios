@@ -1,3 +1,7 @@
+## متابعة فشل اختبارات Codemagic UI
+
+راجع الالتزام بعنوان Fix Codemagic UI startup, anime navigation and playback failures. يشغّل المستخدم Harbor Full Build على الفرع الحالي. افحص حالة تسجيل الدخول ووسائط MP4 وMKV وHLS وDASH على المحاكي. إذا استمر تعليق الإقلاع، ابحث عن علامات launch وخذ عينة مكدس لعملية Harbor وهي معلقة. تحقّق من الصوت الفعلي على جهاز منفصل.
+
 ## إصلاح ترجمة اختبارات TMDB في Codemagic
 
 نقطة الاستئناف هي الالتزام Fix TMDB validator conformance in Harbor tests. يشغّل المستخدم Harbor Full Build على Codemagic ثم يراجع ترجمة HarborTests ونتائج الاختبارات الفعلية. لا يوجد رابط لتشغيل الإصلاح لأنه لم يبدأ أي بناء خارجي.

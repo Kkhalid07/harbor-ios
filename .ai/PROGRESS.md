@@ -1,3 +1,7 @@
+## متابعة فشل اختبارات Codemagic UI
+
+فُحص سجل Codemagic وتسجيلاته وشجرة الوصول ومحتويات xcresult. فشل الأنمي من استعلام StaticText لزر. اختفاء تطبيق اختبار MP4 من SIGABRT في AURemoteIO داخل MobileVLCKit. عُزل خرج الصوت في اختبار المحاكي وأصبح التقاط تشخيص الفشل يراعي حالة العملية. نُقل صوت الإقلاع الاختياري إلى actor مع علامات سجل، وبقي السبب الدقيق لتعليق تلك العملية غير مثبت.
+
 ## إصلاح ترجمة اختبارات TMDB في Codemagic
 
 رفض Xcode 26.3 المحاكيين RejectedExperienceValidator وResultValidator لأنهما نوعا قيمة وبروتوكول TMDBKeyValidating يتطلب AnyObject وSendable. حُوّلا إلى final class في ProfileExperienceTests.swift وProviderConnectionTests.swift. أصبح اختبار رفض المفتاح ينتظر اكتمال التحقق بمُهلة بدلاً من عدد ثابت من Task.yield(). حدّثت وثيقة PROFILE_EXPERIENCE_PLAN.md.

@@ -1,33 +1,45 @@
 import AVFoundation
+import OSLog
 import SwiftUI
 
 enum HarborLaunchSound {
     static let preferenceKey = "harbor.launch.sound"
     static let defaultEnabled = true
 
-    @MainActor private static var player: AVAudioPlayer?
-
-    enum PlaybackResult {
+    enum PlaybackResult: Sendable {
         case started, otherAudio, unavailable
     }
 
-    @MainActor @discardableResult
-    static func playIfAppropriate() -> PlaybackResult {
-        let session = AVAudioSession.sharedInstance()
-        guard !session.isOtherAudioPlaying, !session.secondaryAudioShouldBeSilencedHint else {
-            return .otherAudio
-        }
+    static func playIfAppropriate() async -> PlaybackResult {
+        await AudioCuePlayer.shared.play()
+    }
 
-        do {
-            let sound = try AVAudioPlayer(data: originalCue())
-            sound.volume = 0.35
-            try session.setCategory(.ambient)
-            try session.setActive(true)
-            guard sound.prepareToPlay(), sound.play() else { return .unavailable }
-            player = sound
-            return .started
-        } catch {
-            return .unavailable
+    private actor AudioCuePlayer {
+        static let shared = AudioCuePlayer()
+        private static let diagnostics = Logger(subsystem: "site.harbor.ios", category: "launch")
+        private var player: AVAudioPlayer?
+
+        // Core Audio calls can wait for a system service. Keep them off the main actor.
+        func play() -> PlaybackResult {
+            guard !Task.isCancelled else { return .unavailable }
+            Self.diagnostics.info("Opening sound preparation started")
+            let session = AVAudioSession.sharedInstance()
+            guard !session.isOtherAudioPlaying, !session.secondaryAudioShouldBeSilencedHint else {
+                return .otherAudio
+            }
+
+            do {
+                let sound = try AVAudioPlayer(data: HarborLaunchSound.originalCue())
+                sound.volume = 0.35
+                try session.setCategory(.ambient)
+                guard !Task.isCancelled, sound.prepareToPlay(), sound.play() else { return .unavailable }
+                player = sound
+                Self.diagnostics.info("Opening sound started")
+                return .started
+            } catch {
+                Self.diagnostics.error("Opening sound unavailable")
+                return .unavailable
+            }
         }
     }
 
@@ -112,11 +124,17 @@ struct HarborLaunchOverlay: ViewModifier {
             didStart = true
             guard !isUITest else { visible = false; return }
             if allowsMotion { withAnimation(.easeOut(duration: 0.72)) { revealed = true } }
-            if soundEnabled { HarborLaunchSound.playIfAppropriate() }
-            guard allowsMotion else { visible = false; return }
-            try? await Task.sleep(nanoseconds: 880_000_000)
-            guard !Task.isCancelled else { visible = false; return }
-            withAnimation(.easeInOut(duration: 0.27)) { visible = false }
+            let playSound = soundEnabled
+            async let openingSound: HarborLaunchSound.PlaybackResult? =
+                playSound ? HarborLaunchSound.playIfAppropriate() : nil
+            if allowsMotion {
+                try? await Task.sleep(nanoseconds: 880_000_000)
+                guard !Task.isCancelled else { visible = false; return }
+                withAnimation(.easeInOut(duration: 0.27)) { visible = false }
+            } else {
+                visible = false
+            }
+            _ = await openingSound
         }
     }
 

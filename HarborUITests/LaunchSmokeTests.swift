@@ -3,9 +3,15 @@ import XCTest
 final class LaunchSmokeTests: XCTestCase {
     func testFreshLaunchShowsLoginScreen() {
         let app = XCUIApplication()
+        app.launchArguments = ["-harbor.language", "en"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["Harbor"].waitForExistence(timeout: 10))
+        let heading = app.staticTexts["harbor.login.heading"]
+        guard heading.waitForExistence(timeout: 10) else {
+            XCTFail("Cold launch did not reach the signed-out login screen")
+            return
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["harbor.login.wordmark"].firstMatch.exists)
         XCTAssertTrue(app.textFields["Email"].exists)
         XCTAssertTrue(app.secureTextFields["Password"].exists)
         XCTAssertTrue(app.buttons["Sign In"].exists)

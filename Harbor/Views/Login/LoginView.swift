@@ -1,8 +1,10 @@
+import OSLog
 import SwiftUI
 
 struct LoginView: View {
     @ObservedObject private var auth = AuthStore.shared
     @Environment(\.locale) private var locale
+    private static let diagnostics = Logger(subsystem: "site.harbor.ios", category: "launch")
 
     @State private var email = ""
     @State private var password = ""
@@ -28,6 +30,7 @@ struct LoginView: View {
                 VStack(spacing: 26) {
                     HStack {
                         HarborWordmark(compact: true)
+                            .accessibilityIdentifier("harbor.login.wordmark")
                         Spacer(minLength: 12)
                         HarborProfileButton()
                         HarborLanguagePicker()
@@ -57,6 +60,7 @@ struct LoginView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
+            Self.diagnostics.info("Signed-out login screen appeared")
             AnalyticsService.shared.setCurrentScreen(.login, screenClass: "LoginView")
         }
     }
