@@ -1,3 +1,6 @@
+## Pause streaming artwork work during playback and backgrounding
+كان بدء الفيديو يوقف حركة الخلفية فقط بينما قد تستمر طلبات الشعارات والصور. أصبح صف الخدمات يوقف تحميل الصور والشعارات والخلفيات أثناء المشاهدة وفي الخلفية. تحفظ نتيجة عدم توفر خلفية لمنع إعادة طلبها من جديد عند عودة العرض، وتظل الأخطاء قابلة لإعادة المحاولة. الالتزام 4219e5c موجود بالفعل في origin. لا بناء أو XCTest أو رفع لهذه المرحلة.
+
 ## Handoff: settings accessibility fix on feature/performance-navigation-refinement
 الفرع feature/performance-navigation-refinement فوق 3632bc8 مع تعديلات الإصلاح غير الملتزمة بعد: نُقل معرّف رأس الإعدادات إلى HarborPageHeader وحُدّث اختبار التنقل القديم واختبار زر الرجوع. الخطوة التالية: التزام بعنوان Fix settings navigation accessibility and UI test failures ثم الدفع إلى origin والتحقق من تطابق HEAD، بعد تأكيد أن ios.yml يعمل على main وworkflow_dispatch فقط وrelease.yml على الوسوم. لم يُشغّل أي بناء أو XCTest أو محاكٍ هنا؛ التحقق ساكن فقط. البناء يدوي على جهاز المستخدم: xcodegen generate ثم تشغيل المخطط. الفشل الموثق: انتشار معرّف الحاوية إلى زر الرجوع واختفاء الشريط السفلي داخل الإعدادات.
 

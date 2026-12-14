@@ -5,6 +5,9 @@ struct TMDBStreamingProvidersRow: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var settings = TMDBSettingsStore.shared
+    @ObservedObject private var playback = HarborPlaybackActivity.shared
+    @Environment(\.scenePhase) private var scenePhase
+    private var mayLoadArtwork: Bool { active && scenePhase == .active && !playback.isPlaying }
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @State private var logos: [Int: URL] = [:]
     @State private var resolvedRegion: String?
@@ -39,8 +42,9 @@ struct TMDBStreamingProvidersRow: View {
                 .padding(.horizontal, padding)
             }
         }
-        .task(id: [String(active), settings.apiKey, region, String(animeOnly)]) {
-            guard active, settings.hasAPIKey, resolvedRegion != region else { return }
+        .environment(\.harborTabActive, mayLoadArtwork)
+        .task(id: [String(mayLoadArtwork), settings.apiKey, region]) {
+            guard mayLoadArtwork, settings.hasAPIKey, resolvedRegion != region else { return }
             let expectedRegion = region
             do {
                 let loaded = try await TMDBClient.shared.watchProviderLogos(apiKey: settings.apiKey, region: expectedRegion)
@@ -117,12 +121,16 @@ private struct TMDBProviderCard: View {
         .onDisappear { zoom = false }
         .task(id: [region, String(active), String(apiKey.isEmpty), String(animeOnly)]) {
             guard active, !apiKey.isEmpty, loadedRegion != region else { return }
-            let image = try? await TMDBClient.shared.serviceBackdrop(
-                apiKey: apiKey, provider: provider, region: region, animeOnly: animeOnly
-            )
-            guard !Task.isCancelled else { return }
-            withAnimation(mayAnimate ? .easeOut(duration: 0.35) : nil) { backdrop = image }
-            if image != nil { loadedRegion = region }
+            do {
+                let image = try await TMDBClient.shared.serviceBackdrop(
+                    apiKey: apiKey, provider: provider, region: region, animeOnly: animeOnly
+                )
+                guard !Task.isCancelled else { return }
+                withAnimation(mayAnimate ? .easeOut(duration: 0.35) : nil) { backdrop = image }
+                loadedRegion = region
+            } catch {
+                // A failed request can retry on the next activation.
+            }
         }
         .task(id: mayAnimate && backdrop != nil) {
             zoom = false

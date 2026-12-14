@@ -1,3 +1,6 @@
+## Pause streaming artwork work during playback and backgrounding
+كان بدء الفيديو يوقف حركة الخلفية فقط بينما قد تستمر طلبات الشعارات والصور. أصبح صف الخدمات يوقف تحميل الصور والشعارات والخلفيات أثناء المشاهدة وفي الخلفية. تحفظ نتيجة عدم توفر خلفية لمنع إعادة طلبها من جديد عند عودة العرض، وتظل الأخطاء قابلة لإعادة المحاولة. الالتزام 4219e5c موجود بالفعل في origin. لا بناء أو XCTest أو رفع لهذه المرحلة.
+
 ## Observed UI test failures at 3632bc8 and static checks after the fix
 وفق سجل البناء logs_132999597028.zip نجحت ترجمة Swift و76 اختبار وحدات و14 من 16 اختبار واجهة، وفشل testSignedInDesignNavigationShowsPrimaryScreens عند التحقق من تحديد تبويب الإعدادات بعد اختفاء الشريط السفلي، وفشل testSettingsReturnControlRestoresHomeAndTabBar في العثور على harbor.settings.return.home لأن معرّف الحاوية استبدله بمعرّف harbor.settings.header وظهر الزر بنص Home. بعد الإصلاح: git diff --check نظيف، وتوازن الأقواس في الملفات الثلاثة المعدلة، ووجود معرّف مستقل للرأس وآخر للزر، ومراجعة مسار الاختبارين يدويًا. لم يُشغّل XCTest أو محاكٍ هنا، وهذه نتائج ساكنة لا تُعد دليل تشغيل.
 
