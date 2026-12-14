@@ -49,8 +49,14 @@ final class HarborProfiles: ObservableObject {
     private let storage: UserDefaults
     private let configurationStore: ProfileConfigurationStore
     @Published private(set) var profiles: [HarborProfile]
-    @Published private(set) var activeID: UUID
-    @Published private(set) var activeCatalogRegion: String
+    private struct ActiveSelection {
+        let id: UUID
+        let region: String
+    }
+
+    @Published private var activeSelection: ActiveSelection
+    var activeID: UUID { activeSelection.id }
+    var activeCatalogRegion: String { activeSelection.region }
 
     init(storage: UserDefaults = .standard) {
         self.storage = storage
@@ -67,8 +73,9 @@ final class HarborProfiles: ObservableObject {
         profiles = records
         let chosen = Self.storedID(in: storage)
         let resolved = records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
-        activeID = resolved
-        activeCatalogRegion = configurationStore.catalogRegion(for: records.first { $0.id == resolved } ?? primary)
+        activeSelection = ActiveSelection(
+            id: resolved, region: configurationStore.catalogRegion(for: records.first { $0.id == resolved } ?? primary)
+        )
         if resolved != chosen { storage.removeObject(forKey: Self.selectionKey) }
     }
 
@@ -157,13 +164,14 @@ final class HarborProfiles: ObservableObject {
     func select(_ id: UUID) {
         guard activeID != id, let profile = profiles.first(where: { $0.id == id }) else { return }
         storage.set(id.uuidString, forKey: Self.selectionKey)
-        activeID = id
-        updateActiveCatalogRegion(for: profile)
+        activeSelection = ActiveSelection(id: id, region: configurationStore.catalogRegion(for: profile))
     }
 
     private func updateActiveCatalogRegion(for profile: HarborProfile) {
         let region = configurationStore.catalogRegion(for: profile)
-        if activeCatalogRegion != region { activeCatalogRegion = region }
+        if activeCatalogRegion != region {
+            activeSelection = ActiveSelection(id: profile.id, region: region)
+        }
     }
 
     @discardableResult

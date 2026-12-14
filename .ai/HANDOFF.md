@@ -1,3 +1,7 @@
+## مراجعة عزل إعدادات المرحلة الأولى
+
+تابع ProviderRegistry وترقية مخطط الإعدادات واعتمادات Keychain. البناء الكامل المحلي غير متاح على Windows. يوجد workflow_dispatch على فرع التشغيل المناسب بعد إذن المستخدم.
+
 ## تنفيذ المرحلة الأولى من Harbor Profile Experience System
 
 ابدأ بعد مراجعة المستخدم لمرحلة الإعداد والترحيل. للتحقق اليدوي شغّل البناء الكامل ثم ProfileConfigurationTests واختبار testAnimeCatalogRegionPersistsWhenInterfaceLanguageChanges. اختبر جهازًا بملف أساسي قديم وآخر أنمي، وبدّل الملف بعد تغيير المنطقة. تحقق من استمرار مفاتيح TMDB الموجودة. لا ترحيل للاعتمادات في هذه المرحلة.
