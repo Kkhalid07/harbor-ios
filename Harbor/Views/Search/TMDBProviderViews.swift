@@ -76,12 +76,13 @@ private struct TMDBProviderCard: View {
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
     @State private var backdrop: URL?
     @State private var zoom = false
+    @State private var visible = false
     @State private var loadedRegion: String?
 
     private var accent: Color { Color(harborHex: provider.tintHex) }
 
     private var mayAnimate: Bool {
-        animatesBackdrop && active && scenePhase == .active
+        animatesBackdrop && visible && active && scenePhase == .active
             && !reduceMotion && !lowPower && !playback.isPlaying && !reducedEffects && animateCards
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -127,7 +128,8 @@ private struct TMDBProviderCard: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
-        .onDisappear { zoom = false }
+        .onAppear { visible = true }
+        .onDisappear { visible = false; zoom = false }
         .task(id: [region, String(active), String(apiKey.isEmpty), String(animeOnly)]) {
             guard active, !apiKey.isEmpty, loadedRegion != region else { return }
             do {

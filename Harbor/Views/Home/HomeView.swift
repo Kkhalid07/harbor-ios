@@ -250,9 +250,11 @@ struct HomeView: View {
 
     private func suggestions(type: String, trending: [Meta], rails: [Rail], existing: Set<String>) -> [Meta] {
         let fallbacks = trending + rails.flatMap(\.metas)
+        let confirmed = animeOnly ? Set(fallbacks) : []
         var seen = Set<String>()
         return Array((similarTitles + fallbacks).filter {
-            $0.type == type && (!animeOnly || Self.isAnime($0) || tmdbCatalog.animeTitles.contains($0)) && !existing.contains($0.id) && seen.insert($0.id).inserted
+            $0.type == type && (!animeOnly || Self.isAnime($0) || confirmed.contains($0))
+                && !existing.contains($0.id) && seen.insert($0.id).inserted
         }.prefix(12))
     }
 
