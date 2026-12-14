@@ -22,7 +22,9 @@ struct HarborMediaBrowser: View {
     }
 
     private var rails: [Rail] {
-        catalog.rails.filter { $0.metas.contains { $0.type == kind.harborType } }
+        catalog.rails.filter { rail in
+            rail.metas.contains { $0.type == kind.harborType && (!animeOnly || rail.identifiesAnime || HomeView.isAnime($0)) }
+        }
     }
 
     private var items: [MetaNavigation] {
@@ -31,11 +33,12 @@ struct HarborMediaBrowser: View {
             ? (animeOnly ? tmdb.animeTitles : tmdb.homeTrending).map { MetaNavigation(meta: $0, base: nil, source: .home) }
             : []
         let local = rails.filter { selectedRail == nil || selectedRail == $0.id }.flatMap { rail in
-            rail.metas.map { MetaNavigation(meta: $0, base: rail.base, source: .home) }
+            rail.metas.filter { !animeOnly || rail.identifiesAnime || HomeView.isAnime($0) }
+                .map { MetaNavigation(meta: $0, base: rail.base, source: .home) }
         }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trending + local).filter {
-            $0.meta.type == kind.harborType && (!animeOnly || HomeView.isAnime($0.meta) || tmdb.animeTitles.contains($0.meta)) &&
+            $0.meta.type == kind.harborType &&
                 (needle.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(needle)) &&
                 ids.insert($0.meta.id).inserted
         }

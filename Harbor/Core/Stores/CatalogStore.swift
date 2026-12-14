@@ -94,7 +94,7 @@ final class CatalogStore: ObservableObject {
     }
 
     /// Build home rails from every catalog of every addon (deduped by name+type).
-    func buildRails(from addons: [Addon], maxRails: Int = 10) -> [Rail] {
+    func buildRails(from addons: [Addon], maxRails: Int = 10, animeOnly: Bool = false) -> [Rail] {
         struct PendingRail {
             let rail: Rail
             let order: Int
@@ -113,7 +113,9 @@ final class CatalogStore: ObservableObject {
                 else { continue }
 
                 let name = cat.name ?? cat.id
-                let key = Self.normalizeName(name, type: cat.type)
+                let genre = animeOnly ? cat.animeGenreOption : nil
+                let identifiesAnime = cat.declaresAnime || genre != nil
+                let key = Self.normalizeName(name, type: cat.type) + (animeOnly && identifiesAnime ? "::anime" : "")
                 guard !seenKeys.contains(key) else { continue }
                 seenKeys.insert(key)
 
@@ -126,6 +128,8 @@ final class CatalogStore: ObservableObject {
                     }
                 }
 
+                if let genre { extras["genre"] = genre }
+
                 pending.append(PendingRail(
                     rail: Rail(
                         id: key,
@@ -134,7 +138,8 @@ final class CatalogStore: ObservableObject {
                         metas: [],
                         base: AddonClient.baseURL(for: addon.transportUrl),
                         catalogId: cat.id,
-                        extras: extras.isEmpty ? nil : extras
+                        extras: extras.isEmpty ? nil : extras,
+                        identifiesAnime: identifiesAnime
                     ),
                     order: order
                 ))
@@ -143,7 +148,10 @@ final class CatalogStore: ObservableObject {
         }
 
         return pending
-            .sorted { $0.order < $1.order }
+            .sorted {
+                if animeOnly && $0.rail.identifiesAnime != $1.rail.identifiesAnime { return $0.rail.identifiesAnime }
+                return $0.order < $1.order
+            }
             .prefix(maxRails)
             .map(\.rail)
     }

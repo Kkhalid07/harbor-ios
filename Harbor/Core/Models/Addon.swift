@@ -76,6 +76,20 @@ struct AddonCatalogDef: Codable, Equatable {
     let id: String
     let name: String?
     let extra: [AddonCatalogExtra]?
+
+    var animeGenreOption: String? {
+        extra?.first { $0.name == "genre" }?.options?.first {
+            ["anime", "أنمي", "انمي"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+    }
+
+    var declaresAnime: Bool {
+        if type.lowercased() == "anime" { return true }
+        return [id, name ?? ""].contains { value in
+            let words = value.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
+            return words.contains("anime") && !words.contains("non") && !words.contains("not")
+        }
+    }
 }
 
 struct AddonCatalogExtra: Codable, Equatable {

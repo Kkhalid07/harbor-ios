@@ -8,6 +8,7 @@ struct Rail: Identifiable {
     let base: String
     let catalogId: String
     let extras: [String: String]?
+    var identifiesAnime = false
 }
 
 struct CatalogSearchResponse {

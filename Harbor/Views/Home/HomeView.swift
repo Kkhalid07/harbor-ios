@@ -301,7 +301,7 @@ struct HomeView: View {
         guard animeOnly else { return catalog.rails }
         return catalog.rails.compactMap { rail in
             var result = rail
-            result.metas = rail.metas.filter(Self.isAnime)
+            result.metas = rail.identifiesAnime ? rail.metas : rail.metas.filter(Self.isAnime)
             return result.metas.isEmpty ? nil : result
         }
     }

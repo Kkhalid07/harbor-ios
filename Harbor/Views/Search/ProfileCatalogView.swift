@@ -146,12 +146,16 @@ struct ProfileCatalogView: View {
                 guard acceptsType(catalog.type) || animeCatalog else { continue }
                 let extras = catalog.extra ?? []
                 if !term.isEmpty && !extras.contains(where: { $0.name == "search" }) { continue }
-                let options = term.isEmpty ? [:] : ["search": term]
+                var options = term.isEmpty ? [:] : ["search": term]
+                if kinds.contains(.anime), !kinds.contains(.cinema), let genre = catalog.animeGenreOption {
+                    options["genre"] = genre
+                }
+                let declaredAnime = kinds.contains(.anime) && (catalog.declaresAnime || options["genre"] != nil)
                 guard !extras.contains(where: { $0.isRequired == true && options[$0.name] == nil }) else { continue }
                 let base = AddonClient.baseURL(for: addon.transportUrl)
                 let values = (try? await AddonClient.shared.catalogPage(base: base, type: catalog.type,
                                                                       id: catalog.id, extras: options)) ?? []
-                result += values.filter { admits($0) && seen.insert($0.type + "|" + $0.id).inserted }
+                result += values.filter { (admits($0) || declaredAnime) && seen.insert($0.type + "|" + $0.id).inserted }
                     .map { Entry(meta: $0, base: base) }
                 if result.count >= 120 { break }
             }

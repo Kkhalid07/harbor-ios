@@ -6,7 +6,10 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var rails: [Rail] = []
     @Published private(set) var isLoading = false
 
-    init() {
+    private let animeOnly: Bool
+
+    init(animeOnly: Bool = false) {
+        self.animeOnly = animeOnly
         #if DEBUG
         if HarborFixture.usesGalleryData {
             rails = HarborFixture.galleryRails()
@@ -19,7 +22,7 @@ final class HomeViewModel: ObservableObject {
     private var requestID = UUID()
 
     func loadIfNeeded() async {
-        guard !loadedOnce else { return }
+        guard !loadedOnce, !isLoading else { return }
         await load()
     }
 
@@ -41,7 +44,7 @@ final class HomeViewModel: ObservableObject {
             authKey: AuthStore.shared.authKey,
             force: forceAddonRefresh
         )
-        let built = CatalogStore.shared.buildRails(from: addons, maxRails: 10)
+        let built = CatalogStore.shared.buildRails(from: addons, maxRails: 10, animeOnly: animeOnly)
         guard !built.isEmpty else { return }
 
         var pages = Array(repeating: [Meta](), count: built.count)
@@ -68,7 +71,7 @@ final class HomeViewModel: ObservableObject {
                 guard index < pages.count else { continue }
                 pages[index] = Array(metas.prefix(24))
                 if rails.isEmpty, !publishedInitialRail,
-                   built[index].base == AddonClient.cinemetaBase,
+                   (animeOnly ? built[index].identifiesAnime : built[index].base == AddonClient.cinemetaBase),
                    !pages[index].isEmpty {
                     var firstRail = built[index]
                     firstRail.metas = pages[index]

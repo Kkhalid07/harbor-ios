@@ -116,8 +116,13 @@ private struct HarborTabs: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @StateObject private var catalog = HomeViewModel()
+    @StateObject private var catalog: HomeViewModel
     @Binding var selection: HarborTab
+    init(selection: Binding<HarborTab>) {
+        _selection = selection
+        _catalog = StateObject(wrappedValue: HomeViewModel(animeOnly: HarborProfiles.shared.active.enabledKinds == [.anime]))
+    }
+
     @State private var opened: Set<HarborTab> = [.home]
     @State private var visitOrder: [HarborTab] = [.home]
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
