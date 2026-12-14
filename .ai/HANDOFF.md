@@ -1,3 +1,6 @@
+## Handoff: performance stage on feature/performance-navigation-refinement
+الفرع الحالي feature/performance-navigation-refinement فوق 2fe05da، والتغييرات غير ملتزمة بعد. أُنجز تقييد جذور التبويبات وتشخيص الأداء وتصفية خدمات الأنمي وتقرير الحجم وإيقاف الحركات أثناء التشغيل. الخطوة التالية: مراجعة الفرق ثم التزامات مرحلية على الفرع نفسه ثم دفع origin؛ ينبغي قبل الدفع التأكد من أن ios.yml لا يعمل إلا على main وworkflow_dispatch وrelease.yml على الوسوم فقط. البناء يدوي على جهاز المستخدم: xcodegen generate ثم فتح Harbor.xcodeproj أو مساحة العمل وتشغيل المخطط. لم يُشغّل أي بناء أو اختبار أو محاكٍ هنا.
+
 ## Guard metadata results across same-account profile switches
 حاجز جيل يمنع نتائج إثراء قديمة من تعديل الملف الجديد حتى لو اشترك الملفان في مفتاح الحساب نفسه. يعاد اختيار الرئيسية عند تبديل الملف، وأضيف اختبار يميّز الأنمي من الرسوم المتحركة العامة. الفحوص السابقة: 97 ملف Swift و378 ترجمة لكل لغة وiOS 16 وفروق Git. لم يعمل Xcode.
 
