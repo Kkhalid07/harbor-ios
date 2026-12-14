@@ -12,7 +12,7 @@ struct HomeView: View {
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
     @ObservedObject private var playback = HarborPlaybackActivity.shared
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
     @State private var path = NavigationPath()

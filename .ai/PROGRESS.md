@@ -1,3 +1,7 @@
+## تنفيذ المرحلة الأولى من Harbor Profile Experience System
+
+أضيف ProfileConfiguration.swift وProfileConfigurationStore.swift. أعادت HarborProfiles استخدام UUID نفسه، ومررت RootView منطقة الملف النشط إلى إعدادات المزودات والرئيسية والبحث ومتصفحات TMDB. ملفات القراءة والبث والمخصصة تحتفظ بمفتاح المنطقة القديم. لم تتغير المكتبة أو الإضافات أو Keychain أو إعدادات البناء.
+
 ## خطة Harbor Profile Experience System
 
 راجعت بنية الملفات وKeychain والمزودات والإضافات والمزامنة والطلبات. الخطة تحدد الخدمات المعاد استخدامها ومراحل السينما والأنمي وتوثّق شروط المزودات التي أمكن مراجعتها.

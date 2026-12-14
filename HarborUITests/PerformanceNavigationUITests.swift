@@ -185,6 +185,39 @@ final class PerformanceNavigationUITests: XCTestCase {
         capture("Profile-Avatar-Entry", app: app)
     }
 
+    func testAnimeCatalogRegionPersistsWhenInterfaceLanguageChanges() throws {
+        func openRegion(in app: XCUIApplication, language: String) -> XCUIElement {
+            app.launchArguments = ["-HarborUITestSignedIn", "-HarborUITestAnimeProfile",
+                                   "-HarborNavigationData", "-harbor.language", language]
+            app.launch()
+            let settings = navigationButton("settings", app: app)
+            XCTAssertTrue(settings.waitForExistence(timeout: 12))
+            settings.tap()
+            openSection("metadata", app: app)
+            let picker = app.descendants(matching: .any)["harbor.settings.catalogRegion"].firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            return picker
+        }
+
+        let app = XCUIApplication()
+        let englishPicker = openRegion(in: app, language: "en")
+        let original = try XCTUnwrap(englishPicker.value as? String)
+        let selected = original == "JP" ? "CA" : "JP"
+        englishPicker.tap()
+        let option = app.buttons[selected].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 4))
+        option.tap()
+        XCTAssertEqual(englishPicker.value as? String, selected)
+        app.terminate()
+
+        let arabicPicker = openRegion(in: app, language: "ar")
+        XCTAssertEqual(arabicPicker.value as? String, selected)
+        arabicPicker.tap()
+        let previousOption = app.buttons[original].firstMatch
+        XCTAssertTrue(previousOption.waitForExistence(timeout: 4))
+        previousOption.tap()
+    }
+
     func testMetadataProvidersAndPlaybackDiagnosticsScreens() {
         let app = XCUIApplication()
         app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "en"]

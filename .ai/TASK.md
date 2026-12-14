@@ -1,3 +1,7 @@
+## تنفيذ المرحلة الأولى من Harbor Profile Experience System
+
+خطة المراحل في docs/PROFILE_EXPERIENCE_PLAN.md بالالتزام 8ccea75. المرحلة الأولى سجل إعدادات ملف السينما أو الأنمي وترحيل المنطقة القديمة وحالة الإعداد الأولي. يبقى سجل المزودات ومشاركة المفاتيح والمطابقة والمعالج مؤجلة للمراجعة.
+
 ## خطة Harbor Profile Experience System
 
 وثيقة الخطة docs/PROFILE_EXPERIENCE_PLAN.md. التنفيذ الحالي يقتصر على تأسيس ProfileConfiguration وترحيل إعدادات الملف محليًا.

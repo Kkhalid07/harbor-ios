@@ -8,7 +8,7 @@ struct TMDBStreamingProvidersRow: View {
     @ObservedObject private var playback = HarborPlaybackActivity.shared
     @Environment(\.scenePhase) private var scenePhase
     private var mayLoadArtwork: Bool { active && scenePhase == .active && !playback.isPlaying }
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @State private var logos: [Int: URL] = [:]
     @State private var resolvedRegion: String?
     @State private var rowVisible = false

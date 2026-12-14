@@ -1,3 +1,7 @@
+## تنفيذ المرحلة الأولى من Harbor Profile Experience System
+
+ابدأ بعد مراجعة المستخدم لمرحلة الإعداد والترحيل. للتحقق اليدوي شغّل البناء الكامل ثم ProfileConfigurationTests واختبار testAnimeCatalogRegionPersistsWhenInterfaceLanguageChanges. اختبر جهازًا بملف أساسي قديم وآخر أنمي، وبدّل الملف بعد تغيير المنطقة. تحقق من استمرار مفاتيح TMDB الموجودة. لا ترحيل للاعتمادات في هذه المرحلة.
+
 ## خطة Harbor Profile Experience System
 
 نفّذ المرحلة الأولى بعد هذه الخطة. أبق اعتماد TMDB ومحرك التشغيل والمكتبة والإضافات ومسارات القراءة والبث في مواضعها. لا رفع.

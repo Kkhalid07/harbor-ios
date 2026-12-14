@@ -45,7 +45,7 @@ struct ProfileCatalogView: View {
     @State private var query = ""
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @State private var entries: [Entry] = []
     @State private var displayed: [Entry] = []
     @State private var entryRevision = 0

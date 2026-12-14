@@ -62,6 +62,17 @@ extension EnvironmentValues {
     }
 }
 
+private struct HarborCatalogRegionKey: EnvironmentKey {
+    static let defaultValue = ProfileConfiguration.defaultCatalogRegion
+}
+
+extension EnvironmentValues {
+    var harborCatalogRegion: String {
+        get { self[HarborCatalogRegionKey.self] }
+        set { self[HarborCatalogRegionKey.self] = newValue }
+    }
+}
+
 struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var profiles = HarborProfiles.shared
@@ -96,6 +107,7 @@ struct RootView: View {
             }
         } else if auth.isSignedIn {
             HarborTabs(selection: $selection)
+                .environment(\.harborCatalogRegion, profiles.activeCatalogRegion)
                 .id(profiles.activeID.uuidString + locale.identifier)
                 .transition(.opacity)
         } else {

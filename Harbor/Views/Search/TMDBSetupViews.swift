@@ -63,6 +63,7 @@ struct TMDBSetupView: View {
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.harborCatalogRegion) private var region
     @State private var draft = ""
     @State private var revealsKey = false
 
@@ -172,7 +173,7 @@ struct TMDBSetupView: View {
         guard await settings.verifyAndSave(draft) else { return }
         await TMDBCatalogStore.shared.loadDiscovery(
             apiKey: settings.apiKey,
-            region: UserDefaults.standard.string(forKey: HarborProfiles.scoped("harbor.region")) ?? "US",
+            region: region,
             force: true
         )
         dismiss()

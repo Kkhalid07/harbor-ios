@@ -47,11 +47,15 @@ final class HarborProfiles: ObservableObject {
     private static let recordsKey = "harbor.profiles.records"
     nonisolated static let selectionKey = "harbor.profiles.selected"
     private let storage: UserDefaults
+    private let configurationStore: ProfileConfigurationStore
     @Published private(set) var profiles: [HarborProfile]
     @Published private(set) var activeID: UUID
+    @Published private(set) var activeCatalogRegion: String
 
     init(storage: UserDefaults = .standard) {
         self.storage = storage
+        let configurationStore = ProfileConfigurationStore(storage: storage)
+        self.configurationStore = configurationStore
         let saved = storage.data(forKey: Self.recordsKey).flatMap {
             try? JSONDecoder().decode([HarborProfile].self, from: $0)
         } ?? []
@@ -64,6 +68,7 @@ final class HarborProfiles: ObservableObject {
         let chosen = Self.storedID(in: storage)
         let resolved = records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
         activeID = resolved
+        activeCatalogRegion = configurationStore.catalogRegion(for: records.first { $0.id == resolved } ?? primary)
         if resolved != chosen { storage.removeObject(forKey: Self.selectionKey) }
     }
 
@@ -130,16 +135,35 @@ final class HarborProfiles: ObservableObject {
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile
         } else {
+            _ = configurationStore.configuration(for: profile, initialSetupState: .pending)
             profiles.append(profile)
         }
+        if profile.id == activeID { updateActiveCatalogRegion(for: profile) }
         persist()
         return profile
     }
 
+    func configuration(for id: UUID) -> ProfileConfiguration? {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return nil }
+        return configurationStore.configuration(for: profile)
+    }
+
+    func setCatalogRegion(_ region: String, for id: UUID) {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        configurationStore.setCatalogRegion(region, for: profile)
+        if id == activeID { updateActiveCatalogRegion(for: profile) }
+    }
+
     func select(_ id: UUID) {
-        guard profiles.contains(where: { $0.id == id }), activeID != id else { return }
+        guard activeID != id, let profile = profiles.first(where: { $0.id == id }) else { return }
         storage.set(id.uuidString, forKey: Self.selectionKey)
         activeID = id
+        updateActiveCatalogRegion(for: profile)
+    }
+
+    private func updateActiveCatalogRegion(for profile: HarborProfile) {
+        let region = configurationStore.catalogRegion(for: profile)
+        if activeCatalogRegion != region { activeCatalogRegion = region }
     }
 
     @discardableResult

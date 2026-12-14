@@ -250,7 +250,17 @@ private struct AppearanceSettingsPage: View {
 
 private struct MetadataSettingsPage: View {
     @ObservedObject private var tmdb = TMDBSettingsStore.shared
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
+
+    private var regionBinding: Binding<String> {
+        let profiles = HarborProfiles.shared
+        let profileID = profiles.activeID
+        return Binding(
+            get: { region },
+            set: { profiles.setCatalogRegion($0, for: profileID) }
+        )
+    }
+
     private let regions = ["US", "UK", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "BR", "MX", "AR", "JP", "KR", "SE", "PL"]
 
     var body: some View {
@@ -260,9 +270,11 @@ private struct MetadataSettingsPage: View {
             } label: {
                 LabeledRow(label: "TMDB", value: HarborLocalization.text(tmdb.hasAPIKey ? "Connected" : "Not connected"))
             }
-            Picker(HarborLocalization.text("Catalog Region"), selection: $region) {
+            Picker(HarborLocalization.text("Catalog Region"), selection: regionBinding) {
                 ForEach(regions, id: \.self) { Text($0).tag($0) }
             }
+            .accessibilityIdentifier("harbor.settings.catalogRegion")
+            .accessibilityValue(region)
         }
     }
 }

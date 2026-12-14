@@ -6,7 +6,7 @@ struct TMDBCollectionView: View {
     @StateObject private var viewModel = TMDBCollectionViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @Environment(\.harborTabActive) private var active
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var columns: [GridItem] {
@@ -82,7 +82,7 @@ struct TMDBServiceView: View {
     @StateObject private var viewModel = TMDBServiceViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @Environment(\.harborTabActive) private var active
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @State private var scope: Scope = .all
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 

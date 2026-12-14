@@ -6,7 +6,7 @@ struct HarborMediaBrowser: View {
     var animeOnly = false
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var settings = TMDBSettingsStore.shared
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @Environment(\.harborTabActive) private var active
     @State private var selectedRail: String?
     @State private var query = ""

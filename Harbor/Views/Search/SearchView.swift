@@ -5,7 +5,7 @@ struct SearchView: View {
     @StateObject private var browseModel = HomeViewModel()
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
-    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
+    @Environment(\.harborCatalogRegion) private var region
     @Environment(\.harborTabActive) private var active
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
