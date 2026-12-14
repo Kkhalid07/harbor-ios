@@ -47,7 +47,7 @@ final class HomeViewModel: ObservableObject {
         var pages = Array(repeating: [Meta](), count: built.count)
         var publishedInitialRail = false
         await withTaskGroup(of: (Int, [Meta]).self) { group in
-            for (index, rail) in built.enumerated() {
+            func enqueue(_ index: Int, _ rail: Rail, in group: inout TaskGroup<(Int, [Meta])>) {
                 group.addTask {
                     let metas = try? await AddonClient.shared.catalogPage(
                         base: rail.base,
@@ -58,8 +58,13 @@ final class HomeViewModel: ObservableObject {
                     return (index, metas ?? [])
                 }
             }
-            for await (index, metas) in group {
-                guard !Task.isCancelled, self.requestID == requestID else { return }
+            var pending = built.enumerated().makeIterator()
+            for _ in 0..<min(4, built.count) {
+                if let (index, rail) = pending.next() { enqueue(index, rail, in: &group) }
+            }
+            while let (index, metas) = await group.next() {
+                guard !Task.isCancelled, self.requestID == requestID else { group.cancelAll(); return }
+                if let (next, rail) = pending.next() { enqueue(next, rail, in: &group) }
                 guard index < pages.count else { continue }
                 pages[index] = Array(metas.prefix(24))
                 if rails.isEmpty, !publishedInitialRail,

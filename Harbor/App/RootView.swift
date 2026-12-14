@@ -221,7 +221,10 @@ private struct HarborTabs: View {
         visitOrder.removeAll { $0 == tab }
         visitOrder.append(tab)
         PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
-        withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
+        let crossesSettings = selectedTab == .settings || tab == .settings
+        if crossesSettings && animatesNavigation {
+            withAnimation(.easeInOut(duration: 0.26)) { selection = tab }
+        } else {
             selection = tab
         }
         UISelectionFeedbackGenerator().selectionChanged()

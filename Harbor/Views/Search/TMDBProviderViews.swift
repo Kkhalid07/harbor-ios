@@ -78,6 +78,8 @@ private struct TMDBProviderCard: View {
     @State private var zoom = false
     @State private var loadedRegion: String?
 
+    private var accent: Color { Color(harborHex: provider.tintHex) }
+
     private var mayAnimate: Bool {
         animatesBackdrop && active && scenePhase == .active
             && !reduceMotion && !lowPower && !playback.isPlaying && !reducedEffects && animateCards
@@ -110,8 +112,13 @@ private struct TMDBProviderCard: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .scaleEffect(zoom ? 1.09 : 1)
                     LinearGradient(
-                        colors: [Color(harborHex: provider.tintHex).opacity(0.3), .black.opacity(0.82)],
+                        colors: [.black.opacity(0.7), .black.opacity(0.28), .black.opacity(0.85)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [accent.opacity(0.55), accent.opacity(0.12), .clear],
+                        center: zoom ? .bottomTrailing : .topLeading,
+                        startRadius: 0, endRadius: geometry.size.width * 0.85
                     )
                 }
                 .clipped()
@@ -136,10 +143,19 @@ private struct TMDBProviderCard: View {
         }
         .task(id: mayAnimate && backdrop != nil) {
             zoom = false
-            guard mayAnimate, backdrop != nil else { return }
+            guard mayAnimate else { return }
             withAnimation(.easeInOut(duration: 9)) { zoom = true }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18).strokeBorder(
+                LinearGradient(colors: [accent.opacity(0.9), .white.opacity(0.13), accent.opacity(0.72)],
+                               startPoint: zoom ? .bottomTrailing : .topLeading,
+                               endPoint: zoom ? .topLeading : .bottomTrailing),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
         .accessibilityLabel(provider.name)
     }

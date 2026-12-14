@@ -94,7 +94,7 @@ struct HomeView: View {
 
                         if !content.trending.isEmpty {
                             AdaptiveMediaRail(
-                                title: HarborLocalization.text(animeOnly ? "Top anime this week" : "Top 10 Trending This Week"),
+                                title: HarborLocalization.text(animeOnly ? "Popular anime" : "Top 10 Trending This Week"),
                                 metas: content.trending,
                                 source: .home,
                                 ranked: true
