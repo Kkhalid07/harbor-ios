@@ -52,11 +52,13 @@ final class HarborProfiles: ObservableObject {
     private struct ActiveSelection {
         let id: UUID
         let region: String
+        var generation = UUID()
     }
 
     @Published private var activeSelection: ActiveSelection
     var activeID: UUID { activeSelection.id }
     var activeCatalogRegion: String { activeSelection.region }
+    var activeProfileGeneration: UUID { activeSelection.generation }
 
     init(storage: UserDefaults = .standard) {
         self.storage = storage
@@ -163,6 +165,20 @@ final class HarborProfiles: ObservableObject {
         return true
     }
 
+    func retainedConfiguration(for id: UUID) -> ProfileConfiguration? {
+        guard profiles.contains(where: { $0.id == id }) else { return nil }
+        return configurationStore.retainedConfiguration(for: id)
+    }
+
+    func updateRetainedConfiguration(for id: UUID, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
+        guard profiles.contains(where: { $0.id == id }) else { return false }
+        return configurationStore.updateRetained(for: id, change)
+    }
+
+    func mayReferenceCredential(_ reference: ProviderCredentialReference) -> Bool {
+        profiles.contains { configurationStore.mayReference(reference, profileID: $0.id) }
+    }
+
     func setCatalogRegion(_ region: String, for id: UUID) {
         guard let profile = profiles.first(where: { $0.id == id }) else { return }
         configurationStore.setCatalogRegion(region, for: profile)
@@ -178,7 +194,7 @@ final class HarborProfiles: ObservableObject {
     private func updateActiveCatalogRegion(for profile: HarborProfile) {
         let region = configurationStore.catalogRegion(for: profile)
         if activeCatalogRegion != region {
-            activeSelection = ActiveSelection(id: profile.id, region: region)
+            activeSelection = ActiveSelection(id: profile.id, region: region, generation: activeSelection.generation)
         }
     }
 

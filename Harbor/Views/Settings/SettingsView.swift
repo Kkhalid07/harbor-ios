@@ -268,7 +268,7 @@ private struct MetadataSettingsPage: View {
             NavigationLink {
                 TMDBSetupView()
             } label: {
-                LabeledRow(label: "TMDB", value: HarborLocalization.text(tmdb.hasAPIKey ? "Connected" : "Not connected"))
+                LabeledRow(label: "TMDB", value: tmdb.connectionState.title)
             }
             Picker(HarborLocalization.text("Catalog Region"), selection: regionBinding) {
                 ForEach(regions, id: \.self) { Text($0).tag($0) }

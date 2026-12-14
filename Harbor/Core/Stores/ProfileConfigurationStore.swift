@@ -26,7 +26,6 @@ struct ProfileConfigurationStore {
     ) -> ProfileConfiguration? {
         guard ProfileConfiguration.supports(profile) else { return nil }
         let key = Self.storageKey(for: profile.id)
-        let defaults = ProfileProviderPreferences.defaults(for: profile.contentKind ?? .cinema)
         if let stored = storage.object(forKey: key) {
             guard let data = stored as? Data else { return nil }
             if let current = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
@@ -37,14 +36,15 @@ struct ProfileConfigurationStore {
                   old.schemaVersion == 1, old.profileID == profile.id,
                   old.setupState == .pending || old.setupState == .existingProfile else { return nil }
             let migrated = ProfileConfiguration(profileID: old.profileID, catalogRegion: old.catalogRegion,
-                                                setupState: old.setupState, providers: defaults)
+                                                setupState: old.setupState,
+                                                providers: .defaults(for: profile.contentKind ?? .cinema))
             write(migrated)
             return migrated
         }
 
         let configuration = ProfileConfiguration(
             profileID: profile.id, catalogRegion: legacyRegion(for: profile.id),
-            setupState: initialSetupState, providers: defaults
+            setupState: initialSetupState, providers: .defaults(for: profile.contentKind ?? .cinema)
         )
         write(configuration)
         return configuration
@@ -54,7 +54,31 @@ struct ProfileConfigurationStore {
     func update(for profile: HarborProfile, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
         guard var configuration = configuration(for: profile) else { return false }
         change(&configuration)
-        write(configuration)
+        return write(configuration)
+    }
+
+    func retainedConfiguration(for profileID: UUID) -> ProfileConfiguration? {
+        guard let data = storage.data(forKey: Self.storageKey(for: profileID)),
+              let config = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
+              config.schemaVersion == ProfileConfiguration.currentSchemaVersion, config.profileID == profileID else { return nil }
+        return config
+    }
+
+    func updateRetained(for profileID: UUID, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
+        guard var config = retainedConfiguration(for: profileID) else { return false }
+        change(&config)
+        return write(config)
+    }
+
+    func mayReference(_ reference: ProviderCredentialReference, profileID: UUID) -> Bool {
+        guard let stored = storage.object(forKey: Self.storageKey(for: profileID)) else { return false }
+        guard let data = stored as? Data else { return true }
+        if let current = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
+           current.schemaVersion == ProfileConfiguration.currentSchemaVersion, current.profileID == profileID {
+            return current.providers.credentialReferences.values.contains(reference)
+        }
+        if let old = try? JSONDecoder().decode(VersionOne.self, from: data),
+           old.schemaVersion == 1, old.profileID == profileID { return false }
         return true
     }
 
@@ -79,8 +103,11 @@ struct ProfileConfigurationStore {
         storage.string(forKey: legacyKey(for: profileID)) ?? ProfileConfiguration.defaultCatalogRegion
     }
 
-    private func write(_ configuration: ProfileConfiguration) {
-        guard let data = try? JSONEncoder().encode(configuration) else { return }
-        storage.set(data, forKey: Self.storageKey(for: configuration.profileID))
+    @discardableResult
+    private func write(_ configuration: ProfileConfiguration) -> Bool {
+        guard let data = try? JSONEncoder().encode(configuration) else { return false }
+        let key = Self.storageKey(for: configuration.profileID)
+        storage.set(data, forKey: key)
+        return storage.data(forKey: key) == data
     }
 }

@@ -5,7 +5,7 @@ enum Keychain {
     private static let service = "site.harbor.ios"
 
     @discardableResult
-    static func set(_ data: Data, for account: String) -> Bool {
+    static func set(_ data: Data, for account: String, deviceOnly: Bool = false) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -15,6 +15,9 @@ enum Keychain {
         if update != errSecItemNotFound { return update == errSecSuccess }
         var attributes = query
         attributes[kSecValueData as String] = data
+        if deviceOnly {
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        }
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
@@ -23,7 +26,15 @@ enum Keychain {
         set(Data(string.utf8), for: account)
     }
 
+    enum AccessError: Error {
+        case unavailable
+    }
+
     static func data(for account: String) -> Data? {
+        try? readData(for: account)
+    }
+
+    static func readData(for account: String) throws -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -32,8 +43,10 @@ enum Keychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
-        return item as? Data
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else { throw AccessError.unavailable }
+        return data
     }
 
     static func string(for account: String) -> String? {
@@ -41,11 +54,16 @@ enum Keychain {
     }
 
     static func delete(account: String) {
+        _ = remove(account: account)
+    }
+
+    static func remove(account: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }

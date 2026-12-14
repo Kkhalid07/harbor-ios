@@ -21,7 +21,15 @@ struct TMDBReference {
     }
 }
 
-struct TMDBConfiguration: Decodable {}
+struct TMDBConfiguration: Decodable {
+    struct Images: Decodable {
+        let secureBaseURL: String
+
+        enum CodingKeys: String, CodingKey { case secureBaseURL = "secure_base_url" }
+    }
+
+    let images: Images
+}
 
 struct TMDBExternalMatch: Decodable {
     let movies: [TMDBCatalogItem]

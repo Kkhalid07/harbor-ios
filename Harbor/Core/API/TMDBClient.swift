@@ -5,12 +5,14 @@ enum TMDBClientError: LocalizedError {
     case invalidURL
     case invalidResponse
     case http(Int)
+    case connection(ProviderConnectionFailure)
 
     var errorDescription: String? {
         switch self {
         case .invalidKey: return HarborLocalization.text("Enter a valid TMDB v3 API key.")
         case .invalidURL: return HarborLocalization.text("Harbor could not create the TMDB request.")
         case .invalidResponse: return HarborLocalization.text("TMDB returned an unreadable response.")
+        case .connection(let failure): return failure.message
         case .http(401): return HarborLocalization.text("TMDB rejected this API key.")
         case .http(429): return HarborLocalization.text("TMDB is temporarily rate limiting requests.")
         case .http(let code): return HarborLocalization.text("TMDB request failed (HTTP %@).", code)
@@ -18,13 +20,37 @@ enum TMDBClientError: LocalizedError {
     }
 }
 
+private struct TMDBErrorPayload: Decodable {
+    let statusCode: Int?
+
+    enum CodingKeys: String, CodingKey { case statusCode = "status_code" }
+}
+
 final class TMDBClient: @unchecked Sendable {
+    private final class OriginGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            guard let destination = request.url,
+                  destination.scheme == "https", destination.host?.lowercased() == "api.themoviedb.org",
+                  destination.port == nil || destination.port == 443,
+                  destination.user == nil, destination.password == nil else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(request)
+        }
+    }
     static let shared = TMDBClient()
 
     private static let apiBase = "https://api.themoviedb.org/3"
     private static let imageBase = "https://image.tmdb.org/t/p"
 
     private let session: URLSession
+    private let originGuard = OriginGuard()
 
     init(session: URLSession? = nil) {
         if let session {
@@ -33,6 +59,8 @@ final class TMDBClient: @unchecked Sendable {
             let configuration = URLSessionConfiguration.default
             configuration.timeoutIntervalForRequest = 20
             configuration.requestCachePolicy = .returnCacheDataElseLoad
+            // TMDB v3 authenticates in the URL. Keep these cached responses in memory only.
+            configuration.urlCache = URLCache(memoryCapacity: 4 * 1024 * 1024, diskCapacity: 0, diskPath: nil)
             self.session = URLSession(configuration: configuration)
         }
     }
@@ -40,7 +68,10 @@ final class TMDBClient: @unchecked Sendable {
     func validate(apiKey: String) async throws {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TMDBClientError.invalidKey }
-        let _: TMDBConfiguration = try await request(path: "configuration", apiKey: trimmed)
+        let configuration: TMDBConfiguration = try await request(
+            path: "configuration", apiKey: trimmed, freshValidation: true
+        )
+        guard !configuration.images.secureBaseURL.isEmpty else { throw TMDBClientError.invalidResponse }
     }
 
     func collection(
@@ -346,7 +377,8 @@ final class TMDBClient: @unchecked Sendable {
     private func request<T: Decodable>(
         path: String,
         apiKey: String,
-        parameters: [String: String] = [:]
+        parameters: [String: String] = [:],
+        freshValidation: Bool = false
     ) async throws -> T {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { throw TMDBClientError.invalidKey }
@@ -359,13 +391,32 @@ final class TMDBClient: @unchecked Sendable {
         guard let url = components.url else { throw TMDBClientError.invalidURL }
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await HarborNetworkActivity.shared.perform {
-            try await session.data(for: request)
+        if freshValidation {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         }
+        let outgoingRequest = request
+        let result: (Data, URLResponse)
+        do {
+            result = try await HarborNetworkActivity.shared.perform {
+                try await session.data(for: outgoingRequest, delegate: originGuard)
+            }
+        } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
+            // Transport errors can contain the authenticated URL in userInfo.
+            throw TMDBClientError.connection(.network)
+        }
+        let (data, response) = result
         try HTTPResponse.validate(
             response,
             invalidResponse: TMDBClientError.invalidResponse,
-            httpError: { TMDBClientError.http($0) }
+            httpError: { status in
+                guard freshValidation else { return TMDBClientError.http(status) }
+                let code = (try? JSONDecoder().decode(TMDBErrorPayload.self, from: data))?.statusCode
+                return TMDBClientError.connection(.http(status, vendorCode: code))
+            }
         )
         do {
             return try JSONDecoder().decode(T.self, from: data)

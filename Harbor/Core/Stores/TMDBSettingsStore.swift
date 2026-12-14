@@ -3,70 +3,117 @@ import Foundation
 
 @MainActor
 final class TMDBSettingsStore: ObservableObject {
-    enum ValidationState: Equatable {
-        case idle
-        case checking
-        case valid
-        case invalid
-    }
-
     static let shared = TMDBSettingsStore()
-    private static let keychainAccount = "tmdb-api-key"
 
-    @Published private(set) var apiKey: String
-    @Published private(set) var validationState: ValidationState
+    @Published private(set) var apiKey = ""
+    @Published private(set) var connectionState: ProviderConnectionState = .notConfigured
     @Published private(set) var errorMessage: String?
 
-    private let client: TMDBKeyValidating
+    private let profiles: HarborProfiles
+    private let credentials: ProfileProviderCredentials
+    private let tester: ProviderConnectionTester
+    private var verification: Task<ProviderConnectionState, Never>?
+    private var verificationID: UUID?
 
     var hasAPIKey: Bool { !apiKey.isEmpty }
 
-    init(client: TMDBKeyValidating = TMDBClient.shared) {
-        self.client = client
-        let stored = Keychain.string(for: HarborProfiles.scoped(Self.keychainAccount)) ?? ""
-        apiKey = stored
-        validationState = stored.isEmpty ? .idle : .valid
+    init(client: TMDBKeyValidating = TMDBClient.shared, profiles: HarborProfiles? = nil,
+         storage: ProviderCredentialVault.Storage = .keychain) {
+        let profiles = profiles ?? .shared
+        self.profiles = profiles
+        credentials = ProfileProviderCredentials(profiles: profiles, storage: storage)
+        tester = ProviderConnectionTester(tmdb: client)
+        restoreForProfile()
     }
 
     @discardableResult
     func verifyAndSave(_ candidate: String) async -> Bool {
-        let profile = HarborProfiles.storedID()
+        guard verification == nil, !Task.isCancelled else { return false }
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            validationState = .invalid
             errorMessage = HarborLocalization.text("Enter your TMDB v3 API key.")
             return false
         }
-        validationState = .checking
+        let id = profiles.activeID
+        let generation = profiles.activeProfileGeneration
+        let attempt = UUID()
+        let previousState = connectionState
+        let tester = tester
+        connectionState = .checking
         errorMessage = nil
+        verificationID = attempt
+        let task = Task { await tester.check(.tmdb, credential: trimmed) }
+        verification = task
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        guard verificationID == attempt else { return false }
+        verification = nil
+        verificationID = nil
+        guard profiles.activeProfileGeneration == generation else {
+            restoreForProfile()
+            return false
+        }
+        guard !Task.isCancelled, result != .cancelled else {
+            connectionState = previousState
+            return false
+        }
+        guard result == .connected else {
+            connectionState = hasAPIKey && trimmed != apiKey ? previousState : result
+            errorMessage = result.title
+            return false
+        }
         do {
-            try await client.validate(apiKey: trimmed)
-            guard !Task.isCancelled, HarborProfiles.storedID() == profile else { return false }
-            guard Keychain.set(trimmed, for: HarborProfiles.scoped(Self.keychainAccount, for: profile)) else {
-                throw CocoaError(.fileWriteUnknown)
+            if trimmed != apiKey {
+                let previous = profiles.configuration(for: id)?.providers.credentialReferences[.tmdb]
+                let reference = try credentials.replace(trimmed, for: .tmdb, in: id)
+                if let previous, previous != reference { try? credentials.removeUnreferenced(previous) }
+                TMDBCatalogStore.shared.reset()
             }
             apiKey = trimmed
-            validationState = .valid
+            connectionState = .connected
             return true
         } catch {
-            guard !Task.isCancelled, HarborProfiles.storedID() == profile else { return false }
-            validationState = .invalid
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? HarborLocalization.text("TMDB validation failed.")
+            connectionState = .failed(.storageUnavailable)
+            errorMessage = connectionState.title
             return false
         }
     }
 
     func restoreForProfile() {
-        apiKey = Keychain.string(for: HarborProfiles.scoped(Self.keychainAccount)) ?? ""
-        validationState = apiKey.isEmpty ? .idle : .valid
+        cancelVerification()
         errorMessage = nil
+        do {
+            apiKey = try credentials.credential(for: .tmdb, in: profiles.activeID) ?? ""
+            connectionState = apiKey.isEmpty ? .notConfigured : .credentialSaved
+        } catch {
+            apiKey = ""
+            connectionState = .failed(.storageUnavailable)
+            errorMessage = connectionState.title
+        }
     }
 
     func removeAPIKey() {
-        Keychain.delete(account: HarborProfiles.scoped(Self.keychainAccount))
-        apiKey = ""
-        validationState = .idle
-        errorMessage = nil
-        TMDBCatalogStore.shared.reset()
+        cancelVerification()
+        do {
+            if let reference = try credentials.detach(.tmdb, from: profiles.activeID) {
+                try? credentials.removeUnreferenced(reference)
+            }
+            apiKey = ""
+            connectionState = .notConfigured
+            errorMessage = nil
+            TMDBCatalogStore.shared.reset()
+        } catch {
+            connectionState = .failed(.storageUnavailable)
+            errorMessage = connectionState.title
+        }
+    }
+
+    private func cancelVerification() {
+        verification?.cancel()
+        verification = nil
+        verificationID = nil
     }
 }

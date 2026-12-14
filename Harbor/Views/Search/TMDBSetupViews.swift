@@ -66,6 +66,7 @@ struct TMDBSetupView: View {
     @Environment(\.harborCatalogRegion) private var region
     @State private var draft = ""
     @State private var revealsKey = false
+    @State private var verificationTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -97,6 +98,7 @@ struct TMDBSetupView: View {
         .navigationTitle("TMDB")
         .harborNavigationChrome()
         .onAppear { draft = settings.apiKey }
+        .onDisappear { verificationTask?.cancel() }
     }
 
     private var privacyNotice: some View {
@@ -155,9 +157,9 @@ struct TMDBSetupView: View {
             .buttonStyle(HarborSecondaryButtonStyle())
 
             Button {
-                Task { await verifyAndSave() }
+                verificationTask = Task { await verifyAndSave() }
             } label: {
-                if settings.validationState == .checking {
+                if settings.connectionState == .checking {
                     ProgressView().tint(.black)
                 } else {
                     Label(HarborLocalization.text("Verify & Save"), systemImage: "checkmark")
@@ -165,17 +167,17 @@ struct TMDBSetupView: View {
             }
             .buttonStyle(HarborPrimaryButtonStyle())
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || settings.validationState == .checking)
+                || settings.connectionState == .checking)
         }
     }
 
     private func verifyAndSave() async {
-        guard await settings.verifyAndSave(draft) else { return }
+        guard await settings.verifyAndSave(draft), !Task.isCancelled else { return }
         await TMDBCatalogStore.shared.loadDiscovery(
             apiKey: settings.apiKey,
             region: region,
             force: true
         )
-        dismiss()
+        if !Task.isCancelled { dismiss() }
     }
 }

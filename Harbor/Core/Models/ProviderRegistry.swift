@@ -34,6 +34,15 @@ struct ProviderDefinition {
     var name: String { HarborLocalization.text(nameKey) }
     var summary: String { HarborLocalization.text(descriptionKey) }
     var isIntegrated: Bool { integration == .existingAPI || integration == .existingAddon }
+
+    var usageLimitsPage: String? {
+        switch id {
+        case .tmdb: return "https://developer.themoviedb.org/docs/rate-limiting"
+        case .aniList: return "https://docs.anilist.co/guide/rate-limiting"
+        case .mdblist, .fanartTV: return usagePolicy
+        default: return nil
+        }
+    }
 }
 
 enum ProviderRegistry {

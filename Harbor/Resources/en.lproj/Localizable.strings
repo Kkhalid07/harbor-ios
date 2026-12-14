@@ -460,3 +460,16 @@
 "Anime identifier and episode mappings." = "Anime identifier and episode mappings.";
 "Anime metadata, search and ratings." = "Anime metadata, search and ratings.";
 "Anime opening and ending skip times." = "Anime opening and ending skip times.";
+
+"Provider not available" = "Provider not available";
+"Key saved. Verification required." = "Key saved. Verification required.";
+"Checking connection" = "Checking connection";
+"The provider rejected this key." = "The provider rejected this key.";
+"The provider credential has expired." = "The provider credential has expired.";
+"The provider credential is invalid or expired." = "The provider credential is invalid or expired.";
+"The provider denied access." = "The provider denied access.";
+"The provider request limit was reached." = "The provider request limit was reached.";
+"Could not reach the provider. Check your connection." = "Could not reach the provider. Check your connection.";
+"The provider is temporarily unavailable." = "The provider is temporarily unavailable.";
+"The provider returned an unexpected response." = "The provider returned an unexpected response.";
+"Could not access the saved credential." = "Could not access the saved credential.";

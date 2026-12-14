@@ -460,3 +460,16 @@
 "Anime identifier and episode mappings." = "مطابقة معرّفات الأنمي وحلقاته.";
 "Anime metadata, search and ratings." = "بيانات الأنمي والبحث فيه وتقييماته.";
 "Anime opening and ending skip times." = "أوقات تخطي مقدمة الأنمي ونهايته.";
+
+"Provider not available" = "المزود غير متاح";
+"Key saved. Verification required." = "المفتاح محفوظ. يلزم التحقق منه.";
+"Checking connection" = "جارٍ التحقق من الاتصال";
+"The provider rejected this key." = "رفض المزود هذا المفتاح.";
+"The provider credential has expired." = "انتهت صلاحية اعتماد المزود.";
+"The provider credential is invalid or expired." = "اعتماد المزود غير صالح أو منتهي الصلاحية.";
+"The provider denied access." = "رفض المزود السماح بالوصول.";
+"The provider request limit was reached." = "تم بلوغ حد طلبات المزود.";
+"Could not reach the provider. Check your connection." = "تعذّر الاتصال بالمزود. تحقق من اتصالك.";
+"The provider is temporarily unavailable." = "المزود غير متاح مؤقتًا.";
+"The provider returned an unexpected response." = "أعاد المزود استجابة غير متوقعة.";
+"Could not access the saved credential." = "تعذّر الوصول إلى الاعتماد المحفوظ.";
