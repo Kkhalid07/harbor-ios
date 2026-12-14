@@ -3,6 +3,7 @@ import SwiftUI
 struct HarborMediaBrowser: View {
     @ObservedObject var catalog: HomeViewModel
     let kind: TMDBMediaKind
+    var animeOnly = false
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
@@ -11,7 +12,8 @@ struct HarborMediaBrowser: View {
     @State private var query = ""
 
     private var title: String {
-        HarborLocalization.text(kind == .movie ? "Movies" : "Series")
+        if animeOnly { return HarborLocalization.text(kind == .movie ? "Anime movies" : "Anime series") }
+        return HarborLocalization.text(kind == .movie ? "Movies" : "Series")
     }
 
     private var rails: [Rail] {
@@ -28,7 +30,7 @@ struct HarborMediaBrowser: View {
         }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trending + local).filter {
-            $0.meta.type == kind.harborType &&
+            $0.meta.type == kind.harborType && (!animeOnly || HomeView.isAnime($0.meta)) &&
                 (needle.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(needle)) &&
                 ids.insert($0.meta.id).inserted
         }

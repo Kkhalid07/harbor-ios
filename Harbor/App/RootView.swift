@@ -105,7 +105,7 @@ private struct HarborTabs: View {
     private var animatesNavigation: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
     private var kinds: Set<HarborContentKind> { HarborProfiles.shared.active.enabledKinds }
     private var visibleTabs: [HarborTab] {
-        kinds.contains(.cinema) ? HarborTab.allCases : [.home, .discover, .library, .settings]
+        (kinds.contains(.cinema) || kinds == [.anime]) ? HarborTab.allCases : [.home, .discover, .library, .settings]
     }
     private var selectedTab: HarborTab { visibleTabs.contains(selection) ? selection : .home }
 
@@ -145,15 +145,16 @@ private struct HarborTabs: View {
     private func page(_ tab: HarborTab) -> some View {
         switch tab {
         case .home:
-            if kinds == [.cinema] {
-                HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) })
+            if kinds == [.cinema] || kinds == [.anime] {
+                HomeView(catalog: catalog, onSearch: { select(.discover) }, onLibrary: { select(.library) },
+                         animeOnly: kinds == [.anime])
             } else {
                 ProfileCatalogView(kinds: kinds, mode: .browse)
             }
         case .discover:
             if kinds == [.cinema] { SearchView() } else { ProfileCatalogView(kinds: kinds, mode: .search) }
-        case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie)
-        case .series: HarborMediaBrowser(catalog: catalog, kind: .series)
+        case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie, animeOnly: kinds == [.anime])
+        case .series: HarborMediaBrowser(catalog: catalog, kind: .series, animeOnly: kinds == [.anime])
         case .library:
             if kinds == [.cinema] { LibraryView() } else { ProfileCatalogView(kinds: kinds, mode: .library) }
         case .settings:
@@ -167,6 +168,15 @@ private struct HarborTabs: View {
                 .accessibilityIdentifier("harbor.settings.return.home")
                 .matchedGeometryEffect(id: "settings-control", in: settingsTransition, isSource: selectedTab == .settings)
             ))
+        }
+    }
+
+    private func tabTitle(_ tab: HarborTab) -> String {
+        guard kinds == [.anime] else { return tab.title }
+        switch tab {
+        case .movies: return HarborLocalization.text("Anime movies")
+        case .series: return HarborLocalization.text("Anime series")
+        default: return tab.title
         }
     }
 
@@ -194,7 +204,7 @@ private struct HarborTabs: View {
                     Button {
                         select(tab)
                     } label: {
-                        Label(tab.title, systemImage: tab == selectedTab ? tab.icons.selected : tab.icons.normal)
+                        Label(tabTitle(tab), systemImage: tab == selectedTab ? tab.icons.selected : tab.icons.normal)
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
                             .padding(.horizontal, 14)
@@ -242,7 +252,7 @@ private struct HarborTabs: View {
                     VStack(spacing: 3) {
                         Image(systemName: selection == tab ? tab.icons.selected : tab.icons.normal)
                             .font(.system(size: 17, weight: .semibold))
-                        Text(tab.title)
+                        Text(tabTitle(tab))
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -259,7 +269,7 @@ private struct HarborTabs: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("harbor.tab.\(tab.id)")
-                .accessibilityLabel(tab.title)
+                .accessibilityLabel(tabTitle(tab))
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
         }

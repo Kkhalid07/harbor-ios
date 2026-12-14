@@ -5,6 +5,7 @@ struct HomeView: View {
     @ObservedObject var catalog: HomeViewModel
     let onSearch: () -> Void
     let onLibrary: () -> Void
+    var animeOnly = false
     @Environment(\.harborTabActive) private var active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var library = LibraryStore.shared
@@ -35,15 +36,16 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
+                    Color.clear.frame(height: 0).id("harbor-tab-start")
                     if !featuredNavigations.isEmpty {
                         featuredCarousel
                     }
 
-                    if catalog.rails.isEmpty && catalog.isLoading && tmdbCatalog.homeTrending.isEmpty {
+                    if visibleRails.isEmpty && catalog.isLoading && visibleTrending.isEmpty {
                         loadingState
-                    } else if catalog.rails.isEmpty
-                                && library.continueWatching.isEmpty
-                                && tmdbCatalog.homeTrending.isEmpty {
+                    } else if visibleRails.isEmpty
+                                && visibleContinueWatching.isEmpty
+                                && visibleTrending.isEmpty {
                         ContentUnavailableCompat(
                             icon: "sparkles.tv",
                             title: HarborLocalization.text("No catalogs"),
@@ -53,36 +55,38 @@ struct HomeView: View {
                         )
                         .frame(minHeight: 320)
                     } else {
-                        if !library.continueWatching.isEmpty {
+                        if !visibleContinueWatching.isEmpty {
                             continueWatchingRow
                         }
 
-                        if tmdbSettings.hasAPIKey {
+                        if animeOnly {
+                            // Only providers with verified regional anime availability should appear here.
+                        } else if tmdbSettings.hasAPIKey {
                             TMDBStreamingProvidersRow()
                         } else {
                             TMDBKeyPrompt(compact: true)
                                 .padding(.horizontal, horizontalPadding)
                         }
 
-                        if !tmdbCatalog.homeTrending.isEmpty {
+                        if !visibleTrending.isEmpty {
                             AdaptiveMediaRail(
-                                title: HarborLocalization.text("Top 10 Trending This Week"),
-                                metas: tmdbCatalog.homeTrending,
+                                title: HarborLocalization.text(animeOnly ? "Top anime this week" : "Top 10 Trending This Week"),
+                                metas: visibleTrending,
                                 source: .home,
                                 ranked: true
                             )
-                        } else if let firstRail = catalog.rails.first {
+                        } else if let firstRail = visibleRails.first {
                             TopTenRailRow(rail: firstRail)
                         }
 
                         let series = suggestions(type: "series")
                         let movies = suggestions(type: "movie")
                         if !series.isEmpty {
-                            AdaptiveMediaRail(title: HarborLocalization.text("Series you may like"),
+                            AdaptiveMediaRail(title: HarborLocalization.text(animeOnly ? "Anime series you may like" : "Series you may like"),
                                               metas: series, source: .home)
                         }
                         if !movies.isEmpty {
-                            AdaptiveMediaRail(title: HarborLocalization.text("Movies you may like"),
+                            AdaptiveMediaRail(title: HarborLocalization.text(animeOnly ? "Anime movies you may like" : "Movies you may like"),
                                               metas: movies, source: .home)
                         }
                     }
@@ -92,11 +96,11 @@ struct HomeView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 homeHeader
                     .padding(.vertical, 6)
-                    .modifier(HarborTabScrollTop())
-            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
-            .background(Theme.background)
+                    .background(Theme.background)
             }
             .background(Theme.background)
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable {
                 lastSuggestionFetch = nil
@@ -197,10 +201,10 @@ struct HomeView: View {
 
     private func suggestions(type: String) -> [Meta] {
         let existing = Set(recommendationSeeds.map(\.id))
-        let fallbacks = tmdbCatalog.homeTrending + catalog.rails.flatMap(\.metas)
+        let fallbacks = visibleTrending + visibleRails.flatMap(\.metas)
         var seen = Set<String>()
         return Array((similarTitles + fallbacks).filter {
-            $0.type == type && !existing.contains($0.id) && seen.insert($0.id).inserted
+            $0.type == type && (!animeOnly || Self.isAnime($0)) && !existing.contains($0.id) && seen.insert($0.id).inserted
         }.prefix(12))
     }
 
@@ -215,13 +219,38 @@ struct HomeView: View {
         .padding(.horizontal, horizontalPadding)
     }
 
+    static func isAnime(_ meta: Meta) -> Bool {
+        meta.type.lowercased() == "anime" || (meta.genres ?? []).contains {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "anime"
+        }
+    }
+
+    private var visibleTrending: [Meta] {
+        animeOnly ? tmdbCatalog.homeTrending.filter(Self.isAnime) : tmdbCatalog.homeTrending
+    }
+
+    private var visibleRails: [Rail] {
+        guard animeOnly else { return catalog.rails }
+        return catalog.rails.compactMap { rail in
+            var result = rail
+            result.metas = rail.metas.filter(Self.isAnime)
+            return result.metas.isEmpty ? nil : result
+        }
+    }
+
+    private var visibleContinueWatching: [LibraryItem] {
+        guard animeOnly else { return library.continueWatching }
+        let known = Set((visibleTrending + visibleRails.flatMap(\.metas)).map(\.id))
+        return library.continueWatching.filter { $0.type == "anime" || known.contains($0.id) }
+    }
+
     private var featuredNavigations: [MetaNavigation] {
-        if !tmdbCatalog.homeTrending.isEmpty {
-            return tmdbCatalog.homeTrending.prefix(usesExpandedMetrics ? 5 : 4).map {
+        if !visibleTrending.isEmpty {
+            return visibleTrending.prefix(usesExpandedMetrics ? 5 : 4).map {
                 MetaNavigation(meta: $0, base: nil, source: .home)
             }
         }
-        guard let rail = catalog.rails.first else { return [] }
+        guard let rail = visibleRails.first else { return [] }
         return rail.metas.prefix(4).map {
             MetaNavigation(meta: $0, base: rail.base, source: .home)
         }
@@ -403,7 +432,7 @@ struct HomeView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
-                    ForEach(library.continueWatching.prefix(20)) { item in
+                    ForEach(visibleContinueWatching.prefix(20)) { item in
                         resumeLink(item)
                         .buttonStyle(.plain)
                         .contextMenu {
