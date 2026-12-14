@@ -1,3 +1,6 @@
+## Fix profile selection toolbar scope compilation error
+أُزيل استخدام onSelection خارج نطاقه في HarborProfileEditor. الخطوة التالية هي بناء الفرع يدويًا والتحقق من فتح محرّر إضافة وتعديل الملف ومن أزرار الإلغاء والحفظ. لا يُشغّل الوكيل البناء.
+
 ## Record static verification and manual build handoff
 اجتازت الفروق git diff --check، والتحليل النحوي 106 ملفات Swift، وتطابق 434 مفتاحًا لكل لغة، وتحليل XcodeGen مع iOS 16. فُحصت أنماط الأسرار في الفروق. GitHub Actions: ios.yml على main أو تشغيل يدوي، وrelease.yml على وسوم v فقط. لا بناء ولا XCTest أو لقطات فعلية. اختبار الشريط الرمادي والحركة وظهور خط مثبت ينتظر البناء اليدوي والجهاز.
 

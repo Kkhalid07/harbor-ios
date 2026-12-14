@@ -1,3 +1,6 @@
+## Fix profile selection toolbar scope compilation error
+في البناء اليدوي 6d3cb2f فشلت ترجمة Swift قبل الاختبارات. حُذف سطر واحد من HarborProfileEditor في HarborProfilesSheet.swift وبقي شرط المنتقي وأزرار المحرّر.
+
 ## Record static verification and manual build handoff
 اجتازت الفروق git diff --check، والتحليل النحوي 106 ملفات Swift، وتطابق 434 مفتاحًا لكل لغة، وتحليل XcodeGen مع iOS 16. فُحصت أنماط الأسرار في الفروق. GitHub Actions: ios.yml على main أو تشغيل يدوي، وrelease.yml على وسوم v فقط. لا بناء ولا XCTest أو لقطات فعلية. اختبار الشريط الرمادي والحركة وظهور خط مثبت ينتظر البناء اليدوي والجهاز.
 

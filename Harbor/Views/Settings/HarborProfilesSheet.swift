@@ -287,7 +287,6 @@ private struct HarborProfileEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(HarborLocalization.text(profile == nil ? "Add profile" : "Edit profile"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(onSelection == nil ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(HarborLocalization.text("Cancel")) { dismiss() }

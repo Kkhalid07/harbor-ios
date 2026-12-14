@@ -1,3 +1,6 @@
+## Fix profile selection toolbar scope compilation error
+السجل الذي أبلغ عنه المستخدم logs_133053351004.zip يذكر cannot find onSelection in scope في السطر 290 قبل تنفيذ XCTest. نجح git diff --check والتحليل النحوي لـ106 ملفات Swift والتحقق من تطابق 434 مفتاحًا والترجمات وXcodeGen وiOS 16، وفحص نطاق onSelection وأزرار المحرّر ومشغلات سير العمل. لم يُشغّل البناء أو الاختبارات بعد الإصلاح.
+
 ## Record static verification and manual build handoff
 اجتازت الفروق git diff --check، والتحليل النحوي 106 ملفات Swift، وتطابق 434 مفتاحًا لكل لغة، وتحليل XcodeGen مع iOS 16. فُحصت أنماط الأسرار في الفروق. GitHub Actions: ios.yml على main أو تشغيل يدوي، وrelease.yml على وسوم v فقط. لا بناء ولا XCTest أو لقطات فعلية. اختبار الشريط الرمادي والحركة وظهور خط مثبت ينتظر البناء اليدوي والجهاز.
 
