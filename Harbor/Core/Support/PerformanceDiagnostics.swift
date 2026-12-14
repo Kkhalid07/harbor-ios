@@ -143,6 +143,20 @@ final class PerformanceDiagnostics: ObservableObject {
 
     // MARK: - Memory
 
+    private var pendingNavigation: (id: String, start: TimeInterval, before: UInt64?)?
+    private var latestNavigation: (time: Int, before: UInt64?, after: UInt64?)?
+
+    func tabSelectionStarted(id: String) {
+        pendingNavigation = (id, ProcessInfo.processInfo.systemUptime, HarborMemory.footprint())
+    }
+
+    func tabViewActivated(id: String) {
+        guard let pendingNavigation, pendingNavigation.id == id else { return }
+        self.pendingNavigation = nil
+        latestNavigation = (Self.milliseconds(since: pendingNavigation.start),
+                            pendingNavigation.before, HarborMemory.footprint())
+    }
+
     func sampleMemory() {
         if let footprint = HarborMemory.footprint() {
             footprintBytes = footprint
@@ -223,6 +237,12 @@ final class PerformanceDiagnostics: ObservableObject {
             "Network cancelled: \(network.cancelled)",
             "Network failed: \(network.failed)",
         ]
+        if let latestNavigation {
+            lines.append("Tab activation: \(latestNavigation.time) ms")
+            let before = latestNavigation.before.map(Self.bytes) ?? "unknown"
+            let after = latestNavigation.after.map(Self.bytes) ?? "unknown"
+            lines.append("Tab memory: \(before) → \(after)")
+        }
         lines.append(images.items > 0
             ? "Image cache: \(images.items) items, \(Self.bytes(UInt64(images.bytes))) (approximate)"
             : "Image cache: empty")

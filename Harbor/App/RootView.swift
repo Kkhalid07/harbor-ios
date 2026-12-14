@@ -120,10 +120,11 @@ private struct HarborTabs: View {
     @Binding var selection: HarborTab
     @State private var opened: Set<HarborTab> = [.home]
     @State private var visitOrder: [HarborTab] = [.home]
+    @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @Namespace private var indicator
     @Namespace private var settingsTransition
     @State private var reselections: [HarborTab: Int] = [:]
-    private var animatesNavigation: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
+    private var animatesNavigation: Bool { !reducedEffects && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
     private var kinds: Set<HarborContentKind> { HarborProfiles.shared.active.enabledKinds }
     private var visibleTabs: [HarborTab] {
         (kinds.contains(.cinema) || kinds == [.anime]) ? HarborTab.allCases : [.home, .discover, .library, .settings]
@@ -160,6 +161,13 @@ private struct HarborTabs: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .task(id: selectedTab) {
+            let tab = selectedTab
+            await Task.yield()
+            guard !Task.isCancelled, tab == selectedTab else { return }
+            pruneOpened(keeping: tab)
+            PerformanceDiagnostics.shared.tabViewActivated(id: tab.id)
+        }
     }
 
     @ViewBuilder
@@ -212,7 +220,7 @@ private struct HarborTabs: View {
         opened.insert(tab)
         visitOrder.removeAll { $0 == tab }
         visitOrder.append(tab)
-        pruneOpened(keeping: tab)
+        PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
         withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
             selection = tab
         }
@@ -264,13 +272,13 @@ private struct HarborTabs: View {
 
     private var floatingBar: some View {
         Group {
-            if #available(iOS 26.0, *), !reduceTransparency {
+            if #available(iOS 26.0, *), !reduceTransparency, !reducedEffects {
                 GlassEffectContainer(spacing: 0) {
                     tabButtons.glassEffect(.regular, in: Capsule())
                 }
             } else {
                 tabButtons.background {
-                    if reduceTransparency {
+                    if reduceTransparency || reducedEffects {
                         Capsule().fill(Theme.surfaceRaised)
                     } else {
                         Capsule().fill(.regularMaterial)
