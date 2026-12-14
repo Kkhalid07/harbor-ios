@@ -3,13 +3,24 @@ import UIKit
 
 struct HarborProfileButton: View {
     @ObservedObject private var profiles = HarborProfiles.shared
+    @Environment(\.harborOpenProfilePicker) private var openPicker
+    @Environment(\.harborHiddenAvatar) private var hiddenAvatar
     @State private var presented = false
     @State private var selectedProfile: UUID?
 
     var body: some View {
-        HarborIconButton(title: HarborLocalization.text("Profiles"), icon: profiles.active.symbol) {
-            presented = true
+        let profile = profiles.active
+        Button {
+            if let openPicker { openPicker() }
+            else { presented = true }
+        } label: {
+            HarborAvatarFace(profile: profile)
+                .frame(width: 44, height: 44)
+                .harborMotionAnchor(.homeAvatar(profile.id))
+                .opacity(hiddenAvatar == profile.id ? 0 : 1)
         }
+        .buttonStyle(HarborMotionButtonStyle())
+        .accessibilityLabel(HarborLocalization.text("Profiles"))
         .accessibilityIdentifier("harbor.profiles.open")
         .sheet(isPresented: $presented, onDismiss: {
             guard let id = selectedProfile else { return }
@@ -51,48 +62,47 @@ private extension HarborContentKind {
     }
 }
 
-private struct ProfileAvatarFrames: PreferenceKey {
-    static let defaultValue: [UUID: CGRect] = [:]
+private struct HarborOpenProfilePickerKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
 
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
+private struct HarborHiddenAvatarKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
+extension EnvironmentValues {
+    var harborOpenProfilePicker: (() -> Void)? {
+        get { self[HarborOpenProfilePickerKey.self] }
+        set { self[HarborOpenProfilePickerKey.self] = newValue }
+    }
+    var harborHiddenAvatar: UUID? {
+        get { self[HarborHiddenAvatarKey.self] }
+        set { self[HarborHiddenAvatarKey.self] = newValue }
     }
 }
 
-private struct ProfileAvatarArrival: AnimatableModifier {
-    var progress: CGFloat
-    let travel: CGSize
-    let finished: @MainActor () -> Void
+struct HarborAvatarFace: View {
+    let profile: HarborProfile
 
-    var animatableData: CGFloat {
-        get { progress }
-        set {
-            progress = newValue
-            if newValue >= 1 {
-                let finish = finished
-                DispatchQueue.main.async { finish() }
-            }
-        }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(1 + 0.12 * progress)
-            .offset(x: travel.width * progress, y: travel.height * progress)
+    var body: some View {
+        let kind = profile.contentKind ?? .cinema
+        ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol == "person.fill" ? kind.profileIcon : profile.symbol)
+            .background(profile.tileColor, in: Circle())
+            .clipShape(Circle())
+            .overlay { Circle().strokeBorder(.white.opacity(0.19), lineWidth: 1) }
     }
 }
 
 struct HarborProfilesSheet: View {
     var managesProfiles = false
-    var onSelection: (() -> Void)? = nil
+    var onRootSelection: ((UUID) -> Void)? = nil
+    var onRootClose: (() -> Void)? = nil
     var onSheetSelection: ((UUID) -> Void)? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var pendingSelection: UUID?
-    @State private var didCompleteSelection = false
-    @State private var avatarFrames: [UUID: CGRect] = [:]
-    @State private var avatarTravel = CGSize.zero
-    @State private var selectionProgress: CGFloat = 0
+    @Environment(\.harborHiddenAvatar) private var hiddenAvatar
+    @Environment(\.harborAppearance) private var appearance
     @State private var limitReached = false
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .body) private var avatarSize = 96.0
@@ -116,117 +126,115 @@ struct HarborProfilesSheet: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        HarborWordmark()
-                            .frame(maxWidth: .infinity)
-                            .opacity(1 - selectionProgress)
-                        Spacer(minLength: onSelection == nil ? 0 : 16)
-                        Text(HarborLocalization.text(managesProfiles ? "Manage profiles" : "Who is watching?"))
-                            .harborFont(.page)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("harbor.profiles.title")
-                            .opacity(1 - selectionProgress)
-                        LazyVGrid(columns: columns, alignment: .center, spacing: 24) {
-                            ForEach(profiles.profiles) { profile in
-                                Button {
-                                    if managesProfiles {
-                                        edit(profile)
-                                    } else {
-                                        select(profile, viewport: geometry.size)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            HarborWordmark()
+                                .frame(maxWidth: .infinity)
+
+                            Spacer(minLength: onRootSelection == nil ? 0 : 16)
+                            Text(HarborLocalization.text(managesProfiles ? "Manage profiles" : "Who is watching?"))
+                                .harborFont(.page)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("harbor.profiles.title")
+
+                            LazyVGrid(columns: columns, alignment: .center, spacing: 24) {
+                                ForEach(profiles.profiles) { profile in
+                                    let index = profiles.profiles.firstIndex(where: { $0.id == profile.id }) ?? 0
+                                    Button {
+                                        if managesProfiles {
+                                            edit(profile)
+                                        } else {
+                                            select(profile)
+                                        }
+                                    } label: {
+                                        tile(profile)
                                     }
-                                } label: {
-                                    tile(profile)
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(profile.displayTitle)
+                                    .accessibilityValue(HarborLocalization.text((profile.contentKind ?? .cinema).title))
+                                    .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
+                                    .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
+                                    .contextMenu {
+                                        Button { edit(profile) } label: {
+                                            Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
+                                        }
+                                        Button(role: .destructive) { confirmDeletion(profile) } label: {
+                                            Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
+                                        }
+                                        .disabled(!profiles.canRemove(profile.id))
+                                    }
+                                    .accessibilityActions {
+                                        Button(HarborLocalization.text("Edit profile")) { edit(profile) }
+                                        if profiles.canRemove(profile.id) {
+                                            Button(HarborLocalization.text("Delete profile")) { confirmDeletion(profile) }
+                                        }
+                                    }
+                                    .id(profile.id)
+                                    .opacity(entered ? 1 : 0.01)
+                                    .offset(y: entered ? 0 : 12)
+                                    .animation(appearance.animation(.tab, enabled: !reduceMotion)?.delay(Double(index) * 0.04), value: entered)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(profile.displayTitle)
-                                .accessibilityValue(HarborLocalization.text((profile.contentKind ?? .cinema).title))
-                                .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
-                                .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
-                                .contextMenu {
-                                    Button { edit(profile) } label: {
-                                        Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
+                                if profiles.canCreateProfile {
+                                    Button {
+                                        guard editor == nil, deleting == nil, pendingSelection == nil else { return }
+                                        if profiles.canCreateProfile { editor = Editor(profile: nil) }
+                                        else { limitReached = true }
+                                    } label: {
+                                        VStack(spacing: 8) {
+                                            Image(systemName: "plus")
+                                                .font(.title2.weight(.semibold))
+                                                .frame(width: diameter, height: diameter)
+                                                .background(Theme.surface, in: Circle())
+                                                .overlay { Circle().strokeBorder(Theme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [4, 5])) }
+                                            Text(HarborLocalization.text("Add profile")).harborFont(.control)
+                                                .multilineTextAlignment(.center)
+                                        }
+                                        .frame(maxWidth: .infinity)
                                     }
-                                    Button(role: .destructive) { confirmDeletion(profile) } label: {
-                                        Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
-                                    }
-                                    .disabled(!profiles.canRemove(profile.id))
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("harbor.profiles.add")
+
                                 }
-                                .accessibilityActions {
-                                    Button(HarborLocalization.text("Edit profile")) { edit(profile) }
-                                    if profiles.canRemove(profile.id) {
-                                        Button(HarborLocalization.text("Delete profile")) { confirmDeletion(profile) }
-                                    }
-                                }
-                                .opacity(pendingSelection == profile.id ? 1 : 1 - selectionProgress)
-                                .zIndex(pendingSelection == profile.id ? 1 : 0)
                             }
-                            if profiles.canCreateProfile {
-                                Button {
-                                    guard editor == nil, deleting == nil, pendingSelection == nil else { return }
-                                    if profiles.canCreateProfile { editor = Editor(profile: nil) }
-                                    else { limitReached = true }
-                                } label: {
-                                    VStack(spacing: 8) {
-                                        Image(systemName: "plus")
-                                            .font(.title2.weight(.semibold))
-                                            .frame(width: diameter, height: diameter)
-                                            .background(Theme.surface, in: Circle())
-                                            .overlay { Circle().strokeBorder(Theme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [4, 5])) }
-                                        Text(HarborLocalization.text("Add profile")).harborFont(.control)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("harbor.profiles.add")
-                                .opacity(1 - selectionProgress)
-                            }
+                            .disabled(pendingSelection != nil)
+                            Spacer(minLength: 0)
                         }
-                        .disabled(pendingSelection != nil)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Theme.contentPadding)
-                    .padding(.top, 24)
-                    .padding(.bottom, 28)
-                    .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 430)
-                    .frame(minHeight: onSelection == nil ? 0 : geometry.size.height)
-                    .frame(maxWidth: .infinity)
-                    .opacity(entered ? 1 : 0)
-                    .scaleEffect(entered ? 1 : 0.98)
-                    .onAppear {
-                        guard !entered else { return }
-                        if reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled {
+                        .padding(.horizontal, Theme.contentPadding)
+                        .padding(.top, 24)
+                        .padding(.bottom, 28)
+                        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 430)
+                        .frame(minHeight: onRootSelection == nil ? 0 : geometry.size.height)
+                        .frame(maxWidth: .infinity)
+                        .onAppear {
+                            if onRootClose != nil { scroll.scrollTo(profiles.activeID, anchor: .center) }
                             entered = true
-                        } else {
-                            withAnimation(.easeOut(duration: 0.22)) { entered = true }
                         }
                     }
+                    .scrollDisabled(pendingSelection != nil)
+                    .scrollIndicators(.hidden)
+                    .background(Color.black)
+                    .foregroundStyle(.white)
                 }
-                .coordinateSpace(name: "harbor-profile-picker")
-                .onPreferenceChange(ProfileAvatarFrames.self) { frames in
-                    if pendingSelection == nil { avatarFrames = frames }
-                }
-                .scrollDisabled(pendingSelection != nil)
-                .scrollIndicators(.hidden)
-                .background(Color.black)
-                .foregroundStyle(.white)
             }
             .navigationTitle(HarborLocalization.text("Profiles"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(onSelection == nil ? .visible : .hidden, for: .navigationBar)
+            .toolbar(onRootSelection == nil || onRootClose != nil ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    if onSelection == nil { Button(HarborLocalization.text("Close")) { dismiss() } }
+                    if onRootSelection == nil || onRootClose != nil {
+                        Button(HarborLocalization.text("Close")) {
+                            if let onRootClose { onRootClose() } else { dismiss() }
+                        }
+                    }
                 }
             }
             .sheet(item: $editor, onDismiss: {
                 guard let id = createdProfile else { return }
                 createdProfile = nil
-                if let onSelection {
-                    AuthStore.shared.switchProfile(to: id)
-                    onSelection()
+                if let onRootSelection {
+                    onRootSelection(id)
                 } else {
                     onSheetSelection?(id)
                     dismiss()
@@ -269,50 +277,25 @@ struct HarborProfilesSheet: View {
         deleting = profile
     }
 
-    private func select(_ profile: HarborProfile, viewport: CGSize) {
+    private func select(_ profile: HarborProfile) {
         guard pendingSelection == nil, editor == nil, deleting == nil else { return }
-        pendingSelection = profile.id
-        UISelectionFeedbackGenerator().selectionChanged()
-        guard let onSelection else {
+        if let onRootSelection {
+            onRootSelection(profile.id)
+        } else {
+            pendingSelection = profile.id
+            appearance.feedback()
             onSheetSelection?(profile.id)
             dismiss()
-            return
         }
-        let frame = avatarFrames[profile.id]
-        if let frame, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            avatarTravel = CGSize(width: viewport.width / 2 - frame.midX, height: viewport.height / 2 - frame.midY)
-            AuthStore.shared.switchProfile(to: profile.id)
-            if #available(iOS 17.0, *) {
-                withAnimation(.easeInOut(duration: 0.37), completionCriteria: .logicallyComplete) {
-                    selectionProgress = 1
-                } completion: {
-                    finishSelection(for: profile.id)
-                }
-            } else {
-                withAnimation(.easeInOut(duration: 0.37)) { selectionProgress = 1 }
-            }
-        } else {
-            AuthStore.shared.switchProfile(to: profile.id)
-            onSelection()
-        }
-    }
-
-    private func finishSelection(for id: UUID) {
-        guard pendingSelection == id, !didCompleteSelection else { return }
-        didCompleteSelection = true
-        onSelection?()
     }
 
     private func tile(_ profile: HarborProfile) -> some View {
         let selected = profile.id == profiles.activeID
-        let moving = profile.id == pendingSelection
         let kind = profile.contentKind ?? .cinema
         return VStack(spacing: 7) {
-            ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol == "person.fill" ? kind.profileIcon : profile.symbol)
+            HarborAvatarFace(profile: profile)
                 .frame(width: diameter, height: diameter)
-                .background(profile.tileColor, in: Circle())
-                .clipShape(Circle())
-                .overlay { Circle().strokeBorder(selected || moving ? Color.white : Theme.border, lineWidth: selected || moving ? 2 : 1) }
+                .overlay { Circle().strokeBorder(selected ? Color.white : Theme.border, lineWidth: selected ? 2 : 1) }
                 .overlay(alignment: .bottomTrailing) {
                     if managesProfiles || selected {
                         Image(systemName: managesProfiles ? "pencil" : "checkmark")
@@ -320,36 +303,20 @@ struct HarborProfilesSheet: View {
                             .frame(width: 28, height: 28)
                             .background(selected ? Theme.accent : Theme.surfaceRaised, in: Circle())
                             .foregroundStyle(selected ? .black : .white)
-                            .opacity(moving ? 1 - selectionProgress : 1)
                     }
                 }
-                .background {
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: ProfileAvatarFrames.self, value: [
-                            profile.id: geometry.frame(in: .named("harbor-profile-picker"))
-                        ])
-                    }
-                }
-                .modifier(ProfileAvatarArrival(
-                    progress: moving ? selectionProgress : 0,
-                    travel: moving ? avatarTravel : .zero,
-                    finished: {
-                        if #available(iOS 17.0, *) { return }
-                        finishSelection(for: profile.id)
-                    }
-                ))
+                .harborMotionAnchor(.pickerAvatar(profile.id))
+                .opacity(hiddenAvatar == profile.id ? 0 : 1)
                 .accessibilityHidden(true)
             Text(profile.displayTitle)
                 .harborFont(.headline)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .opacity(moving ? 1 - selectionProgress : 1)
             Text(HarborLocalization.text(kind.title))
                 .harborFont(.caption)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .opacity(moving ? 1 - selectionProgress : 1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -546,15 +513,33 @@ struct HarborProfileEditor: View {
     }
 }
 
+@MainActor
 struct ProfileAvatar: View {
+    private static let warmImages: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = HarborProfiles.maximumProfiles
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    static func purgeWarmImages() { warmImages.removeAllObjects() }
+
     let link: String?
     let symbol: String
     @State private var bitmap: UIImage?
     @State private var loadedLink: String?
 
+    init(link: String?, symbol: String) {
+        self.link = link
+        self.symbol = symbol
+        let cached = link.flatMap { Self.warmImages.object(forKey: $0 as NSString) }
+        _bitmap = State(initialValue: cached)
+        _loadedLink = State(initialValue: cached == nil ? nil : link)
+    }
+
     var body: some View {
         ZStack {
-            if let bitmap {
+            if let bitmap, loadedLink == link {
                 Image(uiImage: bitmap).resizable().scaledToFill()
             } else {
                 Image(systemName: symbol).font(.title2.weight(.semibold))
@@ -573,11 +558,10 @@ struct ProfileAvatar: View {
             // re-downloads the same avatar. The previous bitmap stays visible
             // until the new one is ready to avoid a flash.
             if loadedLink == link, bitmap != nil { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            guard !Task.isCancelled else { return }
             let image = try? await ArtworkLoader.shared.image(at: url, pixels: 256, avatar: true)
             guard !Task.isCancelled else { return }
             if let image {
+                Self.warmImages.setObject(image, forKey: link as NSString, cost: 256 * 256 * 4)
                 bitmap = image
                 loadedLink = link
             } else if loadedLink != link {

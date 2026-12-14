@@ -599,3 +599,35 @@
 "Preview is approximate. Styled ASS and SSA subtitles can retain their own appearance." = "Preview is approximate. Styled ASS and SSA subtitles can retain their own appearance.";
 "Pause" = "Pause";
 "Show system volume slider" = "Show system volume slider";
+
+/* Interface motion and player layout */
+"Gray" = "Gray";
+"Interface animations" = "Interface animations";
+"Interface haptics" = "Interface haptics";
+"Animation speed" = "Animation speed";
+"Spring bounce" = "Spring bounce";
+"Tab bar opacity" = "Tab bar opacity";
+"Tab bar height" = "Tab bar height";
+"Tab icon size" = "Tab icon size";
+"Active tab color" = "Active tab color";
+"Inactive tab color" = "Inactive tab color";
+"Show tab labels" = "Show tab labels";
+"Reset interface appearance" = "Reset interface appearance";
+"Left controls" = "Left controls";
+"Center controls" = "Center controls";
+"Right controls" = "Right controls";
+"Change source" = "Change source";
+"Slide" = "Slide";
+"Scale" = "Scale";
+"Instant" = "Instant";
+"Seek by side" = "Seek by side";
+"Progress indicator color" = "Progress indicator color";
+"Play button size" = "Play button size";
+"Progress thumb size" = "Progress thumb size";
+"Control spacing" = "Control spacing";
+"Control gradient" = "Control gradient";
+"Show remaining time" = "Show remaining time";
+"Control group" = "Control group";
+"Double tap" = "Double tap";
+"Double-tap action" = "Double-tap action";
+"Control animation" = "Control animation";

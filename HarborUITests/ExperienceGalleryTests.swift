@@ -90,6 +90,9 @@ final class ExperienceGalleryTests: XCTestCase {
         guard wait(app.buttons["harbor.profiles.add"]) else { return }
         capture("\(language)-Profiles", app)
         app.buttons[language == "ar" ? "إغلاق" : "Close"].tap()
+        guard wait(profiles), wait(settings) else { return }
+        XCTAssertFalse(app.staticTexts["harbor.profiles.title"].exists)
+        capture("\(language)-Home-After-Profile-Return", app)
         launch(app, language: language, fixture: "splash")
         guard wait(element("harbor.launch.artwork", in: app)) else { return }
         capture("\(language)-Launch", app)
@@ -122,6 +125,12 @@ final class ExperienceGalleryTests: XCTestCase {
         app.buttons["harbor.tab.settings"].tap()
         guard wait(element("harbor.settings.header", in: app)) else { return }
         capture("\(language)-Settings", app)
+        let settingsBack = app.buttons["harbor.settings.close"]
+        guard wait(settingsBack) else { return }
+        settingsBack.tap()
+        guard wait(libraryTab) else { return }
+        XCTAssertTrue(libraryTab.isSelected)
+        capture("\(language)-Library-After-Settings-Return", app)
 
         for (route, marker) in [
             ("movie", "harbor.detail.banner"),

@@ -74,6 +74,52 @@ final class ExperienceUpgradeTests: XCTestCase {
         XCTAssertTrue(playback.subtitleStyle.textRendererOptions.contains(":freetype-outline-opacity=0"))
     }
 
+    func testPlayerLayoutMigratesLegacyOrderAndStoresGroupsPerProfile() throws {
+        let suite = "HarborPlayerLayout.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = UUID()
+        let otherProfile = UUID()
+        var previous = PlayerCustomization.defaults
+        previous.buttons = [.forward, .play, .back]
+        previous.hiddenButtons = [.back]
+        previous.save(for: profile, storage: defaults)
+
+        var restored = PlayerCustomization.load(for: profile, storage: defaults)
+        XCTAssertEqual(restored.toolOrder.filter { $0.legacy != nil }, [.forward, .play, .back])
+        XCTAssertFalse(restored.shows(.back))
+        XCTAssertEqual(restored.layout.progressColor, .amber)
+        restored.setShown(true, tool: .back)
+        restored.setShown(false, tool: .play)
+        restored.layout.placements[.audio] = .left
+        restored.layout.order = [.audio, .audio, .play]
+        restored.layout.showsRemaining = true
+        restored.save(for: profile, storage: defaults)
+
+        let saved = PlayerCustomization.load(for: profile, storage: defaults)
+        XCTAssertTrue(saved.shows(.play))
+        XCTAssertTrue(saved.shows(.back))
+        XCTAssertTrue(saved.layout.showsRemaining)
+        XCTAssertEqual(saved.group(for: .audio), .left)
+        XCTAssertEqual(saved.toolOrder.filter { $0 == .audio }.count, 1)
+        XCTAssertEqual(saved.toolOrder.count, PlayerCustomization.Tool.allCases.count)
+        XCTAssertEqual(PlayerCustomization.load(for: otherProfile, storage: defaults).group(for: .audio), .right)
+    }
+
+    func testInterfaceAppearanceBoundsSavedValuesAndDefaultsToIconsOnly() {
+        var settings = HarborAppearance()
+        XCTAssertFalse(settings.showsLabels)
+        XCTAssertEqual(settings.activeTint, .white)
+        settings.barOpacity = 0
+        settings.speed = 99
+        settings.showsLabels = true
+        let restored = HarborAppearance(data: settings.data)
+        XCTAssertEqual(restored.barOpacity, 0.08)
+        XCTAssertEqual(restored.speed, 1.5)
+        XCTAssertTrue(restored.showsLabels)
+        XCTAssertNil(restored.animation(.settings, enabled: false))
+    }
+
     @MainActor
     func testPlaybackOwnershipDoesNotLetASecondScreenStopActivePlayback() {
         let activity = HarborPlaybackActivity.shared

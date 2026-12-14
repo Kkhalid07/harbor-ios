@@ -64,6 +64,34 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(navigationButton("settings", app: app).exists)
     }
 
+    func testProfileAndSettingsCanBeReopenedWithoutDuplicatingOverlays() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborNavigationData", "-harbor.language", "en"]
+        app.launch()
+        defer { app.terminate() }
+
+        let profile = app.buttons["harbor.profiles.open"]
+        let settings = navigationButton("settings", app: app)
+        let closePicker = app.buttons["Close"].firstMatch
+        let closeSettings = app.buttons["harbor.settings.close"]
+        let addProfile = app.buttons["harbor.profiles.add"]
+        for _ in 0..<3 {
+            guard profile.waitForExistence(timeout: 8), profile.isHittable else { XCTFail("Profile control missing"); return }
+            profile.doubleTap()
+            XCTAssertTrue(addProfile.waitForExistence(timeout: 6))
+            XCTAssertFalse(settings.exists)
+            guard closePicker.waitForExistence(timeout: 4) else { XCTFail("Profile picker did not open"); return }
+            closePicker.tap()
+
+            guard settings.waitForExistence(timeout: 6), settings.isHittable else { XCTFail("Settings tab missing"); return }
+            settings.doubleTap()
+            guard closeSettings.waitForExistence(timeout: 6) else { XCTFail("Settings did not open"); return }
+            XCTAssertFalse(addProfile.exists)
+            closeSettings.tap()
+            XCTAssertTrue(profile.waitForExistence(timeout: 6))
+        }
+    }
+
     func testPerformanceDiagnosticsScreenIsReachableFromSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "ar"]

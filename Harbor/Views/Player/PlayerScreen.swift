@@ -28,6 +28,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.harborAppearance) private var interfaceAppearance
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var player: Engine
     @StateObject private var subtitleEngine = SubtitleEngine()
@@ -83,6 +84,21 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         ))
     }
 
+    private var controlAnimation: Animation? {
+        guard customization.animations, customization.layout.visibilityMotion != .instant else { return nil }
+        var appearance = interfaceAppearance
+        appearance.speed *= customization.layout.motionSpeed
+        return appearance.animation(.controls, enabled: !reduceMotion)
+    }
+
+    private var controlTransition: AnyTransition {
+        guard controlAnimation != nil else { return .identity }
+        if customization.layout.visibilityMotion == .scale {
+            return .scale(scale: 0.97, anchor: .bottom).combined(with: .opacity)
+        }
+        return .offset(y: 14).combined(with: .opacity)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -104,7 +120,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             }
 
             if ownsPlayback, showControls, !controlsLocked, player.state != .errored {
-                controlsOverlay
+                controlsOverlay.transition(controlTransition)
                 if let notice = player.trackNotice {
                     VStack {
                         Text(notice)
@@ -122,26 +138,26 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
 
             if ownsPlayback, (showControls || controlsLocked), player.state != .errored {
                 VStack {
-                    Spacer()
                     HStack {
                         Spacer()
                         Button {
-                            controlsLocked.toggle()
-                            if controlsLocked {
-                                controlsHideTask?.cancel()
-                            } else {
-                                scheduleControlsHide()
-                            }
+                            withAnimation(controlAnimation) { controlsLocked.toggle() }
+                            if controlsLocked { controlsHideTask?.cancel() }
+                            else { scheduleControlsHide() }
                         } label: {
                             Image(systemName: controlsLocked ? "lock.fill" : "lock.open")
+                                .font(.system(size: 16, weight: .semibold))
                                 .frame(width: 44, height: 44)
-                                .background(.black.opacity(0.64), in: Circle())
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .accessibilityLabel(HarborLocalization.text(controlsLocked ? "Unlock playback controls" : "Lock playback controls"))
                     }
+                    Spacer()
                 }
-                .padding(.trailing, 16)
-                .padding(.bottom, showControls && !controlsLocked ? 76 : 16)
+                .padding(.trailing, 12)
+                .environment(\.layoutDirection, .leftToRight)
+                .transition(controlTransition)
             }
 
             #if DEBUG
@@ -173,7 +189,6 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 nextEpisodePrompt
             }
         }
-        .animation(reduceMotion || !customization.animations ? nil : .easeInOut(duration: 0.2), value: showControls)
         .task(id: ownsPlayback ? activeTarget : nil) {
             guard ownsPlayback else { return }
             await subtitleEngine.load(target: activeTarget)
@@ -438,7 +453,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             if showControls { scheduleControlsHide() }
         case .paused, .ended, .errored:
             controlsHideTask?.cancel()
-            withAnimation(reduceMotion || !customization.animations ? nil : .easeInOut(duration: 0.2)) {
+            withAnimation(controlAnimation) {
                 showControls = true
             }
         case .idle, .buffering, .stopped:
@@ -491,6 +506,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             customization: customization,
             accessibilityLabel: HarborLocalization.text("Toggle playback controls"),
             onToggleControls: { toggleControls() },
+            onDoubleTapPlayback: { player.togglePlayPause() },
             onSeekBy: { delta in
                 player.seek(by: delta)
                 if customization.haptics { UISelectionFeedbackGenerator().selectionChanged() }
@@ -528,7 +544,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     private func toggleControls() {
         controlsHideTask?.cancel()
         let willShow = !showControls
-        withAnimation(reduceMotion || !customization.animations ? nil : .easeInOut(duration: 0.2)) {
+        withAnimation(controlAnimation) {
             showControls = willShow
         }
         if willShow {
@@ -546,7 +562,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         controlsHideTask = Task {
             try? await Task.sleep(nanoseconds: delay)
             guard !Task.isCancelled, !controlsLocked, !showPlaybackOptions, player.isPlaying else { return }
-            withAnimation(reduceMotion || !customization.animations ? nil : .easeInOut(duration: 0.25)) {
+            withAnimation(controlAnimation) {
                 showControls = false
             }
         }
@@ -680,6 +696,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 controlsHideTask?.cancel()
                 showPlaybackOptions = true
             },
+            onChangeSource: onReloadSources == nil ? nil : { dismiss() },
             onPlayNext: playNext,
             onPlayPrevious: { if let previousVideo { playEpisode(previousVideo) } },
             onScrubbing: { editing in
@@ -752,6 +769,7 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
     let customization: PlayerCustomization
     let accessibilityLabel: String
     let onToggleControls: () -> Void
+    let onDoubleTapPlayback: () -> Void
     let onSeekBy: (TimeInterval) -> Void
 
     final class SurfaceView: UIView {
@@ -767,6 +785,8 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var controlsLocked: Bool
         var onToggleControls: () -> Void
+        var onDoubleTapPlayback: () -> Void
+        var doubleTapAction: PlayerCustomization.Layout.DoubleTap = .seek
         var onSeekBy: (TimeInterval) -> Void
         var skipSeconds: Int = 10
         private var initialBrightness: CGFloat?
@@ -777,10 +797,12 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
         init(
             controlsLocked: Bool,
             onToggleControls: @escaping () -> Void,
+            onDoubleTapPlayback: @escaping () -> Void,
             onSeekBy: @escaping (TimeInterval) -> Void
         ) {
             self.controlsLocked = controlsLocked
             self.onToggleControls = onToggleControls
+            self.onDoubleTapPlayback = onDoubleTapPlayback
             self.onSeekBy = onSeekBy
         }
 
@@ -791,8 +813,12 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
 
         @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended, !controlsLocked, let view = recognizer.view else { return }
-            let x = recognizer.location(in: view).x
-            onSeekBy(Double(x < view.bounds.width / 2 ? -skipSeconds : skipSeconds))
+            switch doubleTapAction {
+            case .seek:
+                let x = recognizer.location(in: view).x
+                onSeekBy(Double(x < view.bounds.width / 2 ? -skipSeconds : skipSeconds))
+            case .playback: onDoubleTapPlayback()
+            }
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -835,6 +861,7 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
         Coordinator(
             controlsLocked: controlsLocked,
             onToggleControls: onToggleControls,
+            onDoubleTapPlayback: onDoubleTapPlayback,
             onSeekBy: onSeekBy
         )
     }
@@ -874,6 +901,7 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
         doubleTap.isEnabled = customization.doubleTap
         pan.isEnabled = customization.brightnessGesture
         context.coordinator.skipSeconds = customization.skipSeconds
+        context.coordinator.doubleTapAction = customization.layout.doubleTapAction
         context.coordinator.doubleTapRecognizer = doubleTap
         context.coordinator.singleTapRecognizer = singleTap
         context.coordinator.panRecognizer = pan
@@ -887,9 +915,11 @@ private struct PlaybackGestureSurface: UIViewRepresentable {
     func updateUIView(_ uiView: SurfaceView, context: Context) {
         context.coordinator.controlsLocked = controlsLocked
         context.coordinator.skipSeconds = customization.skipSeconds
+        context.coordinator.doubleTapAction = customization.layout.doubleTapAction
         context.coordinator.doubleTapRecognizer?.isEnabled = customization.doubleTap
         context.coordinator.panRecognizer?.isEnabled = customization.brightnessGesture
         context.coordinator.onToggleControls = onToggleControls
+        context.coordinator.onDoubleTapPlayback = onDoubleTapPlayback
         context.coordinator.onSeekBy = onSeekBy
         uiView.accessibilityLabel = accessibilityLabel
     }

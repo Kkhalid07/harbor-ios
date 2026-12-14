@@ -423,7 +423,7 @@ struct PlayerOptionsSheet<Engine: PlaybackEngine>: View {
     }
 }
 
-private struct PlayerVolumeView: UIViewRepresentable {
+struct PlayerVolumeView: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView { MPVolumeView() }
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }

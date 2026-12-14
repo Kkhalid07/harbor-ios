@@ -8,6 +8,7 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
         PerformanceDiagnostics.shared.noteMemoryWarning()
+        ProfileAvatar.purgeWarmImages()
         Task { await ArtworkLoader.shared.purgeMemory() }
     }
 
@@ -27,6 +28,8 @@ struct HarborApp: App {
 
     @AppStorage(HarborLanguage.preferenceKey) private var language: HarborLanguage = .system
 
+    @AppStorage(HarborAppearance.key) private var appearanceData = Data()
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -40,6 +43,7 @@ struct HarborApp: App {
                 RootView()
                 #endif
             }
+                .environment(\.harborAppearance, HarborAppearance(data: appearanceData))
                 .environment(\.locale, language.locale)
                 .environment(\.layoutDirection, language.layoutDirection)
                 .background(HarborKeyboardDismissal().allowsHitTesting(false))

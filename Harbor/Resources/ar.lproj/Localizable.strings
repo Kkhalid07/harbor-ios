@@ -599,3 +599,35 @@
 "Preview is approximate. Styled ASS and SSA subtitles can retain their own appearance." = "المعاينة تقريبية. قد تحتفظ ترجمات ASS وSSA بتنسيقها الأصلي.";
 "Pause" = "إيقاف مؤقت";
 "Show system volume slider" = "إظهار شريط صوت النظام";
+
+/* Interface motion and player layout */
+"Gray" = "رمادي";
+"Interface animations" = "حركات الواجهة";
+"Interface haptics" = "اهتزازات الواجهة";
+"Animation speed" = "سرعة الحركة";
+"Spring bounce" = "شدة الارتداد";
+"Tab bar opacity" = "عتامة شريط التنقل";
+"Tab bar height" = "ارتفاع شريط التنقل";
+"Tab icon size" = "حجم أيقونات التنقل";
+"Active tab color" = "لون التبويب المحدد";
+"Inactive tab color" = "لون التبويبات الأخرى";
+"Show tab labels" = "إظهار أسماء التبويبات";
+"Reset interface appearance" = "استعادة مظهر الواجهة الافتراضي";
+"Left controls" = "أدوات الجهة اليسرى";
+"Center controls" = "أدوات المنتصف";
+"Right controls" = "أدوات الجهة اليمنى";
+"Change source" = "تبديل مصدر التشغيل";
+"Slide" = "انزلاق";
+"Scale" = "تغيير الحجم";
+"Instant" = "فوري";
+"Seek by side" = "التخطي بحسب جهة النقر";
+"Progress indicator color" = "لون مؤشر التقدم";
+"Play button size" = "حجم زر التشغيل";
+"Progress thumb size" = "حجم مقبض التقدم";
+"Control spacing" = "المسافة بين الأدوات";
+"Control gradient" = "شدة تدرج خلفية الأدوات";
+"Show remaining time" = "عرض الوقت المتبقي";
+"Control group" = "مجموعة الأدوات";
+"Double tap" = "النقر المزدوج";
+"Double-tap action" = "إجراء النقر المزدوج";
+"Control animation" = "حركة إظهار الأدوات";

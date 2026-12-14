@@ -60,12 +60,15 @@ private enum SettingsRoute: Hashable {
 
 struct SettingsView: View {
     @ObservedObject private var profiles = HarborProfiles.shared
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var path: [SettingsRoute]
+    let hidesBack: Bool
+    let onClose: () -> Void
     let onProfileCreated: (UUID) -> Void
 
-    init(entry: HarborSettingsEntry, onProfileCreated: @escaping (UUID) -> Void) {
+    init(entry: HarborSettingsEntry, hidesBack: Bool, onClose: @escaping () -> Void, onProfileCreated: @escaping (UUID) -> Void) {
+        self.hidesBack = hidesBack
+        self.onClose = onClose
         self.onProfileCreated = onProfileCreated
         _path = State(initialValue: entry == .metadata ? [.category(.sources), .page(.metadata)] : [])
     }
@@ -114,11 +117,13 @@ struct SettingsView: View {
                     HarborPageHeader(title: localized("Settings"))
                         .accessibilityIdentifier("harbor.settings.header")
                     Spacer(minLength: 8)
-                    Button { dismiss() } label: {
+                    Button(action: onClose) {
                         Image(systemName: "chevron.backward")
                             .frame(width: 48, height: 48)
-                            .harborControlSurface()
+                            .background { HarborFloatingSurface(radius: 24) }
                     }
+                    .harborMotionAnchor(.settingsBack)
+                    .opacity(hidesBack ? 0 : 1)
                     .accessibilityLabel(localized("Back"))
                     .accessibilityIdentifier("harbor.settings.close")
                 }
@@ -452,12 +457,62 @@ private struct PlaybackPreferencesPage: View {
 private struct AppearanceSettingsPage: View {
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
+    @AppStorage(HarborAppearance.key) private var appearanceData = Data()
+
+    private var appearance: HarborAppearance { HarborAppearance(data: appearanceData) }
+
+    private func setting<T>(_ key: WritableKeyPath<HarborAppearance, T>) -> Binding<T> {
+        Binding(get: { appearance[keyPath: key] }, set: {
+            var value = appearance
+            value[keyPath: key] = $0
+            appearanceData = value.data
+        })
+    }
 
     var body: some View {
         SettingsList {
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
             Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
                 .disabled(reducedEffects)
+            Toggle(HarborLocalization.text("Interface animations"), isOn: setting(\.animates))
+            Toggle(HarborLocalization.text("Interface haptics"), isOn: setting(\.haptics))
+            appearanceSlider("Animation speed", value: setting(\.speed), range: 0.65...1.5)
+            appearanceSlider("Spring bounce", value: setting(\.bounce), range: 0...0.25)
+            appearanceSlider("Tab bar opacity", value: setting(\.barOpacity), range: 0.08...0.55)
+            appearanceSlider("Tab bar height", value: setting(\.barHeight), range: 52...72)
+            appearanceSlider("Tab icon size", value: setting(\.iconSize), range: 17...25)
+            tintPicker("Active tab color", selection: setting(\.activeTint))
+            tintPicker("Inactive tab color", selection: setting(\.inactiveTint))
+            Toggle(HarborLocalization.text("Show tab labels"), isOn: setting(\.showsLabels))
+            HStack(spacing: 0) {
+                ForEach(HarborTab.allCases) { tab in
+                    VStack(spacing: 4) {
+                        Image(systemName: tab == .home ? tab.icons.selected : tab.icons.normal)
+                            .font(.system(size: appearance.iconSize))
+                        if appearance.showsLabels { Text(tab.title).harborFont(.tab).lineLimit(1) }
+                    }
+                    .foregroundStyle(tab == .home ? appearance.activeTint.color : appearance.inactiveTint.color)
+                    .frame(maxWidth: .infinity, minHeight: appearance.barHeight)
+                }
+            }
+            .background { HarborFloatingSurface(radius: 27).environment(\.harborAppearance, appearance) }
+            .accessibilityHidden(true)
+            Button(HarborLocalization.text("Reset interface appearance")) { appearanceData = HarborAppearance().data }
+        }
+    }
+
+    private func appearanceSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            Text(HarborLocalization.text(title))
+            Slider(value: value, in: range).accessibilityLabel(HarborLocalization.text(title))
+        }
+    }
+
+    private func tintPicker(_ title: String, selection: Binding<HarborAppearance.Tint>) -> some View {
+        Picker(HarborLocalization.text(title), selection: selection) {
+            ForEach(HarborAppearance.Tint.allCases, id: \.self) {
+                Text(HarborLocalization.text($0.rawValue)).tag($0)
+            }
         }
     }
 }
