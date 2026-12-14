@@ -1,3 +1,6 @@
+## Limit metadata fan-out and avoid repeated profile reads during rendering
+المقارنة مع 316a1ac أظهرت دفعة إثراء قد تصل إلى 60 طلبًا، وفك مجموعات Keychain لكل صف داخل الواجهة، وإمكان تكرار تحديث التوصيات عند تغيّر السجل. حُدّد التوازي بأربعة وأُخرجت القراءات من body وأضيف حد للتحديث. لم تُقَس الاستجابة على iPhone.
+
 ## Record verified multimedia IPA build and remaining coverage
 نجح البناء الكامل للالتزام 5158708 في https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008 باستخدام SDK 26.2. نجح 61 اختبار وحدات و10 اختبارات واجهة وفحص iPad وفحص التنقل القديم. IPA: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16706898909 ؛ اللقطات: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16707500206 ؛ النتائج: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16706304765 . بقيت تغطية لقطات الشاشات الجديدة، موضع الصفحة وصيغ الأرشيف وEPG وقياسات الجهاز التفصيلية والتحقق الحي من الترحيل.
 

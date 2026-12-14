@@ -132,7 +132,7 @@ final class LibraryStore: ObservableObject {
     ) async {
         var details: [(String, String, Meta)] = []
         await withTaskGroup(of: (String, String, Meta?).self) { group in
-            for request in requests {
+            func enqueue(_ request: (id: String, type: String), in group: inout TaskGroup<(String, String, Meta?)>) {
                 group.addTask {
                     let meta = try? await AddonClient.shared.metaDetail(
                         base: nil,
@@ -142,8 +142,14 @@ final class LibraryStore: ObservableObject {
                     return (request.id, request.type, meta)
                 }
             }
-            for await (id, type, meta) in group {
+            var pending = requests.makeIterator()
+            for _ in 0..<min(4, requests.count) {
+                if let request = pending.next() { enqueue(request, in: &group) }
+            }
+            while let (id, type, meta) = await group.next() {
+                guard !Task.isCancelled else { group.cancelAll(); return }
                 if let meta { details.append((id, type, meta)) }
+                if let request = pending.next() { enqueue(request, in: &group) }
             }
         }
 

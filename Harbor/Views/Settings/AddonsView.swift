@@ -186,6 +186,7 @@ private struct AddonExchangeView: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @State private var otherProfile: UUID?
     @State private var importing = false
+    @State private var profileAddons: [UUID: [Addon]] = [:]
     @State private var selected: Set<String> = []
     @State private var failed = false
 
@@ -203,20 +204,27 @@ private struct AddonExchangeView: View {
                     }
                 }
                 if let otherProfile {
-                    ForEach(manager.addons(in: importing ? otherProfile : activeProfile)) { addon in
+                    ForEach(profileAddons[importing ? otherProfile : activeProfile] ?? []) { addon in
                         VStack(alignment: .leading) {
                             Toggle(addon.displayName, isOn: Binding(
                                 get: { selected.contains(addon.id) },
                                 set: { if $0 { selected.insert(addon.id) } else { selected.remove(addon.id) } }
                             ))
                             let names = profiles.profiles.filter { profile in
-                                manager.addons(in: profile.id).contains { $0.id == addon.id }
+                                (profileAddons[profile.id] ?? []).contains { $0.id == addon.id }
                             }.map { $0.name.isEmpty ? HarborLocalization.text("Default profile") : $0.name }
                             if !names.isEmpty { Text(names.joined(separator: " · ")).font(.caption) }
                         }
                     }
                 }
                 if failed { Text(HarborLocalization.text("Could not import addons")) }
+            }
+            .task {
+                for profile in profiles.profiles {
+                    guard !Task.isCancelled else { return }
+                    profileAddons[profile.id] = manager.addons(in: profile.id)
+                    await Task.yield()
+                }
             }
             .onChange(of: importing) { _ in selected.removeAll() }
             .onChange(of: otherProfile) { _ in selected.removeAll() }

@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var pendingHero: MetaNavigation?
     @State private var similarTitles: [Meta] = []
     @State private var suggestionRefresh = UUID()
+    @State private var lastSuggestionFetch: Date?
 
     private var adaptiveLayout: HarborAdaptiveLayout {
         .resolve(
@@ -95,6 +96,7 @@ struct HomeView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable {
+                lastSuggestionFetch = nil
                 suggestionRefresh = UUID()
                 await catalog.load(forceAddonRefresh: true)
                 await tmdbCatalog.loadHome(
@@ -172,6 +174,8 @@ struct HomeView: View {
         }
         try? await Task.sleep(nanoseconds: 400_000_000)
         guard !Task.isCancelled else { return }
+        if let lastSuggestionFetch, Date().timeIntervalSince(lastSuggestionFetch) < 30 { return }
+        lastSuggestionFetch = Date()
         let key = tmdbSettings.apiKey
         var results: [Meta] = []
         for kind in ["series", "movie"] {
