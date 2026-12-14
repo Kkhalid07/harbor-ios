@@ -86,6 +86,17 @@ final class PerformanceNavigationTests: XCTestCase {
 
     // MARK: - Anime home
 
+    func testAnimePresentationDoesNotRewriteAddonIdentifiers() {
+        let video = MetaVideo(id: "custom-anime:episode-7", season: 1, episode: 7)
+        let meta = Meta(id: "custom-anime", type: "anime", name: "Fixture", poster: nil,
+                        background: nil, logo: nil, description: nil, releaseInfo: nil, imdbRating: nil,
+                        genres: ["Anime"], runtime: nil, country: nil, network: nil, videos: [video])
+        XCTAssertTrue(meta.matchesAnimeMediaType("series"))
+        XCTAssertFalse(meta.matchesAnimeMediaType("movie"))
+        XCTAssertEqual(meta.type, "anime")
+        XCTAssertEqual(meta.videos?.first?.id, "custom-anime:episode-7")
+    }
+
     func testAddonCatalogRequiresAnExplicitAnimeSignal() {
         let animation = AddonCatalogDef(type: "movie", id: "animation", name: "Animation", extra: nil)
         let dedicated = AddonCatalogDef(type: "series", id: "top-anime", name: "Popular", extra: nil)

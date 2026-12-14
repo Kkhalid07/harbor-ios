@@ -154,7 +154,7 @@ extension LibraryItem {
     static func newestFirst(_ items: [Self]) -> [Self] {
         items.map { (item: $0, timestamp: $0.sortTimestamp) }
             .sorted { $0.timestamp > $1.timestamp }
-            .map(\.item)
+            .map { $0.item }
     }
 
     var sortTimestamp: TimeInterval {

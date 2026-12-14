@@ -49,7 +49,7 @@ final class DetailViewModel: ObservableObject {
         let meta = displayMeta
         return Meta(
             id: meta.id,
-            type: meta.type,
+            type: navigation.meta.type.lowercased() == "anime" ? navigation.meta.type : meta.type,
             name: meta.name,
             poster: meta.poster ?? navigation.meta.poster,
             background: meta.background ?? navigation.meta.background,
@@ -76,7 +76,8 @@ final class DetailViewModel: ObservableObject {
 
     func load() async {
         #if DEBUG
-        if navigation.meta.id == HarborFixture.id { return }
+        if navigation.meta.id == HarborFixture.id
+            || (HarborFixture.usesNavigationData && navigation.meta.id.hasPrefix("navigation-")) { return }
         #endif
         guard fullMeta == nil, !isLoading else { return }
         isLoading = true

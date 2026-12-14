@@ -46,13 +46,14 @@ struct DetailView: View {
                 )
                 actionRow
                 aboutSection
-                if displayMeta.type == "series" {
+                if displayMeta.matchesAnimeMediaType("series") || !viewModel.videos.isEmpty && displayMeta.type.lowercased() == "anime" {
                     episodesSection
                 }
                 Color.clear.frame(height: 40)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityIdentifier("harbor.detail.content")
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -88,10 +89,10 @@ struct DetailView: View {
 
     private var actionRow: some View {
         HStack(spacing: 10) {
-            if displayMeta.type == "movie" {
+            if displayMeta.matchesAnimeMediaType("movie") {
                 NavigationLink(value: StreamTarget(
                     metaId: displayMeta.id,
-                    type: displayMeta.type,
+                    type: nav.meta.type.lowercased() == "anime" ? nav.meta.type : displayMeta.type,
                     title: displayMeta.name,
                     videoId: nil,
                     base: nav.base,

@@ -106,7 +106,7 @@ struct HomeView: View {
                                 .padding(.horizontal, horizontalPadding)
                         }
 
-                        if !content.trending.isEmpty {
+                        if !content.trending.isEmpty || !content.weekly.isEmpty {
                             AdaptiveMediaRail(
                                 title: HarborLocalization.text(
                                     animeOnly ? (content.weekly.isEmpty ? "Popular anime" : "Top anime this week")
@@ -445,7 +445,7 @@ struct HomeView: View {
                             }
                             .disabled(pendingHero != nil)
                             .buttonStyle(HarborPrimaryButtonStyle())
-                        } else if meta.type == "movie" {
+                        } else if meta.matchesAnimeMediaType("movie") {
                             NavigationLink(value: movieTarget(meta, base: navigation.base)) { playLabel }
                                 .buttonStyle(HarborPrimaryButtonStyle())
                         } else {

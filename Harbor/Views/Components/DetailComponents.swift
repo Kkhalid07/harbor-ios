@@ -37,6 +37,7 @@ struct EpisodeRow: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("harbor.detail.episode.\(video.id)")
         .simultaneousGesture(TapGesture().onEnded {
             logPlaybackRequest()
         })
@@ -45,7 +46,7 @@ struct EpisodeRow: View {
     private var streamTarget: StreamTarget {
         StreamTarget(
             metaId: meta.id,
-            type: "series",
+            type: meta.type,
             title: video.displayTitle,
             videoId: video.id,
             base: base,

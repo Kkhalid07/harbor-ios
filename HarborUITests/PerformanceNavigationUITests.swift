@@ -124,6 +124,15 @@ final class PerformanceNavigationUITests: XCTestCase {
                 navigationButton(tab, app: app).tap()
                 XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 6), tab)
                 capture("\(language)-Anime-\(tab)", app: app)
+                if tab == "series" {
+                    app.staticTexts[title].firstMatch.tap()
+                    let detail = app.descendants(matching: .any)["harbor.detail.content"].firstMatch
+                    XCTAssertTrue(detail.waitForExistence(timeout: 6))
+                    let episode = app.buttons["harbor.detail.episode.navigation-1-0:1:1"]
+                    for _ in 0..<5 where !episode.isHittable { app.swipeUp() }
+                    XCTAssertTrue(episode.isHittable)
+                    capture("\(language)-Anime-Details-Episodes", app: app)
+                }
             }
             app.terminate()
         }
