@@ -1,3 +1,7 @@
+## واجهات الإعداد السريع وإدارة تجربة الملف
+
+Tree-sitter فحص 125 ملف Swift. بقيت ملاحظات raw strings في CoreBehaviorTests.swift غير المعدل. تطابقت 528 ترجمة لكل لغة. اجتاز git diff --check وبقي iOS 16. أضيفت ProfileExperienceTests وProfileQuickSetupUITests. لم يُشغّل Xcode أو XCTest أو أي Workflow.
+
 ## مسودة إعداد الملف واعتماداته المشتركة
 
 أضيفت خمس حالات XCTest لعزل المسودة والمشاركة والحذف واستعادة الحالة وفشل التحقق وتبديل الملف. الفحص الساكن فقط متاح في بيئة Windows.

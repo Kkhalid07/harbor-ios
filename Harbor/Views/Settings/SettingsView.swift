@@ -94,7 +94,12 @@ struct SettingsView: View {
         case .player: PlaybackPreferencesPage(subtitles: false)
         case .subtitles: PlaybackPreferencesPage(subtitles: true)
         case .appearance: AppearanceSettingsPage()
-        case .metadata: MetadataSettingsPage()
+        case .metadata:
+            if ProfileConfiguration.supports(profiles.active) {
+                ProfileExperienceSettings(profile: profiles.active)
+            } else {
+                MetadataSettingsPage()
+            }
         case .debrid: DebridSetupView()
         case .storage: SettingsStoragePage()
         case .privacy: PrivacySettingsPage()

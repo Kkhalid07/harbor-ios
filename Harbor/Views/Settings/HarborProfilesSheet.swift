@@ -51,6 +51,8 @@ struct HarborProfilesSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
     @State private var editor: Editor?
+    @State private var setupAfterEditor: HarborProfile?
+    @State private var setupProfile: HarborProfile?
     @State private var deleting: HarborProfile?
 
     private struct Editor: Identifiable {
@@ -89,6 +91,11 @@ struct HarborProfilesSheet: View {
                             .contextMenu {
                                 Button { editor = Editor(profile: profile) } label: {
                                     Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
+                                }
+                                if ProfileConfiguration.supports(profile) {
+                                    Button { setupProfile = profile } label: {
+                                        Label(HarborLocalization.text("Open quick setup"), systemImage: "wand.and.stars")
+                                    }
                                 }
                                 if !profile.isPrimary {
                                     Button(role: .destructive) { deleting = profile } label: {
@@ -145,7 +152,19 @@ struct HarborProfilesSheet: View {
                     if onSelection == nil { Button(HarborLocalization.text("Close")) { dismiss() } }
                 }
             }
-            .sheet(item: $editor) { item in HarborProfileEditor(profile: item.profile) }
+            .sheet(item: $editor, onDismiss: {
+                setupProfile = setupAfterEditor
+                setupAfterEditor = nil
+            }) { item in
+                HarborProfileEditor(profile: item.profile) { saved in
+                    if ProfileConfiguration.opensSetupAfterCreation(saved, isNew: item.profile == nil) {
+                        setupAfterEditor = saved
+                    }
+                }
+            }
+            .sheet(item: $setupProfile) { profile in
+                ProfileQuickSetupView(profile: profile)
+            }
             .confirmationDialog(HarborLocalization.text("Delete profile?"), isPresented: Binding(
                 get: { deleting != nil }, set: { if !$0 { deleting = nil } }
             ), titleVisibility: .visible, presenting: deleting) { profile in
@@ -199,7 +218,10 @@ private struct HarborProfileEditor: View {
     @State private var importFailed = false
     @State private var newProfileID = UUID()
 
-    init(profile: HarborProfile?) {
+    private let onSave: (HarborProfile) -> Void
+
+    init(profile: HarborProfile?, onSave: @escaping (HarborProfile) -> Void) {
+        self.onSave = onSave
         self.profile = profile
         _name = State(initialValue: profile?.name ?? "")
         _symbol = State(initialValue: profile?.symbol ?? HarborProfile.icons[0])
@@ -222,6 +244,7 @@ private struct HarborProfileEditor: View {
                         Text(HarborLocalization.text(value.title)).tag(value)
                     }
                 }
+                .accessibilityIdentifier("harbor.profiles.contentKind")
                 if kind == .custom {
                     ForEach(HarborContentKind.allCases.filter { $0 != .custom }) { value in
                         Toggle(HarborLocalization.text(value.title), isOn: Binding(
@@ -316,8 +339,11 @@ private struct HarborProfileEditor: View {
                                 } else if profile == nil, let sourceProfile {
                                     try AddonManager.shared.copyAddons(from: sourceProfile, to: id, ids: addonIDs)
                                 }
-                                if profiles.save(id: id, name: name, symbol: symbol, palette: palette,
-                                                 kind: kind, customKinds: customKinds, avatarLink: avatarLink) != nil { dismiss() }
+                                if let saved = profiles.save(id: id, name: name, symbol: symbol, palette: palette,
+                                                             kind: kind, customKinds: customKinds, avatarLink: avatarLink) {
+                                    onSave(saved)
+                                    dismiss()
+                                }
                             } catch { importFailed = true }
                         }
                     }
