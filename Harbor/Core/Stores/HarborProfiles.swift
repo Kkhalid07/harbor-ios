@@ -24,6 +24,14 @@ struct HarborProfile: Codable, Identifiable, Equatable {
     var palette: Int
     var contentKind: HarborContentKind? = nil
     var customKinds: Set<HarborContentKind>? = nil
+    var avatarLink: String? = nil
+
+    static func avatarURL(from input: String) -> URL? {
+        guard let parts = URLComponents(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil else { return nil }
+        return parts.url
+    }
 
     var enabledKinds: Set<HarborContentKind> {
         let kind = contentKind ?? .cinema
@@ -72,11 +80,12 @@ final class HarborProfiles: ObservableObject {
 
     @discardableResult
     func save(id: UUID? = nil, name: String, symbol: String, palette: Int,
-              kind: HarborContentKind = .cinema, customKinds: Set<HarborContentKind> = []) -> HarborProfile? {
+              kind: HarborContentKind = .cinema, customKinds: Set<HarborContentKind> = [], avatarLink: String? = nil) -> HarborProfile? {
         let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         guard !name.isEmpty else { return nil }
         let profile = HarborProfile(id: id ?? UUID(), name: name, symbol: symbol, palette: palette,
-                                    contentKind: kind, customKinds: customKinds)
+                                    contentKind: kind, customKinds: customKinds,
+                                    avatarLink: avatarLink.flatMap { HarborProfile.avatarURL(from: $0)?.absoluteString })
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile
         } else {

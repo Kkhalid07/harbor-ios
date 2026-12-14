@@ -8,6 +8,7 @@ actor ArtworkLoader {
     private struct Key: Hashable {
         let url: URL
         let pixels: Int
+        let avatar: Bool
     }
 
     private struct Request {
@@ -25,16 +26,19 @@ actor ArtworkLoader {
         let config = URLSessionConfiguration.default
         config.urlCache = URLCache(memoryCapacity: 4 * 1024 * 1024, diskCapacity: 48 * 1024 * 1024)
         config.timeoutIntervalForRequest = 20
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
         config.httpMaximumConnectionsPerHost = 4
         self.session = session ?? URLSession(configuration: config)
         cache.totalCostLimit = 32 * 1024 * 1024
         cache.countLimit = 100
     }
 
-    func image(at url: URL, pixels: Int) async throws -> UIImage {
+    func image(at url: URL, pixels: Int, avatar: Bool = false) async throws -> UIImage {
         try Task.checkCancellation()
-        let key = Key(url: url, pixels: min(max(pixels, 32), 1600))
-        let cacheKey = "\(key.pixels)|\(url.absoluteString)" as NSString
+        let key = Key(url: url, pixels: min(max(pixels, 32), 1600), avatar: avatar)
+        let cacheKey = "\(avatar)|\(key.pixels)|\(url.absoluteString)" as NSString
         if let image = cache.object(forKey: cacheKey) { return image }
 
         let waiter = UUID()
@@ -50,10 +54,10 @@ actor ArtworkLoader {
                 if url.isFileURL && HarborFixture.usesGalleryData {
                     data = try Data(contentsOf: url)
                 } else {
-                    data = try await Self.download(url, using: session)
+                    data = try await Self.download(url, using: session, avatar: avatar)
                 }
                 #else
-                data = try await Self.download(url, using: session)
+                data = try await Self.download(url, using: session, avatar: avatar)
                 #endif
                 try Task.checkCancellation()
                 guard data.count <= 16 * 1024 * 1024,
@@ -84,7 +88,22 @@ actor ArtworkLoader {
         }
     }
 
-    private static func download(_ url: URL, using session: URLSession) async throws -> Data {
+    private static func download(_ url: URL, using session: URLSession, avatar: Bool) async throws -> Data {
+        if avatar {
+            guard HarborProfile.avatarURL(from: url.absoluteString) != nil else { throw URLError(.badURL) }
+            let (bytes, response) = try await session.bytes(from: url)
+            try HTTPResponse.validate(response)
+            let limit = 4 * 1024 * 1024
+            guard let finalURL = response.url, HarborProfile.avatarURL(from: finalURL.absoluteString) != nil,
+                  response.expectedContentLength <= Int64(limit),
+                  response.mimeType?.hasPrefix("image/") == true else { throw URLError(.cannotDecodeContentData) }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+                data.append(byte)
+            }
+            return data
+        }
         let (data, response) = try await session.data(from: url)
         try HTTPResponse.validate(response)
         return data
@@ -121,6 +140,7 @@ struct HarborArtwork<Content: View>: View {
     private struct RequestKey: Equatable {
         let urls: [URL]
         let pixels: Int
+        let avatar: Bool
     }
 
     var body: some View {

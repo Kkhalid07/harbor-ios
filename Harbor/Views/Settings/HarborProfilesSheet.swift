@@ -50,7 +50,13 @@ struct HarborProfilesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 14) {
+                    HarborWordmark()
+                        .frame(maxWidth: .infinity)
+                    Text(HarborLocalization.text("Who is watching?"))
+                        .font(HarborTypography.page)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 16)], spacing: 19) {
                         ForEach(profiles.profiles) { profile in
                             Button {
                                 if editing { editor = Editor(profile: profile) }
@@ -86,9 +92,6 @@ struct HarborProfilesSheet: View {
                         Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
                     }
-                    Text(HarborLocalization.text("Profiles share one Stremio account. Libraries and progress stay on this device."))
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textSecondary)
                 }
                 .padding(Theme.contentPadding)
             }
@@ -116,10 +119,9 @@ struct HarborProfilesSheet: View {
 
     private func tile(_ profile: HarborProfile) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: profile.symbol)
-                .font(.title2.weight(.semibold))
+            ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol)
                 .frame(maxWidth: .infinity)
-                .frame(height: 76)
+                .aspectRatio(1, contentMode: .fit)
                 .background(profile.tileColor, in: RoundedRectangle(cornerRadius: 18))
                 .overlay {
                     if profile.id == profiles.activeID {
@@ -147,6 +149,7 @@ private struct HarborProfileEditor: View {
     @State private var name: String
     @State private var symbol: String
     @State private var palette: Int
+    @State private var avatarLink: String
     @State private var kind: HarborContentKind
     @State private var customKinds: Set<HarborContentKind>
     @State private var sourceProfile: UUID?
@@ -161,6 +164,7 @@ private struct HarborProfileEditor: View {
         _name = State(initialValue: profile?.name ?? "")
         _symbol = State(initialValue: profile?.symbol ?? HarborProfile.icons[0])
         _palette = State(initialValue: profile?.palette ?? 0)
+        _avatarLink = State(initialValue: profile?.avatarLink ?? "")
         _kind = State(initialValue: profile?.contentKind ?? .cinema)
         _customKinds = State(initialValue: profile?.customKinds ?? [.cinema])
     }
@@ -209,6 +213,15 @@ private struct HarborProfileEditor: View {
                             }
                         }
                         if importFailed { Text(HarborLocalization.text("Could not import addons")) }
+                    }
+                }
+                Section(HarborLocalization.text("Profile image link")) {
+                    TextField("https://", text: $avatarLink)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                    ProfileAvatar(link: avatarLink, symbol: symbol).frame(width: 64, height: 64)
+                    if !avatarLink.isEmpty {
+                        Button(HarborLocalization.text("Remove profile image")) { avatarLink = "" }
                     }
                 }
                 Section(HarborLocalization.text("Profile icon")) {
@@ -263,14 +276,40 @@ private struct HarborProfileEditor: View {
                                     try AddonManager.shared.copyAddons(from: sourceProfile, to: id, ids: addonIDs)
                                 }
                                 if profiles.save(id: id, name: name, symbol: symbol, palette: palette,
-                                                 kind: kind, customKinds: customKinds) != nil { dismiss() }
+                                                 kind: kind, customKinds: customKinds, avatarLink: avatarLink) != nil { dismiss() }
                             } catch { importFailed = true }
                         }
                     }
-                    .disabled(saving || (kind == .custom && customKinds.isEmpty)
+                    .disabled(saving || (!avatarLink.isEmpty && HarborProfile.avatarURL(from: avatarLink) == nil) || (kind == .custom && customKinds.isEmpty)
                               || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+}
+
+private struct ProfileAvatar: View {
+    let link: String?
+    let symbol: String
+    @State private var bitmap: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let bitmap {
+                Image(uiImage: bitmap).resizable().scaledToFill()
+            } else {
+                Image(systemName: symbol).font(.title2.weight(.semibold))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .task(id: link) {
+            bitmap = nil
+            guard let link, let url = HarborProfile.avatarURL(from: link) else { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            let image = try? await ArtworkLoader.shared.image(at: url, pixels: 256, avatar: true)
+            if !Task.isCancelled { bitmap = image }
         }
     }
 }

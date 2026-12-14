@@ -1,3 +1,6 @@
+## Refresh the profile picker and support bounded HTTPS avatars
+أضيف شعار وعنوان وشبكة مربعة ومعاينة وإزالة صورة لكل ملف. يقبل مسار الصور HTTPS دون بيانات اعتماد ويحدّ الاستجابة إلى 4 MiB ويطلب صورة مصغرة 256px عبر ذاكرة الصور. فحص diff فقط.
+
 ## Limit metadata fan-out and avoid repeated profile reads during rendering
 المقارنة مع 316a1ac أظهرت دفعة إثراء قد تصل إلى 60 طلبًا، وفك مجموعات Keychain لكل صف داخل الواجهة، وإمكان تكرار تحديث التوصيات عند تغيّر السجل. حُدّد التوازي بأربعة وأُخرجت القراءات من body وأضيف حد للتحديث. لم تُقَس الاستجابة على iPhone.
 
