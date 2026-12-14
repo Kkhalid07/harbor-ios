@@ -5,6 +5,13 @@ struct ProfileConfigurationStore {
     private static let legacyRegionKey = "harbor.region"
     private let storage: UserDefaults
 
+    private struct VersionOne: Decodable {
+        let schemaVersion: Int
+        let profileID: UUID
+        let catalogRegion: String
+        let setupState: ProfileConfiguration.SetupState
+    }
+
     init(storage: UserDefaults) {
         self.storage = storage
     }
@@ -19,20 +26,36 @@ struct ProfileConfigurationStore {
     ) -> ProfileConfiguration? {
         guard ProfileConfiguration.supports(profile) else { return nil }
         let key = Self.storageKey(for: profile.id)
+        let defaults = ProfileProviderPreferences.defaults(for: profile.contentKind ?? .cinema)
         if let stored = storage.object(forKey: key) {
-            guard let data = stored as? Data,
-                  let configuration = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
-                  configuration.schemaVersion == ProfileConfiguration.currentSchemaVersion,
-                  configuration.profileID == profile.id else { return nil }
-            return configuration
+            guard let data = stored as? Data else { return nil }
+            if let current = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
+               current.schemaVersion == ProfileConfiguration.currentSchemaVersion, current.profileID == profile.id {
+                return current
+            }
+            guard let old = try? JSONDecoder().decode(VersionOne.self, from: data),
+                  old.schemaVersion == 1, old.profileID == profile.id,
+                  old.setupState == .pending || old.setupState == .existingProfile else { return nil }
+            let migrated = ProfileConfiguration(profileID: old.profileID, catalogRegion: old.catalogRegion,
+                                                setupState: old.setupState, providers: defaults)
+            write(migrated)
+            return migrated
         }
 
         let configuration = ProfileConfiguration(
             profileID: profile.id, catalogRegion: legacyRegion(for: profile.id),
-            setupState: initialSetupState
+            setupState: initialSetupState, providers: defaults
         )
         write(configuration)
         return configuration
+    }
+
+    @discardableResult
+    func update(for profile: HarborProfile, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
+        guard var configuration = configuration(for: profile) else { return false }
+        change(&configuration)
+        write(configuration)
+        return true
     }
 
     func catalogRegion(for profile: HarborProfile) -> String {

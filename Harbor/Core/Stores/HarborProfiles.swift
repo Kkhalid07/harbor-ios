@@ -155,6 +155,14 @@ final class HarborProfiles: ObservableObject {
         return configurationStore.configuration(for: profile)
     }
 
+    @discardableResult
+    func updateConfiguration(for id: UUID, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
+        guard let profile = profiles.first(where: { $0.id == id }),
+              configurationStore.update(for: profile, change) else { return false }
+        if id == activeID { updateActiveCatalogRegion(for: profile) }
+        return true
+    }
+
     func setCatalogRegion(_ region: String, for id: UUID) {
         guard let profile = profiles.first(where: { $0.id == id }) else { return }
         configurationStore.setCatalogRegion(region, for: profile)

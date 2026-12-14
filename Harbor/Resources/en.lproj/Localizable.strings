@@ -439,3 +439,24 @@
 "Add or import anime addons" = "Add or import anime addons";
 "Choose installed font" = "Choose installed font";
 "Use system font" = "Use system font";
+
+"Cinemeta" = "Cinemeta";
+"TMDB" = "TMDB";
+"MDBList" = "MDBList";
+"Fanart.tv" = "Fanart.tv";
+"AIOMetadata" = "AIOMetadata";
+"AniList" = "AniList";
+"Kitsu" = "Kitsu";
+"AniZip" = "AniZip";
+"MyAnimeList" = "MyAnimeList";
+"AniSkip" = "AniSkip";
+"Stremio catalogs and film and series details." = "Stremio catalogs and film and series details.";
+"Film and series metadata, artwork, ratings and catalogs." = "Film and series metadata, artwork, ratings and catalogs.";
+"Ratings from supported film and series sources." = "Ratings from supported film and series sources.";
+"Artwork and logos for films and series." = "Artwork and logos for films and series.";
+"A Stremio addon with capabilities declared by its manifest." = "A Stremio addon with capabilities declared by its manifest.";
+"Anime discovery, ratings and airing schedules." = "Anime discovery, ratings and airing schedules.";
+"Anime metadata, episodes and external IDs." = "Anime metadata, episodes and external IDs.";
+"Anime identifier and episode mappings." = "Anime identifier and episode mappings.";
+"Anime metadata, search and ratings." = "Anime metadata, search and ratings.";
+"Anime opening and ending skip times." = "Anime opening and ending skip times.";

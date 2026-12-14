@@ -439,3 +439,24 @@
 "Add or import anime addons" = "إضافة أو استيراد إضافات الأنمي";
 "Choose installed font" = "اختيار خط مثبت";
 "Use system font" = "استخدام خط النظام";
+
+"Cinemeta" = "Cinemeta";
+"TMDB" = "TMDB";
+"MDBList" = "MDBList";
+"Fanart.tv" = "Fanart.tv";
+"AIOMetadata" = "AIOMetadata";
+"AniList" = "AniList";
+"Kitsu" = "Kitsu";
+"AniZip" = "AniZip";
+"MyAnimeList" = "MyAnimeList";
+"AniSkip" = "AniSkip";
+"Stremio catalogs and film and series details." = "كتالوجات Stremio وتفاصيل الأفلام والمسلسلات.";
+"Film and series metadata, artwork, ratings and catalogs." = "بيانات الأفلام والمسلسلات وصورها وتقييماتها وكتالوجاتها.";
+"Ratings from supported film and series sources." = "تقييمات من مصادر الأفلام والمسلسلات المدعومة.";
+"Artwork and logos for films and series." = "صور وشعارات الأفلام والمسلسلات.";
+"A Stremio addon with capabilities declared by its manifest." = "إضافة Stremio تتحدد إمكاناتها وفق ملف البيان.";
+"Anime discovery, ratings and airing schedules." = "اكتشاف الأنمي وتقييماته ومواعيد عرضه.";
+"Anime metadata, episodes and external IDs." = "بيانات الأنمي وحلقاته ومعرّفاته الخارجية.";
+"Anime identifier and episode mappings." = "مطابقة معرّفات الأنمي وحلقاته.";
+"Anime metadata, search and ratings." = "بيانات الأنمي والبحث فيه وتقييماته.";
+"Anime opening and ending skip times." = "أوقات تخطي مقدمة الأنمي ونهايته.";

@@ -1,24 +1,30 @@
 import Foundation
 
 struct ProfileConfiguration: Codable, Equatable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
     static let defaultCatalogRegion = "US"
 
     enum SetupState: String, Codable {
         case existingProfile
         case pending
+        case completed
+        case skipped
     }
 
     let schemaVersion: Int
     let profileID: UUID
     var catalogRegion: String
-    let setupState: SetupState
+    var setupState: SetupState
+    var setupVersion: Int?
+    var providers: ProfileProviderPreferences
 
-    init(profileID: UUID, catalogRegion: String, setupState: SetupState) {
+    init(profileID: UUID, catalogRegion: String, setupState: SetupState,
+         providers: ProfileProviderPreferences = .defaults(for: .cinema)) {
         schemaVersion = Self.currentSchemaVersion
         self.profileID = profileID
         self.catalogRegion = catalogRegion
         self.setupState = setupState
+        self.providers = providers
     }
 
     static func supports(_ profile: HarborProfile) -> Bool {
