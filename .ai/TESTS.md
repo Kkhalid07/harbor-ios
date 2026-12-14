@@ -1,3 +1,6 @@
+## Populate anime tabs from an explicitly filtered catalog
+سبب الفراغ المحتمل أن TMDB يحوّل النوع إلى movie أو series وتصنيف الرسوم إلى Animation، ثم تُسقطه تصفية Anime النصية. أضيف مصدر منفصل للأفلام والمسلسلات بشرطي الرسوم وكلمة الأنمي المحددة مع الإبقاء على نوع المحتوى الأصلي للحلقات. أُزيل searchable النظامي من الكتالوج العام واستُبدل بحقل Harbor خارج المكتبة لتفادي شريط البحث السفلي المكرر. TMDB يتطلب مفتاحًا أو إضافة تقدم أنمي صريحًا. لا بناء.
+
 ## Fix profile selection toolbar scope compilation error
 السجل الذي أبلغ عنه المستخدم logs_133053351004.zip يذكر cannot find onSelection in scope في السطر 290 قبل تنفيذ XCTest. نجح git diff --check والتحليل النحوي لـ106 ملفات Swift والتحقق من تطابق 434 مفتاحًا والترجمات وXcodeGen وiOS 16، وفحص نطاق onSelection وأزرار المحرّر ومشغلات سير العمل. لم يُشغّل البناء أو الاختبارات بعد الإصلاح.
 

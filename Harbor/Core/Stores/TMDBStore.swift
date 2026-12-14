@@ -11,6 +11,35 @@ final class TMDBCatalogStore: ObservableObject {
     @Published private(set) var isLoadingDiscovery = false
     @Published private(set) var errorMessage: String?
 
+    @Published private(set) var animeTitles: [Meta] = []
+    private var animeSignature: String?
+    private var animeRequestID = UUID()
+
+    func loadAnime(apiKey: String, region: String, force: Bool = false) async {
+        guard !apiKey.isEmpty, !Task.isCancelled else { return }
+        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
+        guard force || animeSignature != signature else { return }
+        let token = UUID()
+        animeRequestID = token
+        let parameters = ["with_genres": "16", "with_keywords": "210024", "sort_by": "popularity.desc"]
+        let movie = TMDBCollectionDefinition(id: "anime-movie", title: "", subtitle: "",
+                                             endpoint: .discover(.movie), parameters: parameters)
+        let series = TMDBCollectionDefinition(id: "anime-series", title: "", subtitle: "",
+                                              endpoint: .discover(.series), parameters: parameters)
+        async let movies = client.collection(apiKey: apiKey, definition: movie, region: region)
+        async let shows = client.collection(apiKey: apiKey, definition: series, region: region)
+        let (movieResults, seriesResults) = await ((try? movies), (try? shows))
+        guard !Task.isCancelled, animeRequestID == token,
+              movieResults != nil || seriesResults != nil else { return }
+        let movieTitles = movieResults ?? animeTitles.filter { $0.type == "movie" }
+        let seriesTitles = seriesResults ?? animeTitles.filter { $0.type == "series" }
+        animeTitles = (0..<max(movieTitles.count, seriesTitles.count)).flatMap { index in
+            [movieTitles.indices.contains(index) ? movieTitles[index] : nil,
+             seriesTitles.indices.contains(index) ? seriesTitles[index] : nil].compactMap { $0 }
+        }
+        if movieResults != nil && seriesResults != nil { animeSignature = signature }
+    }
+
     private var homeSignature: String?
     private var discoverySignature: String?
     private var homeRequestID = UUID()
@@ -115,6 +144,9 @@ final class TMDBCatalogStore: ObservableObject {
     }
 
     func reset() {
+        animeRequestID = UUID()
+        animeTitles = []
+        animeSignature = nil
         homeRequestID = UUID()
         discoveryRequestID = UUID()
         homeTrending = []

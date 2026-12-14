@@ -129,7 +129,7 @@ struct HomeView: View {
                 lastSuggestionFetch = nil
                 suggestionRefresh = UUID()
                 await catalog.load(forceAddonRefresh: true)
-                await tmdbCatalog.loadHome(
+                await loadMetadata(
                     apiKey: tmdbSettings.apiKey,
                     region: region,
                     force: true
@@ -140,7 +140,7 @@ struct HomeView: View {
             }
             .task(id: [String(active), tmdbSettings.apiKey, region]) {
                 guard active else { return }
-                await tmdbCatalog.loadHome(apiKey: tmdbSettings.apiKey, region: region)
+                await loadMetadata(apiKey: tmdbSettings.apiKey, region: region)
             }
             .task(id: active) {
                 guard active else { return }
@@ -247,7 +247,7 @@ struct HomeView: View {
         let fallbacks = trending + rails.flatMap(\.metas)
         var seen = Set<String>()
         return Array((similarTitles + fallbacks).filter {
-            $0.type == type && (!animeOnly || Self.isAnime($0)) && !existing.contains($0.id) && seen.insert($0.id).inserted
+            $0.type == type && (!animeOnly || Self.isAnime($0) || tmdbCatalog.animeTitles.contains($0)) && !existing.contains($0.id) && seen.insert($0.id).inserted
         }.prefix(12))
     }
 
@@ -283,8 +283,13 @@ struct HomeView: View {
         HomeSection.allCases
     }
 
+    private func loadMetadata(apiKey: String, region: String, force: Bool = false) async {
+        if animeOnly { await tmdbCatalog.loadAnime(apiKey: apiKey, region: region, force: force) }
+        else { await tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: force) }
+    }
+
     private var visibleTrending: [Meta] {
-        animeOnly ? tmdbCatalog.homeTrending.filter(Self.isAnime) : tmdbCatalog.homeTrending
+        animeOnly ? tmdbCatalog.animeTitles : tmdbCatalog.homeTrending
     }
 
     private var visibleRails: [Rail] {

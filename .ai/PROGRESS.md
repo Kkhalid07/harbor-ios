@@ -1,3 +1,6 @@
+## Populate anime tabs from an explicitly filtered catalog
+سبب الفراغ المحتمل أن TMDB يحوّل النوع إلى movie أو series وتصنيف الرسوم إلى Animation، ثم تُسقطه تصفية Anime النصية. أضيف مصدر منفصل للأفلام والمسلسلات بشرطي الرسوم وكلمة الأنمي المحددة مع الإبقاء على نوع المحتوى الأصلي للحلقات. أُزيل searchable النظامي من الكتالوج العام واستُبدل بحقل Harbor خارج المكتبة لتفادي شريط البحث السفلي المكرر. TMDB يتطلب مفتاحًا أو إضافة تقدم أنمي صريحًا. لا بناء.
+
 ## Fix profile selection toolbar scope compilation error
 في البناء اليدوي 6d3cb2f فشلت ترجمة Swift قبل الاختبارات. حُذف سطر واحد من HarborProfileEditor في HarborProfilesSheet.swift وبقي شرط المنتقي وأزرار المحرّر.
 

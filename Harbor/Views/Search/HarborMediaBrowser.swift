@@ -11,6 +11,11 @@ struct HarborMediaBrowser: View {
     @State private var selectedRail: String?
     @State private var query = ""
 
+    private func loadTrending() async {
+        if animeOnly { await tmdb.loadAnime(apiKey: settings.apiKey, region: region) }
+        else { await tmdb.loadHome(apiKey: settings.apiKey, region: region) }
+    }
+
     private var title: String {
         if animeOnly { return HarborLocalization.text(kind == .movie ? "Anime movies" : "Anime series") }
         return HarborLocalization.text(kind == .movie ? "Movies" : "Series")
@@ -23,14 +28,14 @@ struct HarborMediaBrowser: View {
     private var items: [MetaNavigation] {
         var ids = Set<String>()
         let trending = selectedRail == nil
-            ? tmdb.homeTrending.map { MetaNavigation(meta: $0, base: nil, source: .home) }
+            ? (animeOnly ? tmdb.animeTitles : tmdb.homeTrending).map { MetaNavigation(meta: $0, base: nil, source: .home) }
             : []
         let local = rails.filter { selectedRail == nil || selectedRail == $0.id }.flatMap { rail in
             rail.metas.map { MetaNavigation(meta: $0, base: rail.base, source: .home) }
         }
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trending + local).filter {
-            $0.meta.type == kind.harborType && (!animeOnly || HomeView.isAnime($0.meta)) &&
+            $0.meta.type == kind.harborType && (!animeOnly || HomeView.isAnime($0.meta) || tmdb.animeTitles.contains($0.meta)) &&
                 (needle.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(needle)) &&
                 ids.insert($0.meta.id).inserted
         }
@@ -93,7 +98,7 @@ struct HarborMediaBrowser: View {
             .task(id: [String(active), settings.apiKey, region]) {
                 guard active else { return }
                 async let browse: Void = catalog.loadIfNeeded()
-                async let trending: Void = tmdb.loadHome(apiKey: settings.apiKey, region: region)
+                async let trending: Void = loadTrending()
                 _ = await (browse, trending)
             }
         }

@@ -9,6 +9,9 @@ struct ProfileCatalogView: View {
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var library = LibraryStore.shared
     @State private var query = ""
+    @ObservedObject private var tmdb = TMDBCatalogStore.shared
+    @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
+    @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @State private var entries: [Entry] = []
     @State private var loading = true
 
@@ -25,6 +28,10 @@ struct ProfileCatalogView: View {
         NavigationStack(path: $path) {
             List {
                 Color.clear.frame(height: 0).id("harbor-tab-start")
+                if mode != .library {
+                    HarborSearchField(prompt: HarborLocalization.text("Search"), text: $query)
+                        .listRowBackground(Color.clear)
+                }
                 if mode == .browse {
                     HarborProfileButton()
                 }
@@ -34,7 +41,7 @@ struct ProfileCatalogView: View {
                 let displayed = mode == .library
                     ? library.items.filter { $0.isBookmarked || $0.isContinueWatching }
                         .map { $0.asMeta() }.filter { admits($0) }.map { Entry(meta: $0, base: nil) }
-                    : entries
+                    : entries + animeFallback
                 if displayed.isEmpty && !loading {
                     Text(HarborLocalization.text("No catalogs"))
                 }
@@ -57,10 +64,19 @@ struct ProfileCatalogView: View {
             .scrollContentBackground(.hidden)
             .background(Color.black)
             .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))
-            .searchable(text: $query)
+            .scrollDismissesKeyboard(.interactively)
             .navigationDestination(for: Entry.self) { destination(for: $0) }
+            .task(id: [String(active), tmdbSettings.apiKey, region]) {
+                if active, mode != .library, kinds.contains(.anime) {
+                    await tmdb.loadAnime(apiKey: tmdbSettings.apiKey, region: region)
+                }
+            }
             .task(id: [String(active), query]) {
                 guard active else { return }
+                if mode != .library {
+                    HarborSearchField(prompt: HarborLocalization.text("Search"), text: $query)
+                        .listRowBackground(Color.clear)
+                }
                 if mode == .browse { PerformanceDiagnostics.shared.markHomeVisible() }
                 await load()
             }
@@ -83,7 +99,17 @@ struct ProfileCatalogView: View {
         }
     }
 
+    private var animeFallback: [Entry] {
+        guard kinds.contains(.anime) else { return [] }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = Set(entries.map { $0.meta.id })
+        return tmdb.animeTitles.filter {
+            !existing.contains($0.id) && (term.isEmpty || $0.name.localizedCaseInsensitiveContains(term))
+        }.map { Entry(meta: $0, base: nil) }
+    }
+
     private func admits(_ meta: Meta) -> Bool {
+        if kinds.contains(.anime), tmdb.animeTitles.contains(meta) { return true }
         if acceptsType(meta.type) { return true }
         return kinds.contains(.anime) && meta.genres?.contains(where: { $0.lowercased() == "anime" }) == true
     }
