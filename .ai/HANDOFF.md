@@ -1,3 +1,18 @@
+## مراجعة متابعة 2026-12-14 بعد 641a2df
+
+ابدأ من آخر HEAD على feature/performance-settings-overhaul. ينتظر بناء Full يدوي من المستخدم. جرّب تبويبات السينما والأنمي بالبيانات المتقاربة ثم افتح التشخيصات واعرض زمن التخطيط والتحميل منفصلين. اختبر مصدر أنمي وحلقة فعلية وشعارات المنطقة ومنتقي الملف وخط ثمانية. تحقق من P2P بصورة مستقلة بعد اعتماد إضافة libtorrent.
+
+- 6d58c54 Move catalog projection off the tab navigation path
+- eec7c9c Preserve compatible anime catalog sources across browsing tabs
+- 8fd394e Validate native torrent inputs and single HTTP byte ranges
+- d13cfdd Rebuild provider cards with bounded glass lighting
+- facb743 Unify the startup and in-app profile chooser layout
+- 816bcda Select and apply user-installed fonts with the iOS picker
+- f43eae8 Use verified weekly anime results and avoid repeated date parsing
+- 8ea8cff Keep anime episode identifiers through the detail route
+- 85f1050 Read persisted library snapshots away from the main actor
+- f7bdc9b Project profile discovery and library results off the main actor
+
 ## Project profile discovery and library results off the main actor
 
 شغّل لاحقًا قياسات التنقل واختبار معرض الأنمي على الجهاز. لم تُسجّل أرقام تحسن من الفحص الساكن.

@@ -1,3 +1,22 @@
+## مراجعة متابعة 2026-12-14 بعد 641a2df
+
+- الأداء: فصل تحديث حاوية التنقل عن بيانات الكتالوج، وإسقاط لقطات الرئيسية والمتصفح والاكتشاف والمكتبة المتخصصة خارج MainActor. قراءات مكتبة refresh تفك JSON في الخلفية؛ يبقى ترميز طفرات المكتبة متزامنًا. زمن ضغط التبويب إلى تغير الاختيار مستقل عن تخطيط الواجهة، وزمن التحميل قياس آخر. لم تصدر أرقام جهاز.
+- الأنمي: أصلحت مصادر الكتالوج المتنافسة والتعرف على النوع الصريح مع الحفاظ على نوع ومعرّفات الإضافات؛ أضيفت شاشة وصول للمصادر عند الفراغ، ودمج TMDB، وتقاطع الأسبوع، واختبارات بيانات 10×24 متوازنة ومعرض الأنمي بالعربية والإنجليزية.
+- P2P: محلل Magnet وInfoHash وفهرس الملف وHTTP Range مع اختباراته. لا libtorrent ولا XCFramework ولا خادم HTTP ولا تشغيل VLC من التورنت. رفضت المراجعة الآلية محاولة إضافة C++ وربطه، مستندة إلى قيد المرحلة السابقة الذي يمنع الدمج. ما زال يلزم قبول المراجعة، شرائح iPhone والمحاكيات، إدارة الدورة، وتشغيل نموذج موثّق بوسائط اختبار محلية.
+- البطاقات والملفات: إضاءة زجاجية ببطاقة نشطة واحدة وشعارات TMDB، ومنتقي دوائر بعمودين في iPhone ومجموعة متكيفة في iPad. اللقطات المرجعية الأحدث غير موجودة كملفين في حافظة الطلب الملصق؛ استُخدم الوصف والصورة السابقة الظاهرة في المحادثة.
+- الخط: اختيار الخط المثبت بواسطة UIFontPickerViewController، وتطبيق اسم PostScript المتاح على الأدوار المركزية، مع اختيار خط النظام. التحقق الفعلي من Thmanyah Sans ينتظر التثبيت والاختيار على iPhone.
+
+- 6d58c54 Move catalog projection off the tab navigation path
+- eec7c9c Preserve compatible anime catalog sources across browsing tabs
+- 8fd394e Validate native torrent inputs and single HTTP byte ranges
+- d13cfdd Rebuild provider cards with bounded glass lighting
+- facb743 Unify the startup and in-app profile chooser layout
+- 816bcda Select and apply user-installed fonts with the iOS picker
+- f43eae8 Use verified weekly anime results and avoid repeated date parsing
+- 8ea8cff Keep anime episode identifiers through the detail route
+- 85f1050 Read persisted library snapshots away from the main actor
+- f7bdc9b Project profile discovery and library results off the main actor
+
 ## Project profile discovery and library results off the main actor
 
 أصبحت شاشة الاكتشاف والمكتبة في الملفات المتخصصة تعرض لقطة محسوبة خارج MainActor؛ النسخة المخبأة تبقى في العرض حتى تكتمل اللقطة، وتُلغى مهمة الحساب عند إخفاء التبويب أو تغيير مدخلاتها.
