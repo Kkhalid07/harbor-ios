@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Harbor
 
@@ -101,8 +102,16 @@ final class ProfileExperienceTests: XCTestCase {
         let model = ProfileExperienceModel(profile: target, profiles: profiles,
             tester: ProviderConnectionTester(tmdb: RejectedExperienceValidator()), storage: local.adapter)
         model.edit(.new("unit-only-invalid"), for: .tmdb)
+        let verificationFinished = XCTestExpectation(description: "TMDB verification finishes")
+        let observation = model.$statuses
+            .compactMap { $0[.tmdb] }
+            .first { $0 != .checking }
+            .sink { _ in verificationFinished.fulfill() }
+        defer { observation.cancel() }
+
         model.verify(.tmdb)
-        for _ in 0..<300 where model.status(for: .tmdb) == .checking { await Task.yield() }
+        let result = await XCTWaiter.fulfillment(of: [verificationFinished], timeout: 5)
+        XCTAssertEqual(result, .completed)
         XCTAssertEqual(model.status(for: .tmdb), .failed(.invalidCredential))
         XCTAssertFalse(model.save(completeSetup: false))
         XCTAssertTrue(local.values.isEmpty)
@@ -140,6 +149,6 @@ private actor GatedExperienceValidator: TMDBKeyValidating {
     }
 }
 
-private struct RejectedExperienceValidator: TMDBKeyValidating {
+private final class RejectedExperienceValidator: TMDBKeyValidating {
     func validate(apiKey: String) async throws { throw TMDBClientError.invalidKey }
 }

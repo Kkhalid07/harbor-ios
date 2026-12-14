@@ -1,3 +1,7 @@
+## إصلاح ترجمة اختبارات TMDB في Codemagic
+
+توقّف تشغيل Codemagic الذي أبلغ عنه المستخدم عند ترجمة HarborTests. قارن الفحص المحلي 19 ملفًا من هدفي الاختبارات بالقائمة الأصلية، وراجع المطابقات المرجعية السبع لبروتوكولات TMDB وتواقيع خدمات المراحل الثلاث. لم يضف Tree-sitter أي بلاغ نحوي، وله بلاغ سابق في CoreBehaviorTests.swift. اجتاز git diff --check. لم تتوفر ترجمة Xcode أو تشغيل XCTest محليًا.
+
 ## Codemagic manual backup build
 
 Passed local validation against the official Codemagic JSON schema, actionlint 1.7.12 for ios.yml and release.yml, Bash syntax for shared and Codemagic scripts, YAML parity for the GitHub workflow after replacing inline bodies with shared calls, and static Fast/Full ordering and manual-trigger checks. The simulator selector chose a supported iPhone and iPad and ignored a fixture runtime above the SDK. The playback ZIP SHA-256 and archive entries passed. Xcode builds, XCTest, artifact generation and device installation remain unverified.

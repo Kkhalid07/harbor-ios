@@ -1,3 +1,7 @@
+## إصلاح ترجمة اختبارات TMDB في Codemagic
+
+رفض Xcode 26.3 المحاكيين RejectedExperienceValidator وResultValidator لأنهما نوعا قيمة وبروتوكول TMDBKeyValidating يتطلب AnyObject وSendable. حُوّلا إلى final class في ProfileExperienceTests.swift وProviderConnectionTests.swift. أصبح اختبار رفض المفتاح ينتظر اكتمال التحقق بمُهلة بدلاً من عدد ثابت من Task.yield(). حدّثت وثيقة PROFILE_EXPERIENCE_PLAN.md.
+
 ## Codemagic manual backup build
 
 The repeated GitHub hosted-runner acquisition failure occurs before any repository step executes. The separate Codemagic workflow now shares its XcodeGen, dependency, simulator-test, unsigned archive, IPA packaging, and size-report commands with Build IPA through .github/scripts/ios-ci.sh. Added codemagic.yaml and docs/CODEMAGIC_BUILD.md. Application code and the release workflow are unchanged.

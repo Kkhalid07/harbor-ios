@@ -1,3 +1,7 @@
+## إصلاح ترجمة اختبارات TMDB في Codemagic
+
+حُفظ عقد البروتوكول وتوقيع المحاكي غير المتزامن. لا يحمل محاكي الرفض حالة، ويحتفظ محاكي النتيجة بخطأ ثابت فقط مع المُهيئ الحالي. تبقى حالة المحاكيات المتغيرة داخل actor. لا مبرر لإضافة @unchecked Sendable أو نقل المحاكيين إلى MainActor. ينتظر اختبار الرفض نشر النتيجة ثم يراجعها دون تغيير Assertions الخاصة بالمصادقة والحفظ.
+
 ## Codemagic manual backup build
 
 Pin Xcode 26.3 on Mac mini M2, with a verified iOS 26 SDK at build time. Keep Codemagic manual by omitting triggering. Use the original unsigned archive path without a paid signing requirement. Validate ARM64, bundle ID, minimum iOS version, and both localizations before packaging. Codemagic starts without the optional Firebase analytics plist. Keep the older simulator test conditional on an installed pre-iOS 26 runtime.

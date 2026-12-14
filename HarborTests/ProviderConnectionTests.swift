@@ -135,7 +135,7 @@ private final class TMDBVerificationProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-private struct ResultValidator: TMDBKeyValidating {
+private final class ResultValidator: TMDBKeyValidating {
     let error: Error?
 
     init(error: Error? = nil) { self.error = error }

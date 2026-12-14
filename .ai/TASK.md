@@ -1,3 +1,7 @@
+## إصلاح ترجمة اختبارات TMDB في Codemagic
+
+معالجة فشل HarborTests على الفرع feature/performance-settings-overhaul قبل تشغيل أي اختبار. يظل التشغيل الخارجي يدويًا بيد المستخدم، وتبقى المرحلة الرابعة خارج النطاق.
+
 ## Codemagic manual backup build
 
 Complete the Codemagic backup workflow on feature/performance-settings-overhaul. Keep GitHub Actions runner choices and trigger rules. Use M2, Xcode 26.3, and manual Fast/Full modes. The user starts external builds. Phase 4 of the Profile Experience System remains outside this task.

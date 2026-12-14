@@ -1,3 +1,7 @@
+## إصلاح ترجمة اختبارات TMDB في Codemagic
+
+نقطة الاستئناف هي الالتزام Fix TMDB validator conformance in Harbor tests. يشغّل المستخدم Harbor Full Build على Codemagic ثم يراجع ترجمة HarborTests ونتائج الاختبارات الفعلية. لا يوجد رابط لتشغيل الإصلاح لأنه لم يبدأ أي بناء خارجي.
+
 ## Codemagic manual backup build
 
 Continue on feature/performance-settings-overhaul. Use the Git commit titled Add manual Codemagic backup builds as the handoff point. The user can add Kkhalid07/harbor-ios in a personal Codemagic account, scan this branch, and manually choose Harbor Fast Build or Harbor Full Build. Confirm the first actual IPA and Full test results from Codemagic after the user starts them. No external build URL is available for this change.
