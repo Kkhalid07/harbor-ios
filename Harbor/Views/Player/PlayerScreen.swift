@@ -159,6 +159,8 @@ struct PlayerScreen: View {
             self.startupClock = nil
             let playerMs = Int((ProcessInfo.processInfo.systemUptime - startupClock) * 1_000)
             let selectionMs = max(0, Int(Date().timeIntervalSince(sourceSelectedAt) * 1_000))
+            PlaybackDiagnostics.shared.set("Selection to first frame (ms)", selectionMs)
+            PlaybackDiagnostics.shared.set("VLC to first frame (ms)", playerMs)
             Self.startupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")
         }
         .onDisappear {
@@ -208,8 +210,11 @@ struct PlayerScreen: View {
         let resume = resumeContext()
         analyticsSession.prepareForResume(offset: resume.offset, knownDuration: resume.duration)
         analyticsSession.begin()
-        startupClock = ProcessInfo.processInfo.systemUptime
+        PlaybackDiagnostics.shared.beginPlayback()
+        let started = ProcessInfo.processInfo.systemUptime
+        startupClock = started
         player.load(url: streamURL, startAt: resume.offset, userAgent: userAgent)
+        PlaybackDiagnostics.shared.set("VLC initialization (ms)", Int((ProcessInfo.processInfo.systemUptime - started) * 1_000))
 
         scheduleControlsHide()
 

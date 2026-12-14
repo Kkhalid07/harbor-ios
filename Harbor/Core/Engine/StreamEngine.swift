@@ -60,6 +60,7 @@ final class StreamEngine: ObservableObject {
         defer { AnalyticsService.shared.endOperation(operationToken) }
         let startedAt = Date()
         let clock = ProcessInfo.processInfo.systemUptime
+        let diagnosticToken = PlaybackDiagnostics.shared.beginDiscovery()
         Self.timing.info("Stream discovery started")
         let trace = AnalyticsService.shared.startTrace(
             .streamFetch,
@@ -173,6 +174,7 @@ final class StreamEngine: ObservableObject {
                 if !loggedFirstPlayable, batch.contains(where: \.playable) {
                     loggedFirstPlayable = true
                     let elapsed = Int((ProcessInfo.processInfo.systemUptime - clock) * 1_000)
+                    PlaybackDiagnostics.shared.discoveryTime("First playable source (ms)", milliseconds: elapsed, token: diagnosticToken)
                     Self.timing.info("First playable source in \(elapsed, privacy: .public) ms")
                 }
                 if let addon = pending.next() { enqueue(addon, in: &group) }
@@ -181,6 +183,7 @@ final class StreamEngine: ObservableObject {
 
         if token == loadToken {
             let elapsed = Int((ProcessInfo.processInfo.systemUptime - clock) * 1_000)
+            PlaybackDiagnostics.shared.discoveryTime("Addon discovery (ms)", milliseconds: elapsed, token: diagnosticToken)
             Self.timing.info("Stream discovery finished in \(elapsed, privacy: .public) ms")
             isLoading = false
             if Task.isCancelled {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @ObservedObject private var auth = AuthStore.shared
@@ -125,6 +126,9 @@ struct SettingsView: View {
                 .listRowBackground(Theme.surface)
 
                 Section(HarborLocalization.text("Playback Options")) {
+                    NavigationLink(HarborLocalization.text("Playback diagnostics")) {
+                        PlaybackDiagnosticsView()
+                    }
                     Toggle(isOn: $launchSound) {
                         Label(HarborLocalization.text("Startup sound"), systemImage: "speaker.wave.2")
                     }
@@ -189,5 +193,21 @@ struct SettingsView: View {
 
     private var appBuild: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+    }
+}
+
+private struct PlaybackDiagnosticsView: View {
+    @ObservedObject private var diagnostics = PlaybackDiagnostics.shared
+
+    var body: some View {
+        List {
+            Text(diagnostics.report)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+            Button(HarborLocalization.text("Copy diagnostics report")) {
+                UIPasteboard.general.string = diagnostics.report
+            }
+        }
+        .navigationTitle(HarborLocalization.text("Playback diagnostics"))
     }
 }

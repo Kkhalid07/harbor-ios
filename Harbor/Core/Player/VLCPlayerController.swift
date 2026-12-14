@@ -276,6 +276,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
     func retry() {
         guard canRetry, let url = currentMediaURL, state == .errored else { return }
         retriesRemaining -= 1
+        PlaybackDiagnostics.shared.retry()
         let position = pendingStart?.time ?? currentTime
         startPlayback(url: url, startAt: position, seekBehavior: .preserveTimestamp)
     }
@@ -284,6 +285,7 @@ final class VLCPlayerController: NSObject, ObservableObject {
         guard state != .errored else { return }
         Self.diagnostics.error("Playback category: \(reason.rawValue, privacy: .public)")
         failure = reason
+        PlaybackDiagnostics.shared.failed(reason.rawValue)
         state = .errored
         firstVideoFrameBaselineTime = nil
         firstVideoFrameObservedAt = nil
