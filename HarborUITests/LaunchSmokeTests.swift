@@ -44,8 +44,24 @@ final class LaunchSmokeTests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5)
         )
-        XCTAssertTrue(settingsTab.isSelected)
         capture("Settings", app: app)
+
+        // Compact layouts replace the floating tab bar with the glass return
+        // control inside Settings, so the compact tab button no longer exists;
+        // the pad sidebar keeps its button selected.
+        if settingsTab.exists {
+            XCTAssertTrue(settingsTab.isSelected)
+        }
+        let returnHome = app.buttons["harbor.settings.return.home"]
+        XCTAssertTrue(returnHome.waitForExistence(timeout: 5))
+        XCTAssertTrue(returnHome.isHittable)
+        returnHome.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["harbor.home.wordmark"].waitForExistence(timeout: 5)
+        )
+        let homeAfterReturn = navigationButton("home", app: app)
+        XCTAssertTrue(homeAfterReturn.waitForExistence(timeout: 5))
+        XCTAssertTrue(homeAfterReturn.isSelected)
     }
 
     func testIPhoneRotationKeepsCompactNavigationHierarchy() {

@@ -6,29 +6,36 @@ final class PerformanceNavigationUITests: XCTestCase {
         app.launchArguments = ["-HarborUITestSignedIn"]
         app.launch()
 
-        let settingsTab = app.buttons["harbor.tab.settings"]
+        let settingsTab = navigationButton("settings", app: app)
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5)
         )
-        // The floating tab bar is replaced by the glass return control.
-        let tabGone = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"),
-            object: app.buttons["harbor.tab.home"]
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [tabGone], timeout: 5), .completed)
+        // The floating tab bar is replaced by the glass return control on
+        // compact layouts; the pad sidebar stays visible and selected.
+        if !app.buttons["harbor.sidebar.home"].exists {
+            let tabGone = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == false"),
+                object: app.buttons["harbor.tab.home"]
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [tabGone], timeout: 5), .completed)
+        }
 
         let back = app.buttons["harbor.settings.return.home"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(back.isHittable)
         capture("Settings-Glass-Return", app: app)
 
         back.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.home.wordmark"].waitForExistence(timeout: 5)
         )
-        XCTAssertTrue(app.buttons["harbor.tab.home"].waitForExistence(timeout: 5))
+        let restoredHome = navigationButton("home", app: app)
+        XCTAssertTrue(restoredHome.waitForExistence(timeout: 5))
+        XCTAssertTrue(restoredHome.isSelected)
+        XCTAssertTrue(navigationButton("settings", app: app).exists)
     }
 
     func testPerformanceDiagnosticsScreenIsReachableFromSettings() {
@@ -36,7 +43,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "ar"]
         app.launch()
 
-        let settingsTab = app.buttons["harbor.tab.settings"]
+        let settingsTab = navigationButton("settings", app: app)
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
@@ -117,7 +124,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         app.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "en"]
         app.launch()
 
-        let settingsTab = app.buttons["harbor.tab.settings"]
+        let settingsTab = navigationButton("settings", app: app)
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
         settingsTab.tap()
 
@@ -131,7 +138,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         let diagnosticsApp = XCUIApplication()
         diagnosticsApp.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "en"]
         diagnosticsApp.launch()
-        let settings = diagnosticsApp.buttons["harbor.tab.settings"]
+        let settings = navigationButton("settings", app: diagnosticsApp)
         XCTAssertTrue(settings.waitForExistence(timeout: 12))
         settings.tap()
 
@@ -140,6 +147,14 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(playback.waitForExistence(timeout: 5))
         playback.tap()
         capture("Playback-Diagnostics", app: diagnosticsApp)
+    }
+
+    /// Resolves a tab control for the current idiom: the compact floating bar
+    /// on iPhone or the sidebar on iPad.
+    private func navigationButton(_ name: String, app: XCUIApplication) -> XCUIElement {
+        let compact = app.buttons["harbor.tab.\(name)"]
+        if compact.waitForExistence(timeout: 2) { return compact }
+        return app.buttons["harbor.sidebar.\(name)"]
     }
 
     private func capture(_ name: String, app: XCUIApplication) {

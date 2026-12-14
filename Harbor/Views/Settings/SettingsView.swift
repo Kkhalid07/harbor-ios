@@ -20,11 +20,16 @@ struct SettingsView: View {
             List {
                 Color.clear.frame(height: 0).id("harbor-tab-start")
                 HStack {
+                    // Keep the header identifier on the header itself. Applying
+                    // it to the enclosing HStack propagated it to every child
+                    // accessibility element and overwrote the return control's
+                    // own identifier, which made the control untestable (and
+                    // ambiguous for VoiceOver).
                     HarborPageHeader(title: HarborLocalization.text("Settings"))
+                        .accessibilityIdentifier("harbor.settings.header")
                     Spacer(minLength: 8)
                     backControl
                 }
-                .accessibilityIdentifier("harbor.settings.header")
                 .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

@@ -1,3 +1,6 @@
+## Handoff: settings accessibility fix on feature/performance-navigation-refinement
+الفرع feature/performance-navigation-refinement فوق 3632bc8 مع تعديلات الإصلاح غير الملتزمة بعد: نُقل معرّف رأس الإعدادات إلى HarborPageHeader وحُدّث اختبار التنقل القديم واختبار زر الرجوع. الخطوة التالية: التزام بعنوان Fix settings navigation accessibility and UI test failures ثم الدفع إلى origin والتحقق من تطابق HEAD، بعد تأكيد أن ios.yml يعمل على main وworkflow_dispatch فقط وrelease.yml على الوسوم. لم يُشغّل أي بناء أو XCTest أو محاكٍ هنا؛ التحقق ساكن فقط. البناء يدوي على جهاز المستخدم: xcodegen generate ثم تشغيل المخطط. الفشل الموثق: انتشار معرّف الحاوية إلى زر الرجوع واختفاء الشريط السفلي داخل الإعدادات.
+
 ## Handoff: performance stage on feature/performance-navigation-refinement
 الفرع الحالي feature/performance-navigation-refinement فوق 2fe05da، والتغييرات غير ملتزمة بعد. أُنجز تقييد جذور التبويبات وتشخيص الأداء وتصفية خدمات الأنمي وتقرير الحجم وإيقاف الحركات أثناء التشغيل. الخطوة التالية: مراجعة الفرق ثم التزامات مرحلية على الفرع نفسه ثم دفع origin؛ ينبغي قبل الدفع التأكد من أن ios.yml لا يعمل إلا على main وworkflow_dispatch وrelease.yml على الوسوم فقط. البناء يدوي على جهاز المستخدم: xcodegen generate ثم فتح Harbor.xcodeproj أو مساحة العمل وتشغيل المخطط. لم يُشغّل أي بناء أو اختبار أو محاكٍ هنا.
 
