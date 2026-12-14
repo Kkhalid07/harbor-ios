@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-enum HarborContentKind: String, CaseIterable, Codable, Identifiable {
+enum HarborContentKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case cinema, anime, reading, live, custom
 
     var id: Self { self }

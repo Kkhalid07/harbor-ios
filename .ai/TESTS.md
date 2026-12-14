@@ -1,3 +1,7 @@
+## Project profile discovery and library results off the main actor
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Read persisted library snapshots away from the main actor
 
 اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.

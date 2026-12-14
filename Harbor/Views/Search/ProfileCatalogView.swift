@@ -25,7 +25,7 @@ struct AnimeCatalogTab: View {
     @Environment(\.harborTabActive) private var active
 
     var body: some View {
-        ProfileCatalogView(kinds: [.anime], mode: mode, animeRails: catalog.rails)
+        ProfileCatalogView(kinds: [.anime], mode: mode, animeRails: catalog.rails, animeRailRevision: catalog.contentRevision)
             .task(id: active) {
                 guard active, mode != .library else { return }
                 await catalog.loadIfNeeded()
@@ -39,6 +39,7 @@ struct ProfileCatalogView: View {
     let kinds: Set<HarborContentKind>
     let mode: Mode
     var animeRails: [Rail] = []
+    var animeRailRevision = 0
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var library = LibraryStore.shared
     @State private var query = ""
@@ -46,9 +47,20 @@ struct ProfileCatalogView: View {
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @State private var entries: [Entry] = []
+    @State private var displayed: [Entry] = []
+    @State private var entryRevision = 0
     @State private var loading = true
 
-    private struct Entry: Identifiable, Hashable {
+    private struct ProjectionKey: Equatable {
+        let active: Bool
+        let entries: Int
+        let animeRails: Int
+        let metadata: Int
+        let library: Int
+        let query: String
+    }
+
+    private struct Entry: Identifiable, Hashable, Sendable {
         let meta: Meta
         let base: String?
         var id: String { [meta.type, meta.id, base ?? ""].joined(separator: "|") }
@@ -71,10 +83,7 @@ struct ProfileCatalogView: View {
                 if loading && mode != .library {
                     ProgressView()
                 }
-                let displayed = mode == .library
-                    ? library.items.filter { $0.isBookmarked || $0.isContinueWatching }
-                        .map { $0.asMeta() }.filter { admits($0) }.map { Entry(meta: $0, base: nil) }
-                    : entries + animeFallback
+
                 if displayed.isEmpty && !loading {
                     Text(HarborLocalization.text("No catalogs"))
                     if kinds == [.anime], mode != .library, query.isEmpty { AnimeSourceActions() }
@@ -100,6 +109,13 @@ struct ProfileCatalogView: View {
             .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))
             .scrollDismissesKeyboard(.interactively)
             .navigationDestination(for: Entry.self) { destination(for: $0) }
+            .task(id: ProjectionKey(
+                active: active, entries: entryRevision, animeRails: animeRailRevision,
+                metadata: tmdb.animeRevision, library: mode == .library ? library.revision : 0, query: query
+            )) {
+                guard active else { return }
+                await updateProjection()
+            }
             .task(id: [String(active), tmdbSettings.apiKey, region]) {
                 if active, mode != .library, kinds.contains(.anime) {
                     await tmdb.loadAnime(apiKey: tmdbSettings.apiKey, region: region)
@@ -133,29 +149,56 @@ struct ProfileCatalogView: View {
         }
     }
 
-    private var animeFallback: [Entry] {
-        guard kinds.contains(.anime) else { return [] }
+    private func updateProjection() async {
+        let isLibrary = mode == .library
+        let items = isLibrary ? library.items : []
+        let anime = kinds.contains(.anime)
+        let kinds = self.kinds
+        let rails = animeRails
+        let source = entries
+        let metadata = anime ? tmdb.animeTitles : []
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var existing = Set(entries.map { $0.meta.type + "|" + $0.meta.id })
-        let cached = animeRails.flatMap { rail in
-            rail.metas.filter { rail.identifiesAnime || HomeView.isAnime($0) }.map { Entry(meta: $0, base: rail.base) }
+        let worker = Task.detached(priority: .userInitiated) {
+            let confirmed = rails.flatMap { rail in
+                rail.metas.filter { rail.identifiesAnime || HomeView.isAnime($0) }.map { Entry(meta: $0, base: rail.base) }
+            }
+            if isLibrary {
+                let known = Set(confirmed.map(\.meta) + metadata)
+                return Array(items.lazy.filter { $0.isBookmarked || $0.isContinueWatching }
+                    .map { $0.asMeta() }
+                    .filter { meta in
+                        Self.acceptsType(meta.type, kinds: kinds)
+                            || (anime && (HomeView.isAnime(meta) || known.contains(meta)))
+                    }
+                    .map { Entry(meta: $0, base: nil) })
+            }
+            if !anime { return source }
+            var existing = Set(source.map { $0.meta.type + "|" + $0.meta.id })
+            let fallback = (confirmed + metadata.map { Entry(meta: $0, base: nil) }).filter {
+                !Task.isCancelled && (term.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(term))
+                    && existing.insert($0.meta.type + "|" + $0.meta.id).inserted
+            }
+            return source + fallback
         }
-        return (cached + tmdb.animeTitles.map { Entry(meta: $0, base: nil) }).filter {
-            (term.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(term))
-                && existing.insert($0.meta.type + "|" + $0.meta.id).inserted
+        let snapshot = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
         }
+        guard !Task.isCancelled else { return }
+        displayed = snapshot
     }
 
     private func admits(_ meta: Meta) -> Bool {
         if kinds.contains(.anime), tmdb.animeTitles.contains(meta) { return true }
-        if acceptsType(meta.type) { return true }
+        if Self.acceptsType(meta.type, kinds: kinds) { return true }
         if kinds.contains(.anime), animeRails.contains(where: { rail in
             rail.identifiesAnime && rail.metas.contains(meta)
         }) { return true }
         return kinds.contains(.anime) && meta.genres?.contains(where: { $0.lowercased() == "anime" }) == true
     }
 
-    private func acceptsType(_ type: String) -> Bool {
+    private nonisolated static func acceptsType(_ type: String, kinds: Set<HarborContentKind>) -> Bool {
         switch type.lowercased() {
         case "tv", "channel": return kinds.contains(.live)
         case "manga", "book", "comic": return kinds.contains(.reading)
@@ -190,7 +233,7 @@ struct ProfileCatalogView: View {
                 let animeCatalog = kinds.contains(.anime)
                     && (catalog.declaresAnime || catalog.animeGenreOption != nil
                         || ["movie", "series"].contains(catalog.type.lowercased()))
-                guard acceptsType(catalog.type) || animeCatalog else { continue }
+                guard Self.acceptsType(catalog.type, kinds: kinds) || animeCatalog else { continue }
                 let extras = catalog.extra ?? []
                 if !term.isEmpty && !extras.contains(where: { $0.name == "search" }) { continue }
                 var options = term.isEmpty ? [:] : ["search": term]
@@ -210,6 +253,7 @@ struct ProfileCatalogView: View {
         }
         guard !Task.isCancelled, auth.generation == generation else { return }
         entries = Array(result.prefix(120))
+        entryRevision &+= 1
     }
 }
 
