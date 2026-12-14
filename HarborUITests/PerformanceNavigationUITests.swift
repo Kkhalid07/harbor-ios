@@ -276,7 +276,7 @@ final class PerformanceNavigationUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
             capture("\(language)-Settings-Index", app: app)
             let categories: [(String, [String])] = [
-                ("account", ["stremio"]), ("playback", ["player", "debrid"]), ("languages", ["subtitles"]),
+                ("account", ["stremio"]), ("playback", ["player", "playerCustomization", "debrid"]), ("languages", ["subtitles"]),
                 ("sources", ["addons", "metadata", "content", "library"]), ("appearance", []), ("notifications", []),
                 ("system", ["storage", "privacy", "diagnostics"]), ("help", ["about"]), ("updates", [])
             ]

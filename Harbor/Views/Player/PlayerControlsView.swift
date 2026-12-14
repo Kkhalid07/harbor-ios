@@ -1,22 +1,22 @@
 import SwiftUI
+import UIKit
 
 @MainActor
-struct PlayerControlsView: View {
-    @ObservedObject var player: VLCPlayerController
+struct PlayerControlsView<Engine: PlaybackEngine>: View {
+    @ObservedObject var player: Engine
 
+    let customization: PlayerCustomization
     let title: String
     let episode: EpisodeCoordinates?
     let nextVideo: MetaVideo?
+    let previousVideo: MetaVideo?
     let onClose: () -> Void
     let onShowOptions: () -> Void
     let onPlayNext: () -> Void
+    let onPlayPrevious: () -> Void
     let onScrubbing: (Bool) -> Void
 
     @State private var scrubbedPosition: Double?
-
-    private let speeds: [Float] = [
-        0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0,
-    ]
 
     var body: some View {
         VStack {
@@ -63,7 +63,7 @@ struct PlayerControlsView: View {
             Spacer()
 
             Menu {
-                ForEach(speeds, id: \.self) { speed in
+                ForEach(PlayerPreferences.rates, id: \.self) { speed in
                     Button(String(format: "%.2fx", speed)) {
                         player.setRate(speed)
                     }
@@ -119,34 +119,13 @@ struct PlayerControlsView: View {
     }
 
     private var centerControls: some View {
-        HStack(spacing: 44) {
-            Button {
-                player.seek(by: -10)
-            } label: {
-                Image(systemName: "gobackward.10")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundColor(.white)
+        PlayerTransportBar(customization: customization, isPlaying: player.isPlaying) { control in
+            switch control {
+            case .back: player.seek(by: -Double(customization.skipSeconds))
+            case .forward: player.seek(by: Double(customization.skipSeconds))
+            case .play: player.togglePlayPause()
             }
-
-            Button {
-                player.togglePlayPause()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 68))
-                    .foregroundColor(.white)
-            }
-
-            Button {
-                if nextVideo == nil {
-                    player.seek(by: 10)
-                } else {
-                    onPlayNext()
-                }
-            } label: {
-                Image(systemName: nextVideo == nil ? "goforward.10" : "forward.end.fill")
-                    .font(.system(size: 28, weight: .medium))
-                    .foregroundColor(nextVideo == nil ? .white : Theme.accent)
-            }
+            if customization.haptics { UISelectionFeedbackGenerator().selectionChanged() }
         }
     }
 
@@ -171,7 +150,9 @@ struct PlayerControlsView: View {
                     onScrubbing(editing)
                 }
             )
-            .tint(Theme.accent)
+            .playerProgressStyle(customization)
+            .accessibilityLabel(HarborLocalization.text("Playback position"))
+            .accessibilityIdentifier("harbor.player.position")
 
             HStack {
                 Text(Self.timeString(scrubbedPosition.map { $0 * player.duration } ?? player.currentTime))
@@ -187,6 +168,12 @@ struct PlayerControlsView: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundColor(.white.opacity(0.85))
+
+            if previousVideo != nil {
+                Button(HarborLocalization.text("Previous episode"), action: onPlayPrevious)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(customization.tint)
+            }
         }
         .padding(.bottom, 14)
     }
@@ -196,7 +183,7 @@ struct PlayerControlsView: View {
     }
 
     private static func timeString(_ interval: TimeInterval) -> String {
-        let total = Int(interval)
+        let total = Int(PlayerPreferences.bounded(interval, to: 0...31_536_000, fallback: 0))
         let hours = total / 3_600
         let minutes = (total % 3_600) / 60
         let seconds = total % 60

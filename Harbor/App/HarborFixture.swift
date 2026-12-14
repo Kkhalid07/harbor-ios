@@ -209,13 +209,13 @@ struct HarborFixtureView: View {
             }
             .fullScreenCover(isPresented: $previewPresented) {
                 if let clip {
-                    PlayerScreen(streamURL: clip, title: HarborFixture.target.title, target: HarborFixture.target)
+                    harborPlayerScreen(streamURL: clip, title: HarborFixture.target.title, target: HarborFixture.target)
                 }
             }
         case "mp4", "mkv", "hls", "dash":
             Group {
                 if let request {
-                    PlayerScreen(streamURL: request.url, title: HarborFixture.target.title,
+                    harborPlayerScreen(streamURL: request.url, title: HarborFixture.target.title,
                                  target: HarborFixture.target, userAgent: request.userAgent)
                 } else if let failure {
                     Text(failure).accessibilityIdentifier("harbor.fixture.failure")

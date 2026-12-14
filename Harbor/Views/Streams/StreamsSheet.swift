@@ -52,7 +52,7 @@ struct StreamsSheet: View {
             AnalyticsService.shared.setCurrentScreen(.streams, screenClass: "StreamsSheet")
         }
         .fullScreenCover(item: $playbackSelection) { selection in
-            PlayerScreen(
+            harborPlayerScreen(
                 streamURL: selection.request.url,
                 title: selection.target.title,
                 target: selection.target,

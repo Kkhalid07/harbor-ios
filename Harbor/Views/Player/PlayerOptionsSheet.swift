@@ -3,21 +3,24 @@ import SwiftUI
 import UIKit
 
 @MainActor
-struct PlayerOptionsSheet: View {
-    @ObservedObject var player: VLCPlayerController
+struct PlayerOptionsSheet<Engine: PlaybackEngine>: View {
+    @ObservedObject var player: Engine
     @ObservedObject var subtitleEngine: SubtitleEngine
     let subtitleUse: SubtitleUse
+    let profileID: UUID
+    let showsVolumeSlider: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var subtitleScale: Double
     @State private var subtitleVerticalPosition: Double
     @State private var subtitleColor: SubtitleTextColor
+    @State private var subtitleStyle: SubtitleStyle
     @State private var isSelectingSubtitle = false
     @State private var brightness = Double(UIScreen.main.brightness)
     @State private var savedForNextVideo = false
     @State private var subtitleQuery = ""
     @State private var downloadTask: Task<Void, Never>?
-    @State private var preferredLanguage = PlayerPreferences.load().preferredSubtitleLanguage
+    @State private var preferredLanguage: String
     @State private var selectionError: String?
     @State private var embeddedLanguageCodeByTrackID: [Int32: String]
 
@@ -25,10 +28,16 @@ struct PlayerOptionsSheet: View {
         0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0,
     ]
 
-    init(player: VLCPlayerController, subtitleEngine: SubtitleEngine, subtitleUse: SubtitleUse) {
+    init(player: Engine, subtitleEngine: SubtitleEngine, subtitleUse: SubtitleUse,
+         profileID: UUID, showsVolumeSlider: Bool) {
         self.player = player
         self.subtitleEngine = subtitleEngine
         self.subtitleUse = subtitleUse
+        self.profileID = profileID
+        self.showsVolumeSlider = showsVolumeSlider
+        let stored = PlayerPreferences.load(profileID: profileID)
+        _subtitleStyle = State(initialValue: stored.subtitleStyle)
+        _preferredLanguage = State(initialValue: stored.preferredSubtitleLanguage)
         _subtitleScale = State(initialValue: player.subtitleScale)
         _subtitleColor = State(initialValue: player.subtitleColor)
         _subtitleVerticalPosition = State(initialValue: player.subtitleVerticalPosition)
@@ -99,9 +108,18 @@ struct PlayerOptionsSheet: View {
                     .accessibilityLabel(HarborLocalization.text("Screen brightness"))
                     .onChange(of: brightness) { UIScreen.main.brightness = CGFloat($0) }
             }
-            VStack(alignment: .leading) {
-                Text(HarborLocalization.text("System volume"))
-                PlayerVolumeView().frame(height: Theme.touchTarget)
+            if showsVolumeSlider {
+                VStack(alignment: .leading) {
+                    Text(HarborLocalization.text("System volume"))
+                    PlayerVolumeView().frame(height: Theme.touchTarget)
+                }
+            }
+            if player.chapterIndex >= 0 {
+                Menu(HarborLocalization.text("Chapter %@", Int(player.chapterIndex) + 1)) {
+                    Button(HarborLocalization.text("Previous chapter")) { player.moveChapter(forward: false) }
+                        .disabled(player.chapterIndex == 0)
+                    Button(HarborLocalization.text("Next chapter")) { player.moveChapter(forward: true) }
+                }
             }
         }
     }
@@ -133,11 +151,12 @@ struct PlayerOptionsSheet: View {
             Picker(HarborLocalization.text("Preferred subtitle language"), selection: $preferredLanguage) {
                 Text(HarborLocalization.text("Default track selection")).tag("")
                 Text(SubtitleLanguages.displayName(for: "ar")).tag("ar")
+                Text(SubtitleLanguages.displayName(for: "en")).tag("en")
             }
             .onChange(of: preferredLanguage) { language in
-                var preferences = PlayerPreferences.load()
+                var preferences = PlayerPreferences.load(profileID: profileID)
                 preferences.preferredSubtitleLanguage = language
-                preferences.save()
+                preferences.save(profileID: profileID)
                 if !language.isEmpty, languageCodes.contains(language) {
                     selectPreferredSource(for: language)
                 }
@@ -267,31 +286,21 @@ struct PlayerOptionsSheet: View {
                 }
             }
 
-            VStack(spacing: 4) {
-                Text(HarborLocalization.text("Subtitle preview"))
-                    .font(.caption)
-                    .foregroundColor(Theme.textSecondary)
-                Text(HarborLocalization.text("This is a sample subtitle."))
-                    .font(.system(size: 17 * subtitleScale / 100))
-                    .foregroundColor(subtitleColor == .white ? .white : .yellow)
-                    .multilineTextAlignment(.center)
-                    .padding(10)
-            }
-            .frame(maxWidth: .infinity)
-            .background(.black, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+            SubtitleStyleControls(style: $subtitleStyle)
+            SubtitleStylePreview(scale: subtitleScale, position: subtitleVerticalPosition,
+                                 textColor: subtitleColor, style: subtitleStyle)
 
             Button(HarborLocalization.text("Apply subtitle appearance")) {
                 savedForNextVideo = false
-                player.saveSubtitleAppearance(scale: subtitleScale, verticalPosition: subtitleVerticalPosition, textColor: subtitleColor)
                 player.applySubtitleAppearance(
                     scale: subtitleScale,
                     verticalPosition: subtitleVerticalPosition,
-                    textColor: subtitleColor
+                    textColor: subtitleColor, style: subtitleStyle
                 )
             }
 
             Button(HarborLocalization.text("Save appearance for next video")) {
-                player.saveSubtitleAppearance(scale: subtitleScale, verticalPosition: subtitleVerticalPosition, textColor: subtitleColor)
+                player.saveSubtitleAppearance(scale: subtitleScale, verticalPosition: subtitleVerticalPosition, textColor: subtitleColor, style: subtitleStyle)
                 savedForNextVideo = true
             }
             if savedForNextVideo {
@@ -305,6 +314,7 @@ struct PlayerOptionsSheet: View {
                 subtitleVerticalPosition = PlayerPreferences.defaults.subtitlePosition
                 player.setSubtitleDelay(PlayerPreferences.defaults.subtitleDelay)
                 subtitleColor = PlayerPreferences.defaults.subtitleColor
+                subtitleStyle = .defaults
                 savedForNextVideo = false
             }
             Text(HarborLocalization.text("Applying text appearance reloads the stream at the current time. Delay changes apply immediately."))

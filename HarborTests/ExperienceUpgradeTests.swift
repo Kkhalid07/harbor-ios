@@ -35,6 +35,81 @@ final class ExperienceUpgradeTests: XCTestCase {
         XCTAssertEqual(read.preferredSubtitleLanguage, "")
     }
 
+    func testCustomizationRemainsIndependentAndKeepsLegacyPreferences() throws {
+        let suite = "HarborPlaybackTests.\(UUID().uuidString)"
+        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        let anime = UUID()
+        let cinema = UUID()
+        let legacy = HarborProfiles.scoped("harbor.playback.preferences", for: cinema)
+        storage.set(["rate": 1.5, "language": "ar", "scale": 120.0], forKey: legacy)
+
+        var customized = PlayerCustomization.defaults
+        customized.style = .modern
+        customized.orientation = .portrait
+        customized.buttons = [.forward, .play, .forward]
+        customized.hiddenButtons = [.back, .play]
+        customized.skipSeconds = 25
+        customized.save(for: cinema, storage: storage)
+        let read = PlayerCustomization.load(for: cinema, storage: storage)
+        XCTAssertEqual(read.buttons, [.forward, .play, .back])
+        XCTAssertEqual(read.visibleButtons, [.forward, .play])
+        XCTAssertEqual(read.orientation, .portrait)
+        XCTAssertEqual(read.skipSeconds, 25)
+        XCTAssertEqual(PlayerCustomization.load(for: anime, storage: storage), .defaults)
+
+        var playback = PlayerPreferences.load(from: storage, profileID: cinema)
+        XCTAssertEqual(playback.rate, 1.5)
+        XCTAssertEqual(playback.subtitleScale, 120)
+        XCTAssertEqual(playback.preferredSubtitleLanguage, "ar")
+        XCTAssertEqual(playback.subtitleStyle, .defaults)
+        playback.preferredSubtitleLanguage = "en"
+        playback.subtitleStyle.backgroundOpacity = 0.5
+        playback.subtitleStyle.background = .white
+        playback.subtitleStyle.outlineEnabled = false
+        playback.save(to: storage, profileID: cinema)
+        XCTAssertEqual(PlayerPreferences.load(from: storage, profileID: cinema), playback)
+        XCTAssertEqual(PlayerPreferences.load(from: storage, profileID: anime), .defaults)
+        XCTAssertTrue(playback.subtitleStyle.textRendererOptions.contains(":freetype-background-opacity=128"))
+        XCTAssertTrue(playback.subtitleStyle.textRendererOptions.contains(":freetype-outline-opacity=0"))
+    }
+
+    @MainActor
+    func testPlaybackOwnershipDoesNotLetASecondScreenStopActivePlayback() {
+        let activity = HarborPlaybackActivity.shared
+        let first = UUID()
+        let second = UUID()
+        defer { activity.end(owner: first); activity.end(owner: second) }
+
+        XCTAssertTrue(activity.begin(owner: first))
+        XCTAssertFalse(activity.begin(owner: second))
+        activity.end(owner: second)
+        XCTAssertTrue(activity.isPlaying)
+        activity.end(owner: first)
+        XCTAssertFalse(activity.isPlaying)
+        XCTAssertTrue(activity.begin(owner: second))
+    }
+
+    @MainActor
+    func testPlaybackDiagnosticsKeepBufferingAcrossEpisodeDiscovery() {
+        let diagnostics = PlaybackDiagnostics()
+        diagnostics.beginPlayback(engine: "Test engine", now: 100)
+        diagnostics.observe(state: .buffering, now: 100)
+        diagnostics.observe(state: .buffering, now: 101)
+        diagnostics.observe(state: .playing, now: 102)
+        let discovery = diagnostics.beginDiscovery()
+        diagnostics.discoveryTime("First playable source (ms)", milliseconds: 14, token: discovery)
+        diagnostics.observe(state: .buffering, now: 108)
+        diagnostics.observe(state: .paused, now: 109)
+        diagnostics.endPlayback(playerClosed: false, now: 112)
+
+        XCTAssertEqual(diagnostics.metrics["Session duration (ms)"], 12_000)
+        XCTAssertEqual(diagnostics.metrics["Buffering count (including startup)"], 2)
+        XCTAssertEqual(diagnostics.metrics["Total buffering (ms)"], 3_000)
+        XCTAssertTrue(diagnostics.report.contains("Engine: Test engine"))
+        XCTAssertTrue(diagnostics.report.contains("First playable source (ms): 14"))
+    }
+
     @MainActor
     func testReplacingSurfaceDoesNotDetachCurrentDrawable() {
         let player = VLCPlayerController.shared

@@ -12,15 +12,20 @@ final class HarborPlaybackActivity: ObservableObject {
 
     @Published private(set) var isPlaying = false
 
+    private var owner: UUID?
+
     private init() {}
 
-    func begin() {
-        guard !isPlaying else { return }
+    func begin(owner: UUID) -> Bool {
+        if let current = self.owner { return current == owner }
+        self.owner = owner
         isPlaying = true
+        return true
     }
 
-    func end() {
-        guard isPlaying else { return }
+    func end(owner: UUID) {
+        guard self.owner == owner else { return }
+        self.owner = nil
         isPlaying = false
     }
 }

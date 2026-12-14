@@ -22,12 +22,13 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
 }
 
 private enum SettingsPage: String, Hashable {
-    case stremio, player, subtitles, addons, metadata, content, debrid, library, storage, privacy, diagnostics, about
+    case stremio, player, playerCustomization, subtitles, addons, metadata, content, debrid, library, storage, privacy, diagnostics, about
 
     var label: (title: String, icon: String) {
         switch self {
         case .stremio: return ("Stremio account", "person.crop.circle")
         case .player: return ("Playback Options", "play.rectangle")
+        case .playerCustomization: return ("Player Customization", "slider.horizontal.3")
         case .subtitles: return ("Subtitles", "captions.bubble")
         case .addons: return ("Addons", "puzzlepiece.extension")
         case .metadata: return ("Metadata providers", "film.stack")
@@ -155,6 +156,7 @@ struct SettingsView: View {
         case .playback:
             SettingsList {
                 pageLink(.player)
+                pageLink(.playerCustomization)
                 pageLink(.debrid)
             }
         case .languages:
@@ -216,8 +218,9 @@ struct SettingsView: View {
     private func leafPage(_ page: SettingsPage) -> some View {
         switch page {
         case .stremio: AccountSettingsPage()
-        case .player: PlaybackPreferencesPage(subtitles: false)
-        case .subtitles: PlaybackPreferencesPage(subtitles: true)
+        case .player: PlaybackPreferencesPage(subtitles: false, profileID: profiles.activeID).id(profiles.activeID)
+        case .playerCustomization: PlayerCustomizationView(profileID: profiles.activeID).id(profiles.activeID)
+        case .subtitles: PlaybackPreferencesPage(subtitles: true, profileID: profiles.activeID).id(profiles.activeID)
         case .addons: AddonsView()
         case .metadata:
             if ProfileConfiguration.supports(profiles.active) {
@@ -388,30 +391,39 @@ private struct AccountSettingsPage: View {
 
 private struct PlaybackPreferencesPage: View {
     let subtitles: Bool
-    @State private var prefs = PlayerPreferences.load()
+    let profileID: UUID
+    @State private var prefs: PlayerPreferences
+
+    init(subtitles: Bool, profileID: UUID) {
+        self.subtitles = subtitles
+        self.profileID = profileID
+        _prefs = State(initialValue: PlayerPreferences.load(profileID: profileID))
+    }
 
     var body: some View {
         SettingsList {
             if subtitles {
-                Toggle(HarborLocalization.text("Prefer Arabic subtitles"), isOn: Binding(
-                    get: { prefs.preferredSubtitleLanguage == "ar" },
-                    set: { prefs.preferredSubtitleLanguage = $0 ? "ar" : "" }
-                ))
+                Picker(HarborLocalization.text("Preferred subtitle language"), selection: $prefs.preferredSubtitleLanguage) {
+                    Text(HarborLocalization.text("Default track selection")).tag("")
+                    Text(SubtitleLanguages.displayName(for: "ar")).tag("ar")
+                    Text(SubtitleLanguages.displayName(for: "en")).tag("en")
+                }
                 Picker(HarborLocalization.text("Subtitle color"), selection: $prefs.subtitleColor) {
                     ForEach(SubtitleTextColor.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 labeledSlider("Subtitle size", value: $prefs.subtitleScale, range: 50...200)
                 labeledSlider("Subtitle position", value: $prefs.subtitlePosition, range: 0...300)
                 labeledSlider("Subtitle delay", value: $prefs.subtitleDelay, range: -10...10)
-                Text(HarborLocalization.text("Subtitle preview"))
-                    .foregroundColor(prefs.subtitleColor == .yellow ? .yellow : .white)
-                    .font(.system(size: CGFloat(18 * prefs.subtitleScale / 100)))
+                SubtitleStyleControls(style: $prefs.subtitleStyle)
+                SubtitleStylePreview(scale: prefs.subtitleScale, position: prefs.subtitlePosition,
+                                     textColor: prefs.subtitleColor, style: prefs.subtitleStyle)
                 Button(HarborLocalization.text("Reset subtitle settings")) {
                     let defaults = PlayerPreferences.defaults
                     prefs.subtitleScale = defaults.subtitleScale
                     prefs.subtitlePosition = defaults.subtitlePosition
                     prefs.subtitleDelay = defaults.subtitleDelay
                     prefs.subtitleColor = defaults.subtitleColor
+                    prefs.subtitleStyle = defaults.subtitleStyle
                     prefs.preferredSubtitleLanguage = defaults.preferredSubtitleLanguage
                 }
             } else {
@@ -425,7 +437,7 @@ private struct PlaybackPreferencesPage: View {
                 }
             }
         }
-        .onChange(of: prefs) { $0.save() }
+        .onChange(of: prefs) { $0.save(profileID: profileID) }
     }
 
     private func labeledSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

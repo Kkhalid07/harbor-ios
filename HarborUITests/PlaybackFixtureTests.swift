@@ -65,6 +65,37 @@ final class PlaybackFixtureTests: XCTestCase {
         }
     }
 
+    func testLocalPlayerCanPauseSeekCloseAndReopen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborFixture", "player", "-HarborFixtureHeadlessAudio", "-harbor.language", "en"]
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        defer { app.terminate() }
+
+        let transport = app.buttons["harbor.player.transport.Play or pause"]
+        let isPlaying = NSPredicate(format: "exists == true AND label == %@", "Pause")
+        let isPaused = NSPredicate(format: "exists == true AND label == %@", "Play")
+        let ready = XCTNSPredicateExpectation(predicate: isPlaying, object: transport)
+        guard XCTWaiter.wait(for: [ready], timeout: 25) == .completed else { XCTFail("Playback did not start"); return }
+        transport.tap()
+        let paused = XCTNSPredicateExpectation(predicate: isPaused, object: transport)
+        XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 5), .completed)
+
+        let progress = app.sliders["harbor.player.position"]
+        guard progress.waitForExistence(timeout: 5) else { XCTFail("Progress slider missing"); return }
+        progress.adjust(toNormalizedSliderPosition: 0.5)
+        transport.tap()
+        let resumed = XCTNSPredicateExpectation(predicate: isPlaying, object: transport)
+        XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 5), .completed)
+
+        app.buttons["harbor.player.close"].tap()
+        let reopen = app.buttons["harbor.fixture.openPlayer"]
+        guard reopen.waitForExistence(timeout: 6) else { XCTFail("Player did not close"); return }
+        reopen.tap()
+        let reopened = XCTNSPredicateExpectation(predicate: isPlaying, object: transport)
+        XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 8), .completed)
+    }
+
     private func sampleGreenPatch(in screenshot: XCUIScreenshot) throws -> (rendered: Bool, pixel: [UInt8]) {
         let screenshotImage = screenshot.image
         let upright = screenshotImage.imageOrientation == .up ? screenshotImage :

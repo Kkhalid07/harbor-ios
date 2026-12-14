@@ -16,7 +16,7 @@ final class PlaybackAnalyticsSession {
     private var didComplete = false
     private var didStop = false
     private var startupMilliseconds: Int?
-    private var previousState: VLCPlayerController.PlayState = .idle
+    private var previousState: PlaybackState = .idle
     private var playingSince: Date?
     private var bufferingSince: Date?
     private var watchedSeconds: TimeInterval = 0
@@ -52,7 +52,7 @@ final class PlaybackAnalyticsSession {
     }
 
     func update(
-        state: VLCPlayerController.PlayState,
+        state: PlaybackState,
         currentTime: TimeInterval,
         duration: TimeInterval,
         now: Date = Date()
@@ -223,7 +223,7 @@ final class PlaybackAnalyticsSession {
     }
 }
 
-extension VLCPlayerController.PlayState {
+extension PlaybackState {
     var analyticsName: String {
         switch self {
         case .idle: return "idle"
