@@ -38,6 +38,25 @@ final class HarborLocalizationTests: XCTestCase {
         XCTAssertEqual(HarborLocalization.translation("Unlisted title", language: .arabic), "Unlisted title")
     }
 
+    func testPerformanceDiagnosticsAndAnimeStringsAreLocalized() {
+        XCTAssertEqual(
+            HarborLocalization.translation("Performance diagnostics", language: .arabic),
+            "تشخيص الأداء"
+        )
+        XCTAssertEqual(
+            HarborLocalization.translation("Low Power Mode", language: .arabic),
+            "وضع الطاقة المنخفضة"
+        )
+        XCTAssertEqual(
+            HarborLocalization.translation("Anime streaming services", language: .arabic),
+            "خدمات بث الأنمي"
+        )
+        XCTAssertEqual(
+            HarborLocalization.translation("Performance diagnostics", language: .english),
+            "Performance diagnostics"
+        )
+    }
+
     func testCatalogKeepsOriginalTitleAndFillsMissingDescription() throws {
         let decoder = JSONDecoder()
         let arabic = try decoder.decode(
