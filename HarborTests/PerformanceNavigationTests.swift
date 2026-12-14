@@ -86,6 +86,18 @@ final class PerformanceNavigationTests: XCTestCase {
 
     // MARK: - Anime home
 
+    func testAddonCatalogRequiresAnExplicitAnimeSignal() {
+        let animation = AddonCatalogDef(type: "movie", id: "animation", name: "Animation", extra: nil)
+        let dedicated = AddonCatalogDef(type: "series", id: "top-anime", name: "Popular", extra: nil)
+        let excluded = AddonCatalogDef(type: "series", id: "non-anime", name: nil, extra: nil)
+        let filter = AddonCatalogDef(type: "series", id: "popular", name: nil,
+                                     extra: [.init(name: "genre", isRequired: false, options: ["Animation", "Anime"])])
+        XCTAssertFalse(animation.declaresAnime)
+        XCTAssertTrue(dedicated.declaresAnime)
+        XCTAssertFalse(excluded.declaresAnime)
+        XCTAssertEqual(filter.animeGenreOption, "Anime")
+    }
+
     func testAnimeHomeUsesTheSameSectionOrderAsCinema() {
         let expected: [HomeView.HomeSection] = [
             .featured,
