@@ -81,8 +81,8 @@ struct HomeView: View {
                                 : HarborLocalization.text("Connect TMDB or sign in to pull your installed addon catalogs.")
                         )
                         .frame(minHeight: 320)
-                        if animeOnly && !tmdbSettings.hasAPIKey {
-                            TMDBKeyPrompt(compact: true)
+                        if animeOnly {
+                            AnimeSourceActions()
                                 .padding(.horizontal, horizontalPadding)
                         }
                     } else {
@@ -257,7 +257,8 @@ struct HomeView: View {
             var matches: [Meta] = []
             for meta in candidates {
                 guard !Task.isCancelled else { break }
-                guard meta.type == type, !animeOnly || isAnime(meta) || confirmed.contains(meta),
+                guard (animeOnly ? meta.matchesAnimeMediaType(type) : meta.type == type),
+                      !animeOnly || isAnime(meta) || confirmed.contains(meta),
                       !existing.contains(meta.id), seen.insert(meta.id).inserted else { continue }
                 matches.append(meta)
                 if matches.count == 12 { break }
@@ -331,9 +332,7 @@ struct HomeView: View {
     }
 
     nonisolated static func isAnime(_ meta: Meta) -> Bool {
-        meta.type.lowercased() == "anime" || (meta.genres ?? []).contains {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "anime"
-        }
+        AddonCatalogDef.isAnimeLabel(meta.type) || (meta.genres ?? []).contains(where: AddonCatalogDef.isAnimeLabel)
     }
 
     /// The home sections in render order. Both the cinema and anime profiles

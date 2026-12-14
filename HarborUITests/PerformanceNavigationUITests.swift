@@ -107,6 +107,24 @@ final class PerformanceNavigationUITests: XCTestCase {
         capture("Profile-Picker", app: app)
     }
 
+    func testPopulatedAnimeShowsTitlesInAllBrowsingTabs() {
+        for language in ["ar", "en"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-HarborUITestSignedIn", "-HarborUITestAnimeProfile",
+                                   "-HarborNavigationData", "-harbor.language", language]
+            app.launch()
+            XCTAssertTrue(app.staticTexts["Harbor Anime 1.1"].firstMatch.waitForExistence(timeout: 12))
+            capture("\(language)-Anime-Home-Populated", app: app)
+            for (tab, title) in [("discover", "Harbor Anime 1.1"),
+                                 ("movies", "Harbor Anime 1.1"), ("series", "Harbor Anime 2.1")] {
+                navigationButton(tab, app: app).tap()
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 6), tab)
+                capture("\(language)-Anime-\(tab)", app: app)
+            }
+            app.terminate()
+        }
+    }
+
     func testCinemaAndAnimeHomeRenderDistinctScreens() {
         let cinema = XCUIApplication()
         cinema.launchArguments = ["-HarborUITestSignedIn", "-harbor.language", "en"]

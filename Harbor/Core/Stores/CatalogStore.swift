@@ -115,7 +115,9 @@ final class CatalogStore: ObservableObject {
                 let name = cat.name ?? cat.id
                 let genre = animeOnly ? cat.animeGenreOption : nil
                 let identifiesAnime = cat.declaresAnime || genre != nil
-                let key = Self.normalizeName(name, type: cat.type) + (animeOnly && identifiesAnime ? "::anime" : "")
+                let key = animeOnly && identifiesAnime
+                    ? [addon.manifest.id, cat.type, cat.id].joined(separator: "::")
+                    : Self.normalizeName(name, type: cat.type)
                 guard !seenKeys.contains(key) else { continue }
                 seenKeys.insert(key)
 

@@ -16,6 +16,18 @@ struct Meta: Codable, Identifiable, Hashable, Sendable {
     let network: String?
     let videos: [MetaVideo]?
 
+    /// A presentation grouping only. Addons still receive the original type and ID.
+    func matchesAnimeMediaType(_ mediaType: String) -> Bool {
+        let originalType = type.lowercased()
+        if originalType == mediaType { return true }
+        guard originalType == "anime" else { return false }
+        let episodic = videos?.contains { $0.season != nil || $0.episode != nil } == true
+        // Without an explicit film label or episodic metadata, keep the title in Discover.
+        if episodic { return mediaType == "series" }
+        let labels = (genres ?? []).map { $0.lowercased() }
+        return mediaType == "movie" && (labels.contains("movie") || labels.contains("film"))
+    }
+
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
         hasher.combine(type)

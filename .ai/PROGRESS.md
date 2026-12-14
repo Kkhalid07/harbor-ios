@@ -1,3 +1,9 @@
+## Preserve compatible anime catalog sources across browsing tabs
+
+أُصلح تصادم أسماء كتالوجات إضافات مختلفة، وقُبلت أسماء الأنمي الصريحة بلغات متعددة. الاكتشاف يعرض بيانات الكتالوج المخبأة مع TMDB ويبحث فيها، وتبويبا النوع يفرّقان بين العرض ومعرّف المصدر. أضيف دخول واضح إلى إدارة الإضافات ومزود البيانات عند الفراغ، مع سيناريو صور وبيانات أنمي.
+
+الملفات: Harbor/App/RootView.swift, Harbor/Core/Models/Addon.swift, Harbor/Core/Models/Meta.swift, Harbor/Core/Stores/CatalogStore.swift, Harbor/Resources/ar.lproj/Localizable.strings, Harbor/Resources/en.lproj/Localizable.strings, Harbor/Views/Home/HomeView.swift, Harbor/Views/Search/HarborMediaBrowser.swift, Harbor/Views/Search/ProfileCatalogView.swift, HarborUITests/PerformanceNavigationUITests.swift
+
 ## Move catalog projection off the tab navigation path
 
 وجدنا فرز المكتبة والتوصيات وتصنيف المتصفح داخل body، واشتراك حاوية التنقل في تغييرات الكتالوج. فُصل النموذج عن إشعارات الحاوية وانتقل الإسقاط إلى المهام القابلة للإلغاء. قياس اختيار التبويب منفصل عن تخطيط الواجهة، والاختبار يقارن 10×24 عنصرًا متساويًا للأنمي والسينما مع بيانات فارغة.

@@ -41,12 +41,15 @@ struct HarborMediaBrowser: View {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let worker = Task.detached(priority: .userInitiated) {
             let rails = catalog.filter { rail in
-                rail.metas.contains { $0.type == type && (!anime || rail.identifiesAnime || HomeView.isAnime($0)) }
+                                rail.metas.contains { meta in
+                    anime ? (rail.identifiesAnime || HomeView.isAnime(meta)) && meta.matchesAnimeMediaType(type)
+                          : meta.type == type
+                }
             }
             var ids = Set<String>()
             var results: [MetaNavigation] = []
             func append(_ meta: Meta, from base: String?) {
-                guard meta.type == type, (needle.isEmpty || meta.name.localizedCaseInsensitiveContains(needle)),
+                guard (anime ? meta.matchesAnimeMediaType(type) : meta.type == type), (needle.isEmpty || meta.name.localizedCaseInsensitiveContains(needle)),
                       ids.insert(meta.id).inserted else { return }
                 results.append(MetaNavigation(meta: meta, base: base, source: .home))
             }
@@ -105,6 +108,7 @@ struct HarborMediaBrowser: View {
                             ProgressView().frame(maxWidth: .infinity, minHeight: 180)
                         } else {
                             ContentUnavailableCompat(icon: "film", title: HarborLocalization.text("No results"), message: "")
+                            if animeOnly && query.isEmpty { AnimeSourceActions() }
                         }
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 108, maximum: 164), spacing: 12)], spacing: 18) {

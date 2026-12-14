@@ -1,3 +1,7 @@
+## Preserve compatible anime catalog sources across browsing tabs
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Move catalog projection off the tab navigation path
 
 اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.

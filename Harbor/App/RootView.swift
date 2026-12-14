@@ -208,11 +208,15 @@ private struct HarborTabs: View {
                 ProfileCatalogView(kinds: kinds, mode: .browse)
             }
         case .discover:
-            if kinds == [.cinema] { SearchView() } else { ProfileCatalogView(kinds: kinds, mode: .search) }
+                        if kinds == [.cinema] { SearchView() }
+            else if kinds == [.anime] { AnimeCatalogTab(catalog: catalog, mode: .search) }
+            else { ProfileCatalogView(kinds: kinds, mode: .search) }
         case .movies: HarborMediaBrowser(catalog: catalog, kind: .movie, animeOnly: kinds == [.anime])
         case .series: HarborMediaBrowser(catalog: catalog, kind: .series, animeOnly: kinds == [.anime])
         case .library:
-            if kinds == [.cinema] { LibraryView() } else { ProfileCatalogView(kinds: kinds, mode: .library) }
+                        if kinds == [.cinema] { LibraryView() }
+            else if kinds == [.anime] { AnimeCatalogTab(catalog: catalog, mode: .library) }
+            else { ProfileCatalogView(kinds: kinds, mode: .library) }
         case .settings:
             SettingsView(backControl: AnyView(
                 Button { select(.home) } label: {

@@ -1,11 +1,44 @@
 import SwiftUI
 import UIKit
 
+struct AnimeSourceActions: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NavigationLink {
+                AddonsView()
+            } label: {
+                Label(HarborLocalization.text("Add or import anime addons"), systemImage: "puzzlepiece.extension")
+            }
+            NavigationLink {
+                TMDBSetupView()
+            } label: {
+                Label(HarborLocalization.text("Metadata providers"), systemImage: "film")
+            }
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+struct AnimeCatalogTab: View {
+    @ObservedObject var catalog: HomeViewModel
+    let mode: ProfileCatalogView.Mode
+    @Environment(\.harborTabActive) private var active
+
+    var body: some View {
+        ProfileCatalogView(kinds: [.anime], mode: mode, animeRails: catalog.rails)
+            .task(id: active) {
+                guard active, mode != .library else { return }
+                await catalog.loadIfNeeded()
+            }
+    }
+}
+
 struct ProfileCatalogView: View {
     enum Mode { case browse, search, library }
 
     let kinds: Set<HarborContentKind>
     let mode: Mode
+    var animeRails: [Rail] = []
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var library = LibraryStore.shared
     @State private var query = ""
@@ -44,6 +77,7 @@ struct ProfileCatalogView: View {
                     : entries + animeFallback
                 if displayed.isEmpty && !loading {
                     Text(HarborLocalization.text("No catalogs"))
+                    if kinds == [.anime], mode != .library, query.isEmpty { AnimeSourceActions() }
                 }
                 ForEach(displayed) { entry in
                     NavigationLink(value: entry) {
@@ -73,10 +107,6 @@ struct ProfileCatalogView: View {
             }
             .task(id: [String(active), query]) {
                 guard active else { return }
-                if mode != .library {
-                    HarborSearchField(prompt: HarborLocalization.text("Search"), text: $query)
-                        .listRowBackground(Color.clear)
-                }
                 if mode == .browse { PerformanceDiagnostics.shared.markHomeVisible() }
                 await load()
             }
@@ -102,15 +132,22 @@ struct ProfileCatalogView: View {
     private var animeFallback: [Entry] {
         guard kinds.contains(.anime) else { return [] }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existing = Set(entries.map { $0.meta.id })
-        return tmdb.animeTitles.filter {
-            !existing.contains($0.id) && (term.isEmpty || $0.name.localizedCaseInsensitiveContains(term))
-        }.map { Entry(meta: $0, base: nil) }
+        var existing = Set(entries.map { $0.meta.type + "|" + $0.meta.id })
+        let cached = animeRails.flatMap { rail in
+            rail.metas.filter { rail.identifiesAnime || HomeView.isAnime($0) }.map { Entry(meta: $0, base: rail.base) }
+        }
+        return (cached + tmdb.animeTitles.map { Entry(meta: $0, base: nil) }).filter {
+            (term.isEmpty || $0.meta.name.localizedCaseInsensitiveContains(term))
+                && existing.insert($0.meta.type + "|" + $0.meta.id).inserted
+        }
     }
 
     private func admits(_ meta: Meta) -> Bool {
         if kinds.contains(.anime), tmdb.animeTitles.contains(meta) { return true }
         if acceptsType(meta.type) { return true }
+        if kinds.contains(.anime), animeRails.contains(where: { rail in
+            rail.identifiesAnime && rail.metas.contains(meta)
+        }) { return true }
         return kinds.contains(.anime) && meta.genres?.contains(where: { $0.lowercased() == "anime" }) == true
     }
 
@@ -136,13 +173,19 @@ struct ProfileCatalogView: View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !term.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000) }
         guard !Task.isCancelled else { return }
+        #if DEBUG
+        if HarborFixture.usesNavigationData { return }
+        #endif
+        if kinds == [.anime], term.isEmpty { return }
         let addons = await CatalogStore.shared.gatherAddons(authKey: auth.authKey)
         var result: [Entry] = []
         var seen = Set<String>()
         for addon in addons {
             for catalog in addon.manifest.catalogs ?? [] {
                 guard !Task.isCancelled, auth.generation == generation else { return }
-                let animeCatalog = kinds.contains(.anime) && ["movie", "series"].contains(catalog.type)
+                let animeCatalog = kinds.contains(.anime)
+                    && (catalog.declaresAnime || catalog.animeGenreOption != nil
+                        || ["movie", "series"].contains(catalog.type.lowercased()))
                 guard acceptsType(catalog.type) || animeCatalog else { continue }
                 let extras = catalog.extra ?? []
                 if !term.isEmpty && !extras.contains(where: { $0.name == "search" }) { continue }

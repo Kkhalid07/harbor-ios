@@ -78,17 +78,17 @@ struct AddonCatalogDef: Codable, Equatable {
     let extra: [AddonCatalogExtra]?
 
     var animeGenreOption: String? {
-        extra?.first { $0.name == "genre" }?.options?.first {
-            ["anime", "أنمي", "انمي"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        }
+        extra?.first { $0.name == "genre" }?.options?.first(Self.isAnimeLabel)
     }
 
     var declaresAnime: Bool {
-        if type.lowercased() == "anime" { return true }
-        return [id, name ?? ""].contains { value in
-            let words = value.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
-            return words.contains("anime") && !words.contains("non") && !words.contains("not")
-        }
+        [type, id, name ?? ""].contains(where: Self.isAnimeLabel)
+    }
+
+    static func isAnimeLabel(_ value: String) -> Bool {
+        let words = value.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
+        return !words.contains("non") && !words.contains("not")
+            && words.contains { ["anime", "أنمي", "انمي", "أنيمي", "アニメ"].contains($0) }
     }
 }
 
