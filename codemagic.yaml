@@ -1,0 +1,107 @@
+workflows:
+  harbor-fast-build:
+    name: Harbor Fast Build
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment: &harbor-environment
+      xcode: "26.3"
+    scripts:
+      - &verify-toolchain
+        name: Verify toolchain and source revision
+        script: |
+          set -eo pipefail
+          host_arch="$(uname -m)"
+          version="$(xcodebuild -version)"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          simulator_sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          printf 'Host architecture: %s\nmacOS: %s\n%s\n' "$host_arch" "$(sw_vers -productVersion)" "$version"
+          xcrun swift --version
+          printf 'iPhoneOS SDK: %s\niOS Simulator SDK: %s\nGit commit: %s\n' \
+            "$sdk" "$simulator_sdk" "$(git rev-parse HEAD)"
+          if [[ "$host_arch" != arm64 || "$version" != $'Xcode 26.3\n'* || "$sdk" != 26.* || "$simulator_sdk" != 26.* ]]; then
+            echo "Expected an ARM64 Codemagic runner with Xcode 26.3 and iOS 26 SDKs" >&2
+            exit 1
+          fi
+          printf 'HARBOR_SIMULATOR_SDK=%s\n' "$simulator_sdk" >> "$CM_ENV"
+
+      - &install-xcodegen
+        name: Install XcodeGen
+        script: bash .github/scripts/ios-ci.sh install-xcodegen
+
+      - &generate-project
+        name: Generate Xcode project
+        script: bash .github/scripts/ios-ci.sh generate-project
+
+      - &stamp-commit
+        name: Stamp build commit
+        script: bash .github/scripts/ios-ci.sh stamp-commit
+
+      - &install-pods
+        name: Install CocoaPods dependencies
+        script: bash .github/scripts/ios-ci.sh install-pods
+
+      - &resolve-packages
+        name: Resolve Swift packages
+        script: bash .github/scripts/ios-ci.sh resolve-packages
+
+      - &archive
+        name: Archive Harbor (unsigned)
+        script: bash .github/scripts/ios-ci.sh archive
+
+      - &package
+        name: Package unsigned ARM64 IPA
+        script: bash .github/scripts/ios-ci.sh package
+
+      - &size-report
+        name: App size report
+        script: bash .github/scripts/ios-ci.sh size-report
+    artifacts:
+      - build/Harbor-unsigned.ipa
+      - build/size-report.txt
+
+  harbor-full-build:
+    name: Harbor Full Build
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment: *harbor-environment
+    scripts:
+      - *verify-toolchain
+
+      - name: Select compatible iPhone and iPad simulators
+        script: |
+          set -o pipefail
+          xcrun simctl list devices available -j \
+            | GITHUB_ENV="$CM_ENV" TEST_FILTER="" python3 .github/scripts/select-ios-simulators.py
+
+      - *install-xcodegen
+      - *generate-project
+      - *stamp-commit
+      - *install-pods
+      - *resolve-packages
+
+      - name: Prepare playback test media
+        script: bash .github/scripts/ios-ci.sh prepare-playback
+
+      - name: Run unit and UI tests and export screenshots
+        script: |
+          set -eo pipefail
+          export TEST_FILTER=""
+          trap 'status=$?; if [ "$status" -ne 0 ]; then bash .github/scripts/ios-ci.sh export-screenshots || true; fi' EXIT
+          bash .github/scripts/ios-ci.sh test-iphone
+          bash .github/scripts/ios-ci.sh test-ipad
+          bash .github/scripts/ios-ci.sh test-legacy
+          trap - EXIT
+          bash .github/scripts/ios-ci.sh export-screenshots
+
+      - *archive
+      - *package
+      - *size-report
+    artifacts:
+      - build/Harbor-unsigned.ipa
+      - build/size-report.txt
+      - build/*.xcresult
+      - build/design-screenshots
+      - build/playback-screenshots
+      - build/HarborTests.log
+      - build/playback-server.log
+      - build/playback-engine.log

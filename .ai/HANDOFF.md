@@ -1,3 +1,7 @@
+## Codemagic manual backup build
+
+Continue on feature/performance-settings-overhaul. Use the Git commit titled Add manual Codemagic backup builds as the handoff point. The user can add Kkhalid07/harbor-ios in a personal Codemagic account, scan this branch, and manually choose Harbor Fast Build or Harbor Full Build. Confirm the first actual IPA and Full test results from Codemagic after the user starts them. No external build URL is available for this change.
+
 ## تنويع Build Runner للبناء اليدوي
 
 عند ازدحام macos-15 اختَر macos-15-intel يدويًا من فرع feature/performance-settings-overhaul. شغّل Full عند الحاجة للاختبارات. لا تناوب تلقائي قبل تخصيص الخادم.

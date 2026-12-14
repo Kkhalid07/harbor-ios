@@ -1,3 +1,7 @@
+## Codemagic manual backup build
+
+The repeated GitHub hosted-runner acquisition failure occurs before any repository step executes. The separate Codemagic workflow now shares its XcodeGen, dependency, simulator-test, unsigned archive, IPA packaging, and size-report commands with Build IPA through .github/scripts/ios-ci.sh. Added codemagic.yaml and docs/CODEMAGIC_BUILD.md. Application code and the release workflow are unchanged.
+
 ## تنويع Build Runner للبناء اليدوي
 
 يوسّع ios.yml قائمة Build Runner إلى macos-15 وmacos-15-intel وmacos-26 وmacos-26-intel. يحدد الخادم الأدوات والمحاكيات والـ SDK، وتتحقق الأرشفة من arm64. وثقت الخيارات في docs/BUILD_IPA.md.

@@ -1,3 +1,7 @@
+## Codemagic manual backup build
+
+Pin Xcode 26.3 on Mac mini M2, with a verified iOS 26 SDK at build time. Keep Codemagic manual by omitting triggering. Use the original unsigned archive path without a paid signing requirement. Validate ARM64, bundle ID, minimum iOS version, and both localizations before packaging. Codemagic starts without the optional Firebase analytics plist. Keep the older simulator test conditional on an installed pre-iOS 26 runtime.
+
 ## تنويع Build Runner للبناء اليدوي
 
 استبعاد xcode-27 لأن الصورة المنشورة تحتوي Xcode وSDK 27 فقط. يُستخدم UID لمحاكيات iPhone وiPad المتاحة بدل اسم iPhone 16 Pro الثابت. لا Larger Runners وتبقى إعدادات التخزين المؤقت والتوقيع.

@@ -111,12 +111,7 @@ jobs:
       - name: Restore Firebase configuration (optional)
         env:
           FIREBASE_PLIST_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
-        run: |
-          if [ -n "${FIREBASE_PLIST_BASE64}" ]; then
-            printf '%s' "${FIREBASE_PLIST_BASE64}" | base64 --decode > Harbor/GoogleService-Info.plist
-          else
-            echo "Firebase configuration not supplied; Harbor analytics will remain disabled"
-          fi
+        run: bash .github/scripts/ios-ci.sh restore-firebase
 
       - name: Cache XcodeGen
         id: xcodegen-cache
@@ -126,18 +121,7 @@ jobs:
           key: xcodegen-2.49.0-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install XcodeGen
-        run: |
-          tool="$HOME/.cache/harbor/xcodegen-2.49.0"
-          if [ ! -x "$tool/xcodegen/bin/xcodegen" ]; then
-            mkdir -p "$tool"
-            archive="$RUNNER_TEMP/xcodegen-2.49.0.zip"
-            curl --fail --silent --show-error --location --retry 3 \
-              --output "$archive" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
-            printf '%s  %s\n' 'ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53' "$archive" | shasum -a 256 -c -
-            unzip -qo "$archive" -d "$tool"
-          fi
-          "$tool/xcodegen/bin/xcodegen" --version
-          echo "$tool/xcodegen/bin" >> "$GITHUB_PATH"
+        run: bash .github/scripts/ios-ci.sh install-xcodegen
 
       - name: Save XcodeGen cache
         if: steps.xcodegen-cache.outputs.cache-hit != 'true'
@@ -147,13 +131,11 @@ jobs:
           key: ${{ steps.xcodegen-cache.outputs.cache-primary-key }}
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: bash .github/scripts/ios-ci.sh generate-project
+
 
       - name: Stamp build commit
-        run: |
-          COMMIT="$(git rev-parse --short HEAD)"
-          sed -i '' "s/static let gitCommit = \"unknown\"/static let gitCommit = \"${COMMIT}\"/" Harbor/Core/Support/HarborBuildInfo.swift
-          grep -n "gitCommit" Harbor/Core/Support/HarborBuildInfo.swift
+        run: bash .github/scripts/ios-ci.sh stamp-commit
 
       - name: Identify dependency cache environment
         id: dependency-environment
@@ -179,12 +161,7 @@ jobs:
           key: swift-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-environment.outputs.xcode }}-${{ hashFiles('project.yml') }}
 
       - name: Install CocoaPods dependencies
-        run: |
-          if [ -f Podfile.lock ]; then
-            pod install
-          else
-            pod install --repo-update
-          fi
+        run: bash .github/scripts/ios-ci.sh install-pods
 
       - name: Save CocoaPods downloads
         if: steps.cocoapods-cache.outputs.cache-hit != 'true'
@@ -196,20 +173,7 @@ jobs:
           key: ${{ steps.cocoapods-cache.outputs.cache-primary-key }}
 
       - name: Resolve Swift packages
-        run: |
-          set -o pipefail
-          log="$RUNNER_TEMP/harbor-swift-packages.log"
-          for attempt in 1 2 3; do
-            if xcodebuild -resolvePackageDependencies -workspace Harbor.xcworkspace -scheme Harbor \
-                -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'could not resolve host|connection reset|timed out|HTTP (429|5[0-9]{2})|remote end hung up' "$log"; then
-              exit 1
-            fi
-            echo "Retrying after a temporary dependency network error (attempt $attempt)"
-            sleep "$((attempt * 15))"
-          done
+        run: bash .github/scripts/ios-ci.sh resolve-packages
 
       - name: Save Firebase and Swift packages
         if: steps.swift-packages-cache.outputs.cache-hit != 'true'
@@ -220,114 +184,21 @@ jobs:
 
       - name: Prepare playback test media
         if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
-        run: |
-          # Regenerate with .github/scripts/playback-fixtures.sh.
-          printf '%s  %s\n' '2625a6e0bf9b03cb90767c3c4e2e04084a100b48b62e81263214312eec4159aa' '.github/fixtures/harbor-playback.zip' | shasum -a 256 -c -
-          mkdir -p build/playback-media
-          unzip -qo .github/fixtures/harbor-playback.zip -d build/playback-media
+        run: bash .github/scripts/ios-ci.sh prepare-playback
 
       - name: Run tests
         if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
         env:
           TEST_FILTER: ${{ inputs.test_filter }}
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 .github/scripts/playback-server.py build/playback-media > build/playback-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-
-          for endpoint in \
-            'http://127.0.0.1:18765/test-addon/stream/movie/mp4.json?token=a%2Fb%3D&mode=x%26y' \
-            'http://127.0.0.1:18765/test-addon/stream/movie/mkv.json?token=a%2Fb%3D&mode=x%26y' \
-            'http://127.0.0.1:18765/test-addon/stream/movie/hls.json?token=a%2Fb%3D&mode=x%26y' \
-            'http://127.0.0.1:18765/test-addon/stream/movie/dash.json?token=a%2Fb%3D&mode=x%26y' \
-            'http://127.0.0.1:18765/hls/index.m3u8' \
-            'http://127.0.0.1:18765/dash/index.mpd'
-          do
-            curl --silent --show-error --fail --location --retry 5 --retry-connrefused --retry-delay 1 \
-              "$endpoint" >/dev/null
-          done
-          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/direct.mp4')" = "206"
-          test "$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' --range 0-63 'http://127.0.0.1:18765/redirect?token=a%2Fb%3D&mode=x%26y')" = "206"
-          echo "Playback fixture server verified for all routes (including HTTP 206 Range & redirect)"
-
-          only_testing_args=()
-          read -r -a test_targets <<< "$TEST_FILTER"
-          for target in "${test_targets[@]}"; do
-            only_testing_args+=("-only-testing:${target}")
-          done
-
-          status=0
-          if ! xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
-            -scheme Harbor \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$IPHONE_SIMULATOR_UDID" \
-            -resultBundlePath build/HarborTests.xcresult \
-            ${only_testing_args[@]+"${only_testing_args[@]}"} \
-            test \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/HarborTests.log; then
-            status=1
-          fi
-
-          # Collect sanitized Harbor playback engine logs from the simulator if available.
-          SIM_UDID="$IPHONE_SIMULATOR_UDID"
-          if [ -n "$SIM_UDID" ]; then
-            xcrun simctl spawn "$SIM_UDID" log show --style compact --last 30m \
-              --predicate 'subsystem == "site.harbor.ios"' 2>/dev/null \
-              | sed -E 's/(token|auth|key|sig|Authorization|authKey)=[^&[:space:]]+/\1=[REDACTED]/Ig; s/Bearer [^[:space:]]+/Bearer [REDACTED]/Ig' \
-              > build/playback-engine.log || true
-          fi
-          grep -E 'HarborPlaybackTest:|MobileVLCKit|playback' build/HarborTests.log \
-            | sed -E 's/(token|auth|key|sig|Authorization|authKey)=[^&[:space:]]+/\1=[REDACTED]/Ig; s/Bearer [^[:space:]]+/Bearer [REDACTED]/Ig' \
-            >> build/playback-engine.log || true
-
-          if [ "$status" -ne 0 ]; then
-            while IFS= read -r issue; do
-              echo "::error::${issue//%/%25}"
-            done < <(grep -E 'error:|failed \(' build/HarborTests.log | head -30 || true)
-            exit "$status"
-          fi
+        run: bash .github/scripts/ios-ci.sh test-iphone
 
       - name: Run iPad design smoke test
         if: (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast') && inputs.test_filter == ''
-        run: |
-          set -o pipefail
-          IPAD_UDID="$IPAD_SIMULATOR_UDID"
-          if [ -z "${IPAD_UDID}" ]; then
-            echo "No available iPad simulator was found"
-            exit 1
-          fi
-          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
-            -scheme Harbor \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=${IPAD_UDID}" \
-            -resultBundlePath build/HarborIPadTests.xcresult \
-            -only-testing:HarborUITests/LaunchSmokeTests/testSignedInDesignNavigationShowsPrimaryScreens \
-            test \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+        run: bash .github/scripts/ios-ci.sh test-ipad
 
       - name: Capture fallback navigation when a pre-iOS 26 simulator is available
         if: (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast') && inputs.test_filter == ''
-        run: |
-          legacy="$(xcrun simctl list devices available -j | python3 -c '
-          import json,sys
-          devices = json.load(sys.stdin)["devices"]
-          legacy = [(int(key.split("iOS-")[-1].split("-")[0]), device["udid"])
-                    for key, entries in devices.items() if ".iOS-" in key
-                    for device in entries if device["name"].startswith("iPhone")
-                    and 16 <= int(key.split("iOS-")[-1].split("-")[0]) < 26]
-          print(max(legacy)[1] if legacy else "")
-          ')"
-          if [ -z "$legacy" ]; then
-            echo "No compatible pre-iOS 26 iPhone simulator installed"
-          else
-            xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace -scheme Harbor -configuration Debug \
-              -destination "platform=iOS Simulator,id=$legacy" \
-              -resultBundlePath build/HarborLegacyTests.xcresult \
-              -only-testing:HarborUITests/ExperienceGalleryTests/testLegacyNavigationGallery \
-              test CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          fi
+        run: bash .github/scripts/ios-ci.sh test-legacy
 
       - name: Upload test results and design screenshots
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
@@ -340,36 +211,7 @@ jobs:
 
       - name: Export UI screenshots
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
-        run: |
-          if [ -d build/HarborTests.xcresult ]; then
-            mkdir -p build/design-screenshots build/playback-screenshots
-            xcrun xcresulttool export attachments \
-              --path build/HarborTests.xcresult \
-              --output-path build/design-screenshots
-            python3 -c '
-          import json, os, shutil
-          root = "build/design-screenshots"
-          dest = "build/playback-screenshots"
-          manifest = os.path.join(root, "manifest.json")
-          if os.path.exists(manifest):
-              with open(manifest) as f:
-                  entries = json.load(f)
-              for item in entries:
-                  for att in item.get("attachments", []):
-                      human = att.get("suggestedHumanReadableName", "")
-                      exported = att.get("exportedFileName", "")
-                      src = os.path.join(root, exported)
-                      if human.startswith("Playback-") and os.path.isfile(src):
-                          shutil.copy2(src, os.path.join(dest, exported))
-          '
-          fi
-
-          if [ -d build/HarborLegacyTests.xcresult ]; then
-            mkdir -p build/design-screenshots/legacy
-            xcrun xcresulttool export attachments \
-              --path build/HarborLegacyTests.xcresult \
-              --output-path build/design-screenshots/legacy
-          fi
+        run: bash .github/scripts/ios-ci.sh export-screenshots
 
       - name: Upload UI screenshots
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast')
@@ -394,35 +236,10 @@ jobs:
           retention-days: 14
 
       - name: Archive (unsigned)
-        run: |
-          set -o pipefail
-          xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
-            -scheme Harbor \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/Harbor.xcarchive \
-            archive \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+        run: bash .github/scripts/ios-ci.sh archive
 
       - name: Package unsigned IPA
-        run: |
-          APP="build/Harbor.xcarchive/Products/Applications/Harbor.app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")" = "16.0"
-          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
-          archs="$(xcrun lipo -archs "$APP/$executable")"
-          if [[ "$archs" != arm64 ]]; then
-            echo "::error::Expected arm64 iPhone executable, found $archs"
-            exit 1
-          fi
-          echo "IPA executable architecture: $archs"
-          for language in ar en; do
-            test -s "$APP/$language.lproj/Localizable.strings"
-            plutil -lint "$APP/$language.lproj/Localizable.strings"
-          done
-          mkdir -p build/Payload
-          cp -R "build/Harbor.xcarchive/Products/Applications/Harbor.app" build/Payload/
-          cd build
-          zip -qry Harbor-unsigned.ipa Payload
+        run: bash .github/scripts/ios-ci.sh package
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -432,10 +249,7 @@ jobs:
           if-no-files-found: error
 
       - name: App size report
-        run: |
-          bash scripts/app-size-report.sh \
-            "build/Harbor.xcarchive/Products/Applications/Harbor.app" \
-            "build/Harbor-unsigned.ipa"
+        run: bash .github/scripts/ios-ci.sh size-report
 
       - name: Upload app size report
         uses: actions/upload-artifact@v4

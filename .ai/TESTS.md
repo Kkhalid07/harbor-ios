@@ -1,3 +1,7 @@
+## Codemagic manual backup build
+
+Passed local validation against the official Codemagic JSON schema, actionlint 1.7.12 for ios.yml and release.yml, Bash syntax for shared and Codemagic scripts, YAML parity for the GitHub workflow after replacing inline bodies with shared calls, and static Fast/Full ordering and manual-trigger checks. The simulator selector chose a supported iPhone and iPad and ignored a fixture runtime above the SDK. The playback ZIP SHA-256 and archive entries passed. Xcode builds, XCTest, artifact generation and device installation remain unverified.
+
 ## تنويع Build Runner للبناء اليدوي
 
 اجتاز actionlint 1.7.12 سيرَي العمل، وBash فحص صياغة 16 خطوة، ونجحت 5 حالات Python لاختيار المحاكي و6 حالات Bash بمحاكاة أدوات الخادم. git diff --check ناجح. لم يُجر بناء Xcode أو تشغيل GitHub Actions.

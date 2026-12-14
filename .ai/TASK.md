@@ -1,3 +1,7 @@
+## Codemagic manual backup build
+
+Complete the Codemagic backup workflow on feature/performance-settings-overhaul. Keep GitHub Actions runner choices and trigger rules. Use M2, Xcode 26.3, and manual Fast/Full modes. The user starts external builds. Phase 4 of the Profile Experience System remains outside this task.
+
 ## تنويع Build Runner للبناء اليدوي
 
 أضف اختيارًا يدويًا للخادم مع الحفاظ على macos-15 الافتراضي وXcode 26 وiOS 16 ومساري Full وFast. لا تشغيل لأي Workflow ولا عمل على المرحلة الرابعة.
