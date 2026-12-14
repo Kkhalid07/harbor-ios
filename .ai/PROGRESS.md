@@ -1,3 +1,7 @@
+## الرفع بعد إكمال المراحل على الفرع التجريبي
+
+راجعنا الالتزامات 8ccea75 و473e855 وa8b1686 و629a2cb و2ce8157 و203b200 وe313bdc الخاصة بالمراحل الثلاث من Harbor Profile Experience System. خط أساس origin قبل الرفع fa03333. تشمل الدفعة التزام تعليمات الرفع الدائمة أيضًا.
+
 ## واجهات الإعداد السريع وإدارة تجربة الملف
 
 يفتح HarborProfilesSheet المعالج بعد حفظ ملف مدعوم جديد. ProfileQuickSetupView وProfileExperienceSettings تعيدان استخدام ProfileProviderCards. تظهر Cinemeta وTMDB للسينما وTMDB للأنمي. إدارة الاعتمادات تعرض أسماء الملفات فقط وتطلب التأكيد للحذف.
