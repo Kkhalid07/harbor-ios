@@ -6,6 +6,7 @@ struct AddonsView: View {
     @State private var newAddonURL = ""
     @ObservedObject private var profiles = HarborProfiles.shared
     @State private var exchangeOpen = false
+    @State private var importFailed = false
 
     var body: some View {
         List {
@@ -40,16 +41,13 @@ struct AddonsView: View {
                         .font(.subheadline)
                 } else {
                     ForEach(manager.cloudAddons) { addon in
-                        addonRow(addon)
-                            .swipeActions(edge: .leading) {
-                                let disabled = manager.disabledIDs.contains(addon.id)
-                                Button {
-                                    manager.setEnabled(disabled, for: addon)
-                                } label: {
-                                    Image(systemName: disabled ? "checkmark.circle" : "pause.circle")
-                                }
-                                .accessibilityLabel(HarborLocalization.text(disabled ? "Enable addon" : "Disable addon"))
-                            }
+                        VStack(alignment: .leading, spacing: 8) {
+                            addonRow(addon)
+                            Toggle(HarborLocalization.text("Enable addon"), isOn: Binding(
+                                get: { !manager.disabledIDs.contains(addon.id) },
+                                set: { manager.setEnabled($0, for: addon) }
+                            ))
+                        }
                     }
                     .onMove { offsets, destination in
                         var reordered = manager.cloudAddons
@@ -64,6 +62,16 @@ struct AddonsView: View {
                 .sheet(isPresented: $exchangeOpen) {
                     AddonExchangeView(activeProfile: profiles.activeID)
                 }
+
+            Button(HarborLocalization.text("Import main account addons")) {
+                guard let key = AuthStore.shared.authKey else { return }
+                let profile = profiles.activeID
+                Task {
+                    do { try await manager.importMainAddons(into: profile, authKey: key) }
+                    catch { if !Task.isCancelled { importFailed = true } }
+                }
+            }
+            if importFailed { Text(HarborLocalization.text("Could not import addons")) }
 
             Section(HarborLocalization.text("Add by URL")) {
                 TextField("https://example.com/manifest.json", text: $newAddonURL)

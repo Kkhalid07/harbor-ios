@@ -49,6 +49,7 @@ struct SettingsView: View {
                             NavigationLink(value: category) {
                                 HStack {
                                     Label(HarborLocalization.text(category.label.0), systemImage: category.label.1)
+                                        .font(HarborTypography.control)
                                     Spacer()
                                     Image(systemName: "chevron.forward").font(.caption)
                                 }
@@ -214,7 +215,8 @@ private struct AppearanceSettingsPage: View {
     var body: some View {
         SettingsList {
             HarborLanguagePicker()
-            LabeledRow(label: HarborLocalization.text("App font"), value: HarborLocalization.text("System font"))
+            LabeledRow(label: HarborLocalization.text("App font"),
+                       value: HarborTypography.installedBodyPostScriptName ?? HarborLocalization.text("System font"))
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
             Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
                 .disabled(reducedEffects)
