@@ -38,6 +38,13 @@ struct HarborProfilesSheet: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @ScaledMetric(relativeTo: .body) private var avatarSize = 104.0
+    private var diameter: CGFloat { min(CGFloat(avatarSize), 110) }
+    private var columns: [GridItem] {
+        if sizeClass == .regular { return [GridItem(.adaptive(minimum: 116, maximum: 150), spacing: 16)] }
+        return Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
     @State private var editor: Editor?
@@ -59,7 +66,7 @@ struct HarborProfilesSheet: View {
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 108, maximum: 156), spacing: 16)],
+                        columns: columns,
                         spacing: 19
                     ) {
                         ForEach(profiles.profiles) { profile in
@@ -89,18 +96,20 @@ struct HarborProfilesSheet: View {
                             VStack(spacing: 8) {
                                 Image(systemName: "plus")
                                     .font(.title2.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                                    .frame(width: diameter, height: diameter)
+                                    .background(Theme.surface, in: Circle())
+                                    .overlay { Circle().strokeBorder(Theme.border, lineWidth: 1) }
                                 Text(HarborLocalization.text("Add profile")).font(.caption.weight(.semibold))
                             }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("harbor.profiles.add")
                     }
                     Button { editing.toggle() } label: {
                         Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
-                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget)
+                            .overlay { Capsule().strokeBorder(Theme.border, lineWidth: 1) }
                     }
                 }
                 .padding(Theme.contentPadding)
@@ -117,10 +126,11 @@ struct HarborProfilesSheet: View {
                     }
                 }
             }
-            .background(Theme.background)
+            .background(Color.black)
             .foregroundStyle(.white)
             .navigationTitle(HarborLocalization.text("Profiles"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(onSelection == nil ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if onSelection == nil { Button(HarborLocalization.text("Close")) { dismiss() } }
@@ -142,13 +152,11 @@ struct HarborProfilesSheet: View {
     private func tile(_ profile: HarborProfile) -> some View {
         VStack(spacing: 8) {
             ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol)
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .background(profile.tileColor, in: RoundedRectangle(cornerRadius: 18))
+                .frame(width: diameter, height: diameter)
+                .background(profile.tileColor, in: Circle())
+                .clipShape(Circle())
                 .overlay {
-                    if profile.id == profiles.activeID {
-                        RoundedRectangle(cornerRadius: 18).strokeBorder(.white, lineWidth: 1.5)
-                    }
+                    Circle().strokeBorder(profile.id == profiles.activeID ? .white : Theme.border, lineWidth: 1)
                 }
                 .accessibilityHidden(true)
             Text(profile.displayTitle)
@@ -160,6 +168,7 @@ struct HarborProfilesSheet: View {
                 .opacity(editing || profile.id == profiles.activeID ? 1 : 0)
                 .accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -278,6 +287,7 @@ private struct HarborProfileEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(HarborLocalization.text(profile == nil ? "Add profile" : "Edit profile"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(onSelection == nil ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(HarborLocalization.text("Cancel")) { dismiss() }

@@ -208,6 +208,7 @@ private struct PlaybackPreferencesPage: View {
 private struct AppearanceSettingsPage: View {
     @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
+    @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
     @State private var launchPreviewMessage: String?
 
     var body: some View {
@@ -215,6 +216,8 @@ private struct AppearanceSettingsPage: View {
             HarborLanguagePicker()
             LabeledRow(label: HarborLocalization.text("App font"), value: HarborLocalization.text("System font"))
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
+            Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
+                .disabled(reducedEffects)
             Toggle(HarborLocalization.text("Startup sound"), isOn: $launchSound)
                 .accessibilityIdentifier("harbor.settings.launchSound")
             Button(HarborLocalization.text("Preview opening sound")) {

@@ -72,13 +72,15 @@ private struct TMDBProviderCard: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var playback = HarborPlaybackActivity.shared
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
+    @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
     @State private var backdrop: URL?
     @State private var zoom = false
     @State private var loadedRegion: String?
 
     private var mayAnimate: Bool {
         animatesBackdrop && active && scenePhase == .active
-            && !reduceMotion && !lowPower && !playback.isPlaying
+            && !reduceMotion && !lowPower && !playback.isPlaying && !reducedEffects && animateCards
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
