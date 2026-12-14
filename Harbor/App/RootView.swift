@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -67,6 +68,8 @@ struct RootView: View {
     @Environment(\.locale) private var locale
     @State private var selection: HarborTab = .home
     @State private var selectedForSession = false
+    @State private var pickerStarted = ProcessInfo.processInfo.systemUptime
+    private static let navigationLog = Logger(subsystem: "site.harbor.ios", category: "navigation-timing")
 
     var body: some View {
         content.font(HarborTypography.body)
@@ -75,7 +78,12 @@ struct RootView: View {
     @ViewBuilder
     private var content: some View {
         if auth.isSignedIn && !selectedForSession && !skipsPickerForExistingTestFixtures {
-            HarborProfilesSheet(onSelection: { selectedForSession = true })
+            HarborProfilesSheet(onSelection: {
+                let duration = Int((ProcessInfo.processInfo.systemUptime - pickerStarted) * 1_000)
+                Self.navigationLog.info("Profile chooser dwell: \(duration, privacy: .public) ms")
+                selectedForSession = true
+            })
+            .onAppear { pickerStarted = ProcessInfo.processInfo.systemUptime }
         } else if auth.isSignedIn {
             HarborTabs(selection: $selection).id(profiles.activeID.uuidString + locale.identifier)
         } else {

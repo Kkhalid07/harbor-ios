@@ -38,6 +38,8 @@ struct HarborProfilesSheet: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var entered = false
     @State private var editor: Editor?
     @State private var deleting: HarborProfile?
 
@@ -80,20 +82,32 @@ struct HarborProfilesSheet: View {
                                 }
                             }
                         }
+                        Button { editor = Editor(profile: nil) } label: {
+                            VStack(spacing: 8) {
+                                Image(systemName: "plus")
+                                    .font(.title2.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .aspectRatio(1, contentMode: .fit)
+                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                                Text(HarborLocalization.text("Add profile")).font(.caption.weight(.semibold))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("harbor.profiles.add")
                     }
-
-                    Divider().overlay(Theme.border)
-                    Button { editor = Editor(profile: nil) } label: {
-                        Label(HarborLocalization.text("Add profile"), systemImage: "plus.circle")
-                            .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("harbor.profiles.add")
                     Button { editing.toggle() } label: {
                         Label(HarborLocalization.text(editing ? "Done" : "Manage profiles"), systemImage: editing ? "checkmark" : "pencil")
                             .frame(maxWidth: .infinity, minHeight: Theme.touchTarget, alignment: .leading)
                     }
                 }
                 .padding(Theme.contentPadding)
+                .opacity(entered ? 1 : 0.6)
+                .offset(y: entered ? 0 : 8)
+                .onAppear {
+                    withAnimation(reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : .easeOut(duration: 0.24)) {
+                        entered = true
+                    }
+                }
             }
             .background(Theme.background)
             .foregroundStyle(.white)

@@ -91,6 +91,7 @@ struct SearchView: View {
 
     private var resultsGrid: some View {
         ScrollView {
+            Color.clear.frame(height: 0).id("harbor-tab-start")
             HarborSectionHeader(
                 title: viewModel.query.isEmpty ? HarborLocalization.text("Explore") : HarborLocalization.text("Search Results"),
                 subtitle: viewModel.visibleResults.isEmpty

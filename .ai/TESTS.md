@@ -1,3 +1,6 @@
+## Complete the add-profile card and wire catalog retaps to navigation values
+نُقل زر الإضافة إلى بطاقة داخل الشبكة، وأضيفت حركة دخول قصيرة، وربطت تفاصيل كتالوج الأنواع بقيم NavigationStack. سجل OSLog يوضح مدة بقاء المنتقي قبل الاختيار وهي تشمل زمن قرار المستخدم، وليست قياس تحميل الرئيسية.
+
 ## Verify avatar URL policy and surface optional metadata credentials
 أضيف اختبار رابط HTTPS وعزل بيانات الصورة، ومُنعت إعادة التوجيه غير المشفرة، وظهر قسم المزودين مع إظهار وإخفاء مفتاح TMDB. لم يُضف مزود آخر؛ تغطية الأنمي ومطابقة المعرفات الحالية لم تُثبت على بيانات حية. لا XCTest محلي.
 

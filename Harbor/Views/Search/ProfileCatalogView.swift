@@ -12,7 +12,7 @@ struct ProfileCatalogView: View {
     @State private var entries: [Entry] = []
     @State private var loading = true
 
-    private struct Entry: Identifiable {
+    private struct Entry: Identifiable, Hashable {
         let meta: Meta
         let base: String?
         var id: String { [meta.type, meta.id, base ?? ""].joined(separator: "|") }
@@ -39,9 +39,7 @@ struct ProfileCatalogView: View {
                     Text(HarborLocalization.text("No catalogs"))
                 }
                 ForEach(displayed) { entry in
-                    NavigationLink {
-                        destination(for: entry)
-                    } label: {
+                    NavigationLink(value: entry) {
                         HStack {
                             HarborArtwork(url: entry.meta.poster.flatMap(URL.init(string:)), pointLimit: 65) { phase in
                                 if let image = phase.image { image.resizable().scaledToFill() }
@@ -60,6 +58,7 @@ struct ProfileCatalogView: View {
             .background(Color.black)
             .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))
             .searchable(text: $query)
+            .navigationDestination(for: Entry.self) { destination(for: $0) }
             .task(id: [String(active), query]) {
                 guard active else { return }
                 await load()
