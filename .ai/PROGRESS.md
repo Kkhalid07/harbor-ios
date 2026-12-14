@@ -1,3 +1,6 @@
+## Record verified multimedia IPA build and remaining coverage
+نجح البناء الكامل للالتزام 5158708 في https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008 باستخدام SDK 26.2. نجح 61 اختبار وحدات و10 اختبارات واجهة وفحص iPad وفحص التنقل القديم. IPA: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16706898909 ؛ اللقطات: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16707500206 ؛ النتائج: https://github.com/Kkhalid07/harbor-ios/actions/runs/49182634008/artifacts/16706304765 . بقيت تغطية لقطات الشاشات الجديدة، موضع الصفحة وصيغ الأرشيف وEPG وقياسات الجهاز التفصيلية والتحقق الحي من الترحيل.
+
 ## Add image zoom and reading layout controls
 أضيف تكبير الصور، خيار اتجاه العرض والمحور، وتغيير حجم النص. بقي حفظ موضع الصفحة وCBZ وEPUB وEPG. لا يوجد تحقق فعلي لهذه الواجهة بعد.
 
