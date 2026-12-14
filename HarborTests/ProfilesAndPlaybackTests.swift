@@ -2,6 +2,17 @@ import XCTest
 @testable import Harbor
 
 final class ProfilesAndPlaybackTests: XCTestCase {
+    func testAnimeClassificationRequiresExplicitMetadata() {
+        func item(_ type: String, _ genres: [String]) -> Meta {
+            Meta(id: "sample", type: type, name: "Sample", poster: nil, background: nil, logo: nil,
+                 description: nil, releaseInfo: nil, imdbRating: nil, genres: genres, runtime: nil,
+                 country: nil, network: nil, videos: nil)
+        }
+        XCTAssertFalse(HomeView.isAnime(item("movie", ["Animation"])))
+        XCTAssertTrue(HomeView.isAnime(item("series", [" Anime "])))
+        XCTAssertTrue(HomeView.isAnime(item("anime", [])))
+    }
+
     func testProfileAvatarRequiresHTTPSWithoutCredentials() throws {
         XCTAssertNil(HarborProfile.avatarURL(from: "http://example.org/a.png"))
         XCTAssertNil(HarborProfile.avatarURL(from: "https://secret@example.org/a.png"))

@@ -130,6 +130,7 @@ final class LibraryStore: ObservableObject {
         authKey: String,
         requests: [(id: String, type: String)]
     ) async {
+        let generation = AuthStore.shared.generation
         var details: [(String, String, Meta)] = []
         await withTaskGroup(of: (String, String, Meta?).self) { group in
             func enqueue(_ request: (id: String, type: String), in group: inout TaskGroup<(String, String, Meta?)>) {
@@ -153,7 +154,8 @@ final class LibraryStore: ObservableObject {
             }
         }
 
-        guard !Task.isCancelled, AuthStore.shared.authKey == authKey else { return }
+        guard !Task.isCancelled, AuthStore.shared.authKey == authKey,
+              AuthStore.shared.generation == generation else { return }
         var updated = items
         var changed = false
         for (id, type, meta) in details {

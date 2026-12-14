@@ -73,6 +73,7 @@ struct RootView: View {
 
     var body: some View {
         content.font(HarborTypography.body)
+            .onChange(of: profiles.activeID) { _ in selection = .home }
     }
 
     @ViewBuilder
