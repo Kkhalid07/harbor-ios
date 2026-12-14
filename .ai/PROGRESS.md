@@ -1,3 +1,9 @@
+## Use verified weekly anime results and avoid repeated date parsing
+
+تعرض الرئيسية الترتيب الأسبوعي من نقطة TMDB الأسبوعية بعد تقاطعه مع عناصر الأنمي المؤكدة، وتعرض الشعبية بتسمية صريحة عند عدم توفر التقاطع. الذاكرة المؤقتة تقيد طلب الترتيب داخل الساعة. أصبحت تواريخ المكتبة والتوصيات تُحلّل مرة لكل عنصر بدل التحليل في كل مقارنة فرز.
+
+الملفات: Harbor/Core/Models/LibraryItem.swift, Harbor/Core/Stores/LibraryStore.swift, Harbor/Core/Stores/TMDBStore.swift, Harbor/Views/Home/HomeView.swift, Harbor/Views/Settings/SettingsView.swift
+
 ## Select and apply user-installed fonts with the iOS picker
 
 استُبدل التخمين من UIFont.familyNames بواجهة UIFontPickerViewController. يُحفظ اسم PostScript عند اختيار الخط، ويطبَّق عبر بيئة SwiftUI على النص الأساسي والأدوار المركزية. الإعدادات تعرض الخط الذي يمكن للنظام فتحه وتتيح استعادة النظام. لا ملفات خطوط خام.

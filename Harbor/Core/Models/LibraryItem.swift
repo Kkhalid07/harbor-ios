@@ -151,6 +151,12 @@ extension LibraryItem {
         return min(max((state.timeOffset ?? 0) / duration, 0), 1)
     }
 
+    static func newestFirst(_ items: [Self]) -> [Self] {
+        items.map { (item: $0, timestamp: $0.sortTimestamp) }
+            .sorted { $0.timestamp > $1.timestamp }
+            .map(\.item)
+    }
+
     var sortTimestamp: TimeInterval {
         if let lastWatched = state?.lastWatched,
            let date = HarborDate.parseISO8601(lastWatched) {

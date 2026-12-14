@@ -219,7 +219,7 @@ private struct AppearanceSettingsPage: View {
         SettingsList {
             HarborLanguagePicker()
             LabeledRow(label: HarborLocalization.text("App font"),
-                                              value: activeFontName ?? HarborLocalization.text("System font"))
+                       value: activeFontName ?? HarborLocalization.text("System font"))
             Button(HarborLocalization.text("Choose installed font")) { fontPicker = true }
                 .accessibilityIdentifier("harbor.settings.chooseFont")
             if !fontName.isEmpty {

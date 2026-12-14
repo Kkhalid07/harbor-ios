@@ -1,3 +1,7 @@
+## Use verified weekly anime results and avoid repeated date parsing
+
+اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.
+
 ## Select and apply user-installed fonts with the iOS picker
 
 اجتاز git diff --check. لم يُنفَّذ Xcode أو XCTest أو أي Workflow. تفاصيل الاختبارات المضافة في سجل المرحلة.

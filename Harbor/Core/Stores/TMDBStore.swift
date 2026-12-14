@@ -9,6 +9,8 @@ final class TMDBCatalogStore: ObservableObject {
         didSet { trendingRevision &+= 1 }
     }
     private(set) var trendingRevision = 0
+    private(set) var weeklyCandidates: [Meta] = []
+    private var lastWeeklyUpdate: Date?
     @Published private(set) var shelves: [TMDBShelf] = []
     @Published private(set) var isLoadingHome = false
     @Published private(set) var isLoadingDiscovery = false
@@ -71,12 +73,15 @@ final class TMDBCatalogStore: ObservableObject {
         let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
         guard !apiKey.isEmpty else {
             homeRequestID = UUID()
+            weeklyCandidates = []
             homeTrending = []
             homeSignature = nil
+            lastWeeklyUpdate = nil
             isLoadingHome = false
             return
         }
-        guard force || homeSignature != signature else { return }
+        if !force, homeSignature == signature, let lastWeeklyUpdate,
+           Date().timeIntervalSince(lastWeeklyUpdate) < 3600 { return }
         let requestID = UUID()
         homeRequestID = requestID
         isLoadingHome = true
@@ -94,7 +99,9 @@ final class TMDBCatalogStore: ObservableObject {
             )
             guard !Task.isCancelled, homeRequestID == requestID else { return }
             guard !metas.isEmpty else { return }
+            weeklyCandidates = metas
             homeTrending = Array(metas.prefix(10))
+            lastWeeklyUpdate = Date()
             homeSignature = signature
             errorMessage = nil
         } catch {

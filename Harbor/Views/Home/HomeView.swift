@@ -45,6 +45,7 @@ struct HomeView: View {
         let expanded: Bool
         let rails: Int
         let trending: Int
+        let weekly: Int
         let library: Int
         let suggestions: Int
     }
@@ -52,6 +53,7 @@ struct HomeView: View {
     private struct HomeContent: Sendable {
         var rails: [Rail] = []
         var trending: [Meta] = []
+        var weekly: [Meta] = []
         var continueWatching: [LibraryItem] = []
         var featured: [MetaNavigation] = []
         var seriesSuggestions: [Meta] = []
@@ -106,8 +108,11 @@ struct HomeView: View {
 
                         if !content.trending.isEmpty {
                             AdaptiveMediaRail(
-                                title: HarborLocalization.text(animeOnly ? "Popular anime" : "Top 10 Trending This Week"),
-                                metas: content.trending,
+                                title: HarborLocalization.text(
+                                    animeOnly ? (content.weekly.isEmpty ? "Popular anime" : "Top anime this week")
+                                              : "Top 10 Trending This Week"
+                                ),
+                                metas: content.weekly.isEmpty ? Array(content.trending.prefix(10)) : content.weekly,
                                 source: .home,
                                 ranked: true
                             )
@@ -179,6 +184,7 @@ struct HomeView: View {
                 active: active && !playback.isPlaying, expanded: usesExpandedMetrics,
                 rails: catalog.contentRevision,
                 trending: animeOnly ? tmdbCatalog.animeRevision : tmdbCatalog.trendingRevision,
+                weekly: animeOnly ? tmdbCatalog.trendingRevision : 0,
                 library: library.revision, suggestions: contentRevision
             )) {
                 guard active, !playback.isPlaying else { return }
@@ -213,6 +219,7 @@ struct HomeView: View {
 
     private func updateHomeContent() async {
         let trending = animeOnly ? tmdbCatalog.animeTitles : tmdbCatalog.homeTrending
+        let weekly = animeOnly ? tmdbCatalog.weeklyCandidates : []
         let rails = catalog.rails
         let items = library.items
         let watching = library.continueWatching
@@ -220,7 +227,7 @@ struct HomeView: View {
         let anime = animeOnly
         let limit = usesExpandedMetrics ? 5 : 4
         let worker = Task.detached(priority: .userInitiated) {
-            Self.makeHomeContent(rails: rails, trending: trending, items: items, watching: watching,
+            Self.makeHomeContent(rails: rails, trending: trending, weekly: weekly, items: items, watching: watching,
                                  similar: similar, animeOnly: anime, featuredLimit: limit)
         }
         let result = await withTaskCancellationHandler {
@@ -233,7 +240,7 @@ struct HomeView: View {
     }
 
     private nonisolated static func makeHomeContent(
-        rails: [Rail], trending: [Meta], items: [LibraryItem], watching: [LibraryItem],
+        rails: [Rail], trending: [Meta], weekly: [Meta], items: [LibraryItem], watching: [LibraryItem],
         similar: [Meta], animeOnly: Bool, featuredLimit: Int
     ) -> HomeContent {
         let visibleRails = animeOnly ? rails.compactMap { source -> Rail? in
@@ -268,6 +275,7 @@ struct HomeView: View {
 
         return HomeContent(
             rails: visibleRails, trending: trending,
+            weekly: Array(weekly.lazy.filter { confirmed.contains($0) || isAnime($0) }.prefix(10)),
             continueWatching: animeOnly ? watching.filter { $0.type == "anime" || knownIDs.contains($0.id) } : watching,
             featured: featured, seriesSuggestions: suggestions(type: "series"),
             moviesSuggestions: suggestions(type: "movie")
@@ -301,7 +309,7 @@ struct HomeView: View {
         var results: [Meta] = []
         let items = library.items
         let worker = Task.detached(priority: .utility) {
-            items.filter(Self.isRecommendationSeed).sorted { $0.sortTimestamp > $1.sortTimestamp }
+            LibraryItem.newestFirst(items.filter(Self.isRecommendationSeed))
         }
         let orderedSeeds = await worker.value
         guard !Task.isCancelled else { return }
@@ -351,8 +359,13 @@ struct HomeView: View {
     }
 
     private func loadMetadata(apiKey: String, region: String, force: Bool = false) async {
-        if animeOnly { await tmdbCatalog.loadAnime(apiKey: apiKey, region: region, force: force) }
-        else { await tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: force) }
+        if animeOnly {
+            async let anime: Void = tmdbCatalog.loadAnime(apiKey: apiKey, region: region, force: force)
+            async let weekly: Void = tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: force)
+            _ = await (anime, weekly)
+        } else {
+            await tmdbCatalog.loadHome(apiKey: apiKey, region: region, force: force)
+        }
     }
 
     private func featuredCarousel(_ featured: [MetaNavigation]) -> some View {

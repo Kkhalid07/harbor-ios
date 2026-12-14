@@ -48,12 +48,9 @@ final class LibraryStore: ObservableObject {
     private func rebuildIndexes() {
         revision &+= 1
         itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-        continueWatchingCache = items
-            .filter(\.isContinueWatching)
-            .sorted { $0.sortTimestamp > $1.sortTimestamp }
-        watchlistCache = items
-            .filter(\.isInWatchlist)
-            .sorted { $0.sortTimestamp > $1.sortTimestamp }
+        let visible = LibraryItem.newestFirst(items.filter { $0.isContinueWatching || $0.isInWatchlist })
+        continueWatchingCache = visible.filter(\.isContinueWatching)
+        watchlistCache = visible.filter(\.isInWatchlist)
     }
 
     // MARK: - Sync
