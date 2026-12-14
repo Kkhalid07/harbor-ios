@@ -1,3 +1,7 @@
+## Select and apply user-installed fonts with the iOS picker
+
+استُبدل التخمين من UIFont.familyNames بواجهة UIFontPickerViewController. يُحفظ اسم PostScript عند اختيار الخط، ويطبَّق عبر بيئة SwiftUI على النص الأساسي والأدوار المركزية. الإعدادات تعرض الخط الذي يمكن للنظام فتحه وتتيح استعادة النظام. لا ملفات خطوط خام.
+
 ## Unify the startup and in-app profile chooser layout
 
 منتقي بدء الجلسة والرئيسية والإعدادات يستخدم HarborProfilesSheet. ثُبّت عمودان لهاتف iPhone حتى عند تغيّر فئة القياس، مع شبكة قابلة للتكيف لـiPad وعرض الورقة الكبير. أضيفت معرّفات للعنوان والإدارة والملفات، واختبار بدء الجلسة يطلب ظهورها والإضافة.

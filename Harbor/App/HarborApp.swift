@@ -21,6 +21,7 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
 struct HarborApp: App {
     @UIApplicationDelegateAdaptor(HarborAppDelegate.self) private var appDelegate
 
+    @AppStorage(HarborTypography.preferenceKey) private var fontName = ""
     @AppStorage(HarborLanguage.preferenceKey) private var language: HarborLanguage = .system
 
     var body: some Scene {
@@ -40,6 +41,7 @@ struct HarborApp: App {
                 .environment(\.layoutDirection, language.layoutDirection)
                 .background(HarborKeyboardDismissal().allowsHitTesting(false))
                 .modifier(HarborLaunchOverlay())
+                .environment(\.harborFontName, HarborTypography.usableName(fontName))
                 .preferredColorScheme(.dark)
         }
     }

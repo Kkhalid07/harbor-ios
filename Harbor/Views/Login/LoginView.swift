@@ -64,7 +64,7 @@ struct LoginView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(HarborLocalization.text("Your watchlist.\nYour streams. One harbor."))
-                .font(Theme.pageTitle)
+                .harborFont(.page)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("harbor.login.heading")
             Text(HarborLocalization.text("Sign in with Stremio to sync your library and installed addons."))

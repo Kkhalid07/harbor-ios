@@ -49,7 +49,7 @@ struct SettingsView: View {
                             NavigationLink(value: category) {
                                 HStack {
                                     Label(HarborLocalization.text(category.label.0), systemImage: category.label.1)
-                                        .font(HarborTypography.control)
+                                        .harborFont(.control)
                                     Spacer()
                                     Image(systemName: "chevron.forward").font(.caption)
                                 }
@@ -210,13 +210,21 @@ private struct AppearanceSettingsPage: View {
     @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
+    @AppStorage(HarborTypography.preferenceKey) private var fontName = ""
+    @Environment(\.harborFontName) private var activeFontName
+    @State private var fontPicker = false
     @State private var launchPreviewMessage: String?
 
     var body: some View {
         SettingsList {
             HarborLanguagePicker()
             LabeledRow(label: HarborLocalization.text("App font"),
-                       value: HarborTypography.installedBodyPostScriptName ?? HarborLocalization.text("System font"))
+                                              value: activeFontName ?? HarborLocalization.text("System font"))
+            Button(HarborLocalization.text("Choose installed font")) { fontPicker = true }
+                .accessibilityIdentifier("harbor.settings.chooseFont")
+            if !fontName.isEmpty {
+                Button(HarborLocalization.text("Use system font")) { fontName = "" }
+            }
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
             Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
                 .disabled(reducedEffects)
@@ -230,6 +238,12 @@ private struct AppearanceSettingsPage: View {
                 }
             }
             if let launchPreviewMessage { Text(HarborLocalization.text(launchPreviewMessage)) }
+        }
+        .sheet(isPresented: $fontPicker) {
+            HarborInstalledFontPicker { name in
+                if let name { fontName = name }
+                fontPicker = false
+            }
         }
     }
 }

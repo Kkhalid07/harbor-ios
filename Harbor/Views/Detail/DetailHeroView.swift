@@ -81,7 +81,7 @@ struct DetailHeroView: View {
             .accessibilityIdentifier("harbor.detail.banner")
 
             Text(meta.name)
-                .font(Theme.pageTitle)
+                .harborFont(.page)
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

@@ -65,7 +65,7 @@ struct HarborProfilesSheet: View {
                     HarborWordmark()
                         .frame(maxWidth: .infinity)
                     Text(HarborLocalization.text("Who is watching?"))
-                        .font(HarborTypography.page)
+                        .harborFont(.page)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("harbor.profiles.title")

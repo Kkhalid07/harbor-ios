@@ -73,7 +73,7 @@ struct RootView: View {
     private static let navigationLog = Logger(subsystem: "site.harbor.ios", category: "navigation-timing")
 
     var body: some View {
-        content.font(HarborTypography.body)
+        content.harborFont(.body)
             .onChange(of: profiles.activeID) { _ in
                 selection = .home
                 PerformanceDiagnostics.shared.resetSessionMeasurements()

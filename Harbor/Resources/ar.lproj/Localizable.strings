@@ -437,3 +437,5 @@
 "Popular anime" = "أعمال الأنمي الرائجة";
 "This torrent needs a P2P engine. Harbor currently plays direct video links." = "يحتاج هذا التورنت إلى محرك P2P. يشغّل Harbor حاليًا روابط الفيديو المباشرة.";
 "Add or import anime addons" = "إضافة أو استيراد إضافات الأنمي";
+"Choose installed font" = "اختيار خط مثبت";
+"Use system font" = "استخدام خط النظام";

@@ -41,7 +41,7 @@ struct TMDBKeyPrompt: View {
                 .font(.title2)
                 .foregroundColor(Theme.accent)
             Text(HarborLocalization.text("Unlock richer discovery"))
-                .font(Theme.sectionTitle)
+                .harborFont(.section)
             Text(HarborLocalization.text("Add a free TMDB API key for weekly trends, top-rated collections, genres and streaming-service charts. The key stays in the device Keychain and is never sent to analytics."))
                 .font(.subheadline)
                 .foregroundColor(Theme.textSecondary)

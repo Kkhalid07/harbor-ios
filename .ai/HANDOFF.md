@@ -1,3 +1,9 @@
+## Select and apply user-installed fonts with the iOS picker
+
+اختبر على iPhone بعد تثبيت Thmanyah Sans قانونيًا، واختياره من المظهر، وإعادة فتح التطبيق للتأكد من استمرار صلاحية الوصول وعرض العربية والإنجليزية.
+
+معرّف نقطة الأساس لهذه المرحلة: facb743. الالتزام الناتج يحمل عنوان هذا القسم.
+
 ## Unify the startup and in-app profile chooser layout
 
 يلزم بناء يدوي لتأكيد صحة التخطيط والصور على iPhone. استكمل اختيار الخط وفق UIFontPickerViewController.

@@ -41,7 +41,7 @@ struct HarborPageHeader: View {
                     .foregroundColor(Theme.accent)
             }
             Text(title)
-                .font(Theme.pageTitle)
+                .harborFont(.page)
                 .accessibilityAddTraits(.isHeader)
                 .tracking(-0.8)
                 .foregroundColor(Theme.textPrimary)
@@ -63,7 +63,7 @@ struct HarborSectionHeader: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(Theme.sectionTitle)
+                    .harborFont(.section)
                     .accessibilityAddTraits(.isHeader)
                     .foregroundColor(Theme.textPrimary)
                 if let subtitle {

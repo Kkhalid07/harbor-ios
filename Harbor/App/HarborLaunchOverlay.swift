@@ -80,7 +80,7 @@ struct HarborLaunchArtwork: View {
                     .shadow(color: .white.opacity(revealed ? 0.17 : 0), radius: 18)
                     .offset(y: revealed ? 0 : 14)
                 Text("Harbor")
-                    .font(HarborTypography.cinematic)
+                    .harborFont(.cinematic)
                     .opacity(revealed ? 1 : 0)
             }
             .foregroundStyle(.white)
