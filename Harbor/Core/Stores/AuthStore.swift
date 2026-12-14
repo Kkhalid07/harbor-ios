@@ -58,11 +58,10 @@ final class AuthStore: ObservableObject {
     func switchProfile(to id: UUID) {
         let profiles = HarborProfiles.shared
         guard profiles.activeID != id, profiles.profiles.contains(where: { $0.id == id }) else { return }
-        invalidateInMemorySession()
+        invalidateProfileScope()
         profiles.select(id)
         TMDBSettingsStore.shared.restoreForProfile()
         TMDBCatalogStore.shared.reset()
-        restoreSession()
     }
 
     func legacySession(for id: UUID) -> String? {
@@ -83,17 +82,21 @@ final class AuthStore: ObservableObject {
         Task { _ = try? await StremioAPI.shared.logout(authKey: keyToRevoke) }
     }
 
-    private func invalidateInMemorySession() {
+    private func invalidateProfileScope() {
         generation = UUID()
         requestCancellations.values.forEach { $0() }
         requestCancellations.removeAll()
+        LibraryStore.shared.reset()
+        CatalogStore.shared.reset()
+        AddonManager.shared.reset()
+    }
+
+    private func invalidateInMemorySession() {
         refreshTask?.cancel()
         refreshTask = nil
         authKey = nil
         user = nil
-        LibraryStore.shared.reset()
-        CatalogStore.shared.reset()
-        AddonManager.shared.reset()
+        invalidateProfileScope()
     }
 
     private func clearCurrentSession() {
@@ -118,15 +121,15 @@ final class AuthStore: ObservableObject {
         authKey = Keychain.string(for: HarborProfiles.scoped(Self.authKeyAccount, for: profile))
         guard let key = authKey else { user = nil; return }
         if let user { remember(user, for: profile) }
-        let expected = generation
+        // Account refresh belongs to the shared Stremio login, independently of the selected profile.
         refreshTask = Task { [weak self] in
             do {
                 let fresh = try await StremioAPI.shared.getUser(authKey: key)
-                guard let self, !Task.isCancelled, self.generation == expected else { return }
+                guard let self, !Task.isCancelled, self.authKey == key else { return }
                 self.remember(fresh, for: profile)
                 self.user = fresh
             } catch let error as StremioAPIError where error.invalidatesSession {
-                guard let self, !Task.isCancelled, self.generation == expected else { return }
+                guard let self, !Task.isCancelled, self.authKey == key else { return }
                 self.clearCurrentSession()
             } catch {
                 // A network outage does not invalidate the cached session.

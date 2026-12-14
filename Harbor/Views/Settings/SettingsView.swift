@@ -47,10 +47,7 @@ private enum SettingsPage: String, Hashable {
 }
 
 struct SettingsView: View {
-    @Binding var path: NavigationPath
-    var backControl: AnyView? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
-    @Environment(\.harborTabReselect) private var tabReselect
 
     private var canConfigureMetadata: Bool {
         !profiles.active.enabledKinds.isDisjoint(with: [.cinema, .anime])
@@ -61,53 +58,46 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        HarborPageHeader(title: HarborLocalization.text("Settings"))
-                            .accessibilityIdentifier("harbor.settings.header")
-                        Spacer(minLength: 8)
-                        backControl
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(SettingsCategory.allCases.filter { $0 != .playback || canPlayVideo }) { category in
-                            NavigationLink(value: category) {
-                                SettingsRow(title: category.label.title, icon: category.label.icon)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("harbor.settings.category." + category.id)
-                            if category != .updates { Divider().padding(.leading, 54) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HarborPageHeader(title: HarborLocalization.text("Settings"))
+                    .accessibilityIdentifier("harbor.settings.header")
+                VStack(spacing: 0) {
+                    ForEach(SettingsCategory.allCases.filter { $0 != .playback || canPlayVideo }) { category in
+                        NavigationLink(value: category) {
+                            SettingsRow(title: category.label.title, icon: category.label.icon)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("harbor.settings.category." + category.id)
+                        if category != .updates { Divider().padding(.leading, 54) }
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
-                .id("harbor-tab-start")
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
             }
-            .scrollIndicators(.hidden)
-            .background(Theme.background)
-            .modifier(HarborTabScrollTop())
-            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: SettingsCategory.self) { category in
-                categoryPage(category)
-                    .navigationTitle(HarborLocalization.text(category.label.title))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
-            }
-            .navigationDestination(for: SettingsPage.self) { page in
-                leafPage(page)
-                    .navigationTitle(HarborLocalization.text(page.label.title))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
-            }
-            .onAppear {
-                AnalyticsService.shared.setCurrentScreen(.settings, screenClass: "SettingsView")
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+            .id("harbor-tab-start")
+        }
+        .scrollIndicators(.hidden)
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationDestination(for: SettingsCategory.self) { category in
+            categoryPage(category)
+                .navigationTitle(HarborLocalization.text(category.label.title))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+        }
+        .navigationDestination(for: SettingsPage.self) { page in
+            leafPage(page)
+                .navigationTitle(HarborLocalization.text(page.label.title))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+        }
+        .onAppear {
+            AnalyticsService.shared.setCurrentScreen(.settings, screenClass: "SettingsView")
         }
     }
 
@@ -271,7 +261,7 @@ private struct AccountSetupPage: View {
             HarborProfileEditor(profile: profiles.active) { _ in }
         }
         .sheet(isPresented: $chooseProfiles) {
-            HarborProfilesSheet()
+            HarborProfilesSheet(managesProfiles: true)
         }
     }
 }

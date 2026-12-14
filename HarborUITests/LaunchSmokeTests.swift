@@ -52,18 +52,19 @@ final class LaunchSmokeTests: XCTestCase {
         )
         capture("Settings", app: app)
 
-        XCTAssertTrue(settingsTab.exists)
-        XCTAssertTrue(settingsTab.isSelected)
-        let returnHome = app.buttons["harbor.settings.return.home"]
-        XCTAssertTrue(returnHome.waitForExistence(timeout: 5))
-        XCTAssertTrue(returnHome.isHittable)
-        returnHome.tap()
+        XCTAssertFalse(settingsTab.exists)
+        let back = app.navigationBars.firstMatch.buttons.firstMatch
+        guard back.waitForExistence(timeout: 5), back.isHittable else {
+            XCTFail("Settings should provide a native back button")
+            return
+        }
+        back.tap()
         XCTAssertTrue(
-            app.descendants(matching: .any)["harbor.home.wordmark"].waitForExistence(timeout: 5)
+            app.descendants(matching: .any)["harbor.library.header"].waitForExistence(timeout: 5)
         )
-        let homeAfterReturn = navigationButton("home", app: app)
-        XCTAssertTrue(homeAfterReturn.waitForExistence(timeout: 5))
-        XCTAssertTrue(homeAfterReturn.isSelected)
+        let libraryAfterReturn = navigationButton("library", app: app)
+        XCTAssertTrue(libraryAfterReturn.waitForExistence(timeout: 5))
+        XCTAssertTrue(libraryAfterReturn.isSelected)
     }
 
     func testIPhoneRotationKeepsCompactNavigationHierarchy() {

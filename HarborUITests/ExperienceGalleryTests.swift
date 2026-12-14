@@ -4,9 +4,29 @@ import XCTest
 final class ExperienceGalleryTests: XCTestCase {
     func testSignedInColdStartOffersProfileChoice() {
         let app = XCUIApplication()
-        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker"]
+        app.launchEnvironment["HARBOR_UI_PROFILE_SUITE"] = "HarborUI.\(UUID().uuidString)"
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker", "-HarborNavigationData"]
         app.launch()
-        XCTAssertTrue(app.buttons["harbor.profiles.add"].waitForExistence(timeout: 12))
+        defer { app.terminate() }
+        let chooser = app.staticTexts["harbor.profiles.title"]
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile."))
+        guard wait(chooser), wait(tiles.firstMatch) else { return }
+        XCTAssertEqual(tiles.count, 1)
+        XCTAssertFalse(app.buttons["harbor.profiles.manage"].exists)
+        capture("Cold-Start-Single-Profile", app)
+
+        tiles.firstMatch.tap()
+        guard wait(app.buttons["harbor.tab.home"]) else { return }
+        XCTAssertFalse(chooser.exists)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        guard wait(app.buttons["harbor.tab.home"]) else { return }
+        XCTAssertFalse(chooser.exists)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(chooser.waitForExistence(timeout: 12))
+        XCTAssertEqual(tiles.count, 1)
     }
 
     func testEnglishExperienceGallery() { captureGallery(language: "en") }

@@ -43,12 +43,36 @@ struct HarborProfile: Codable, Identifiable, Equatable {
 
 @MainActor
 final class HarborProfiles: ObservableObject {
-    static let shared = HarborProfiles()
+    static let maximumProfiles = 6
+
+    static let shared: HarborProfiles = {
+        #if DEBUG
+        let restoreTestProfile = ProcessInfo.processInfo.arguments.contains("-HarborUITestAnimeProfile")
+        #else
+        let restoreTestProfile = false
+        #endif
+        return HarborProfiles(storage: liveStorage, restoreSelection: restoreTestProfile)
+    }()
+
+    nonisolated private static var liveStorage: UserDefaults {
+        #if DEBUG
+        if let suite = ProcessInfo.processInfo.environment["HARBOR_UI_PROFILE_SUITE"],
+           let isolated = UserDefaults(suiteName: suite) {
+            return isolated
+        }
+        #endif
+        return .standard
+    }
     private static let recordsKey = "harbor.profiles.records"
     nonisolated static let selectionKey = "harbor.profiles.selected"
     private let storage: UserDefaults
     private let configurationStore: ProfileConfigurationStore
     @Published private(set) var profiles: [HarborProfile]
+    @Published private var creationReservations: Set<UUID> = []
+
+    var canCreateProfile: Bool {
+        profiles.count + creationReservations.count < Self.maximumProfiles
+    }
     private struct ActiveSelection {
         let id: UUID
         let region: String
@@ -60,7 +84,7 @@ final class HarborProfiles: ObservableObject {
     var activeCatalogRegion: String { activeSelection.region }
     var activeProfileGeneration: UUID { activeSelection.generation }
 
-    init(storage: UserDefaults = .standard) {
+    init(storage: UserDefaults = .standard, restoreSelection: Bool = true) {
         self.storage = storage
         let configurationStore = ProfileConfigurationStore(storage: storage)
         self.configurationStore = configurationStore
@@ -74,7 +98,7 @@ final class HarborProfiles: ObservableObject {
         #endif
         profiles = records
         let chosen = Self.storedID(in: storage)
-        let resolved = records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
+        let resolved = restoreSelection && records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
         activeSelection = ActiveSelection(
             id: resolved, region: configurationStore.catalogRegion(for: records.first { $0.id == resolved } ?? primary)
         )
@@ -123,8 +147,24 @@ final class HarborProfiles: ObservableObject {
         profiles.first { $0.id == activeID } ?? profiles[0]
     }
 
-    nonisolated static func storedID(in storage: UserDefaults = .standard) -> UUID {
+    nonisolated static func storedID() -> UUID {
+        storedID(in: liveStorage)
+    }
+
+    nonisolated static func storedID(in storage: UserDefaults) -> UUID {
         storage.string(forKey: selectionKey).flatMap(UUID.init(uuidString:)) ?? HarborProfile.primaryID
+    }
+
+    /// Reserve a slot before an editor starts importing addons asynchronously.
+    func reserveCreation(for id: UUID) -> Bool {
+        guard canCreateProfile, !creationReservations.contains(id),
+              !profiles.contains(where: { $0.id == id }) else { return false }
+        creationReservations.insert(id)
+        return true
+    }
+
+    func cancelCreation(for id: UUID) {
+        creationReservations.remove(id)
     }
 
     nonisolated static func scoped(
@@ -144,6 +184,8 @@ final class HarborProfiles: ObservableObject {
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile
         } else {
+            guard creationReservations.contains(profile.id) || canCreateProfile else { return nil }
+            creationReservations.remove(profile.id)
             _ = configurationStore.configuration(for: profile, initialSetupState: .pending)
             profiles.append(profile)
         }

@@ -89,18 +89,24 @@ struct RootView: View {
                 selection = .home
                 PerformanceDiagnostics.shared.resetSessionMeasurements()
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: profiles.activeID)
+            .onChange(of: auth.isSignedIn) { signedIn in
+                if !signedIn { selectedForSession = false }
+            }
     }
 
     @ViewBuilder
     private var content: some View {
         if auth.isSignedIn && !selectedForSession && !skipsPickerForExistingTestFixtures {
             HarborProfilesSheet(onSelection: {
+                guard auth.isSignedIn, !selectedForSession else { return }
                 let duration = Int((ProcessInfo.processInfo.systemUptime - pickerStarted) * 1_000)
                 Self.navigationLog.info("Profile chooser dwell: \(duration, privacy: .public) ms")
                 PerformanceDiagnostics.shared.finishProfileChooser()
-                selectedForSession = true
+                withAnimation(reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : .easeOut(duration: 0.12)) {
+                    selectedForSession = true
+                }
             })
+            .transition(.opacity)
             .onAppear {
                 pickerStarted = ProcessInfo.processInfo.systemUptime
                 PerformanceDiagnostics.shared.beginProfileChooser()
@@ -151,6 +157,9 @@ private struct HarborTabs: View {
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @Namespace private var indicator
     @State private var paths: [HarborTab: NavigationPath] = [:]
+    @State private var settingsPath = NavigationPath()
+
+    private enum SettingsDestination: Hashable { case root }
     @State private var keyboardVisible = false
     @State private var reselections: [HarborTab: Int] = [:]
     private var animatesNavigation: Bool { !reducedEffects && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
@@ -168,11 +177,22 @@ private struct HarborTabs: View {
     }
 
     var body: some View {
+        NavigationStack(path: $settingsPath) {
+            tabContent
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: SettingsDestination.self) { _ in
+                    SettingsView()
+                        .onAppear { PerformanceDiagnostics.shared.tabViewLaidOut(id: HarborTab.settings.id) }
+                }
+        }
+    }
+
+    private var tabContent: some View {
         HStack(spacing: 0) {
             if isPad { sidebar }
             VStack(spacing: 0) {
                 ZStack {
-                    ForEach(visibleTabs) { tab in
+                    ForEach(visibleTabs.filter { $0 != .settings }) { tab in
                         if opened.contains(tab) || tab == selectedTab {
                             page(tab)
                                 .scrollIndicators(.hidden)
@@ -198,12 +218,15 @@ private struct HarborTabs: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if !isPad, !keyboardVisible, paths[selectedTab]?.isEmpty != false {
-                    floatingBar.padding(.top, 6)
+                if !isPad, !keyboardVisible, settingsPath.isEmpty, paths[selectedTab]?.isEmpty != false {
+                    floatingBar
+                        .padding(.top, 6)
+                        .transition(.offset(y: 8).combined(with: .opacity))
                 }
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .animation(animatesNavigation ? .easeInOut(duration: 0.26) : nil, value: settingsPath.isEmpty)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -242,16 +265,7 @@ private struct HarborTabs: View {
             if kinds == [.cinema] { LibraryView(path: path) }
             else if kinds == [.anime] { AnimeCatalogTab(path: path, catalog: catalog, mode: .library) }
             else { ProfileCatalogView(path: path, kinds: kinds, mode: .library) }
-        case .settings:
-            SettingsView(path: path, backControl: AnyView(
-                Button { select(.home) } label: {
-                    Image(systemName: "chevron.backward")
-                        .frame(width: 48, height: 48)
-                        .harborControlSurface()
-                }
-                .accessibilityLabel(HarborLocalization.text("Home"))
-                .accessibilityIdentifier("harbor.settings.return.home")
-            ))
+        case .settings: EmptyView()
         }
     }
 
@@ -265,6 +279,16 @@ private struct HarborTabs: View {
     }
 
     private func select(_ tab: HarborTab) {
+        guard settingsPath.isEmpty else { return }
+        if tab == .settings {
+            PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
+            withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
+                settingsPath.append(SettingsDestination.root)
+            }
+            PerformanceDiagnostics.shared.tabSelectionChanged(id: tab.id)
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
         guard selectedTab != tab else {
             // Re-tapping the active tab only bumps the reselect revision: the
             // tab keeps its view, models, and caches, and no network work runs.
@@ -276,12 +300,7 @@ private struct HarborTabs: View {
         opened.insert(tab)
         visitOrder.removeAll { $0 == tab }
         visitOrder.append(tab)
-        let crossesSettings = selectedTab == .settings || tab == .settings
-        if crossesSettings && animatesNavigation {
-            withAnimation(.easeInOut(duration: 0.26)) { selection = tab }
-        } else {
-            selection = tab
-        }
+        selection = tab
         PerformanceDiagnostics.shared.tabSelectionChanged(id: tab.id)
         UISelectionFeedbackGenerator().selectionChanged()
     }

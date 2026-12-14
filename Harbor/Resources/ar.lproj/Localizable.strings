@@ -538,3 +538,5 @@
 "Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device." = "يزامن Harbor عناصر المكتبة المدعومة عبر Stremio. تُحفظ بيانات الملفات الشخصية المحلية وتفضيلاتها على هذا الجهاز.";
 "Your profile" = "ملفك الشخصي";
 "Refresh library" = "تحديث المكتبة";
+"Profile limit reached" = "بلغت الحد الأقصى للملفات الشخصية";
+"You can have up to %@ profiles. Remove a profile before adding another." = "يمكنك إنشاء ما يصل إلى %@ ملفات شخصية. احذف ملفًا قبل إضافة آخر.";

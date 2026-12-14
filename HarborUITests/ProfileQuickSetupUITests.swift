@@ -44,8 +44,81 @@ final class ProfileQuickSetupUITests: XCTestCase {
         XCTAssertFalse(app.buttons["harbor.quickSetup.recommended"].exists)
     }
 
+    func testSixProfilesHideAddAndDeletingInSettingsRestoresIt() {
+        let suite = "HarborUI.\(UUID().uuidString)"
+        let app = XCUIApplication()
+        app.launchEnvironment["HARBOR_UI_PROFILE_SUITE"] = suite
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker",
+                               "-HarborNavigationData", "-harbor.language", "en"]
+        app.launch()
+        defer { app.terminate() }
+
+        let add = app.buttons["harbor.profiles.add"]
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile."))
+        guard tiles.firstMatch.waitForExistence(timeout: 8) else { XCTFail("Profile chooser missing"); return }
+        XCTAssertTrue(add.isHittable)
+        assertAdd(add, follows: tiles.firstMatch, rtl: false)
+        createProfile(in: app, name: "Reading 1", contentKind: "Manga and books")
+
+        app.terminate()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker",
+                               "-HarborNavigationData", "-harbor.language", "ar"]
+        app.launch()
+        let last = tiles.matching(NSPredicate(format: "label == %@", "Reading 1")).firstMatch
+        guard last.waitForExistence(timeout: 8), add.waitForExistence(timeout: 5) else {
+            XCTFail("Second profile and Add should both persist across launches")
+            return
+        }
+        assertAdd(add, follows: last, rtl: true)
+
+        app.terminate()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker",
+                               "-HarborNavigationData", "-harbor.language", "en"]
+        app.launch()
+        for index in 2...5 { createProfile(in: app, name: "Reading \(index)", contentKind: "Manga and books") }
+        let sixth = tiles.matching(NSPredicate(format: "label == %@", "Reading 5")).firstMatch
+        for _ in 0..<5 where !sixth.isHittable { app.swipeUp() }
+        XCTAssertTrue(sixth.isHittable)
+        XCTAssertFalse(add.exists)
+
+        let previous = tiles.matching(NSPredicate(format: "label == %@", "Reading 1")).firstMatch
+        for _ in 0..<5 where !previous.isHittable { app.swipeDown() }
+        guard previous.isHittable else { XCTFail("The first reading profile is not selectable"); return }
+        previous.tap()
+        let settings = app.buttons["harbor.tab.settings"]
+        guard settings.waitForExistence(timeout: 8) else { XCTFail("Settings tab missing"); return }
+        settings.tap()
+        let account = app.buttons["harbor.settings.category.account"]
+        guard account.waitForExistence(timeout: 5) else { XCTFail("Account settings missing"); return }
+        account.tap()
+        let manage = app.buttons["harbor.settings.manageProfiles"]
+        guard manage.waitForExistence(timeout: 5) else { XCTFail("Manage profiles is missing"); return }
+        manage.tap()
+        for _ in 0..<5 where !sixth.isHittable { app.swipeUp() }
+        guard sixth.isHittable else { XCTFail("Sixth profile missing"); return }
+        sixth.press(forDuration: 1)
+        let deleteMenu = app.buttons["Delete profile"].firstMatch
+        guard deleteMenu.waitForExistence(timeout: 5) else { XCTFail("Delete action missing"); return }
+        deleteMenu.tap()
+        let deleteConfirmation = app.buttons["Delete profile"].firstMatch
+        guard deleteConfirmation.waitForExistence(timeout: 5) else { XCTFail("Delete confirmation missing"); return }
+        deleteConfirmation.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertFalse(sixth.exists)
+    }
+
+    private func assertAdd(_ add: XCUIElement, follows profile: XCUIElement, rtl: Bool) {
+        if abs(add.frame.minY - profile.frame.minY) < 8 {
+            if rtl { XCTAssertLessThan(add.frame.midX, profile.frame.midX) }
+            else { XCTAssertGreaterThan(add.frame.midX, profile.frame.midX) }
+        } else {
+            XCTAssertGreaterThan(add.frame.minY, profile.frame.minY)
+        }
+    }
+
     private func launch(language: String) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment["HARBOR_UI_PROFILE_SUITE"] = "HarborUI.\(UUID().uuidString)"
         app.launchArguments = ["-HarborUITestSignedIn", "-HarborNavigationData", "-harbor.language", language]
         app.launch()
         let profiles = app.buttons["harbor.profiles.open"]
@@ -58,7 +131,7 @@ final class ProfileQuickSetupUITests: XCTestCase {
         let add = app.buttons["harbor.profiles.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 6))
         for _ in 0..<8 where !add.isHittable { app.swipeUp() }
-        XCTAssertTrue(add.isHittable)
+        guard add.isHittable else { XCTFail("Add Profile is not available"); return }
         add.tap()
         let nameField = app.textFields["harbor.profiles.name"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 6))

@@ -121,6 +121,95 @@ final class ProfileConfigurationTests: XCTestCase {
     }
 
     @MainActor
+    func testColdStartUsesPrimaryPlaceholderWithoutDiscardingProfileData() throws {
+        try withStorage { storage in
+            let previousSession = HarborProfiles(storage: storage)
+            let anime = try XCTUnwrap(previousSession.save(name: "Anime", symbol: "sparkles", palette: 2, kind: .anime))
+            previousSession.setCatalogRegion("JP", for: anime.id)
+            previousSession.select(anime.id)
+            let scopedProgress = HarborProfiles.scoped("test.watch.progress", for: anime.id)
+            storage.set(42, forKey: scopedProgress)
+            XCTAssertEqual(HarborProfiles.storedID(in: storage), anime.id)
+
+            let coldStart = HarborProfiles(storage: storage, restoreSelection: false)
+            XCTAssertEqual(coldStart.activeID, HarborProfile.primaryID)
+            XCTAssertEqual(HarborProfiles.storedID(in: storage), HarborProfile.primaryID)
+            XCTAssertEqual(coldStart.profiles, previousSession.profiles)
+            XCTAssertEqual(coldStart.configuration(for: anime.id)?.catalogRegion, "JP")
+            XCTAssertEqual(storage.integer(forKey: scopedProgress), 42)
+            coldStart.select(anime.id)
+            XCTAssertEqual(coldStart.activeCatalogRegion, "JP")
+        }
+    }
+
+    @MainActor
+    func testProfileCapAppliesAtSaveAndReleasesCapacityAfterDeletion() throws {
+        try withStorage { storage in
+            let store = HarborProfiles(storage: storage)
+            var added: [HarborProfile] = []
+            for index in 1..<HarborProfiles.maximumProfiles {
+                added.append(try XCTUnwrap(store.save(name: "Profile \(index)", symbol: "person.fill", palette: 0)))
+            }
+            XCTAssertEqual(store.profiles.count, 6)
+            XCTAssertFalse(store.canCreateProfile)
+            XCTAssertNil(store.save(name: "Overflow", symbol: "person.fill", palette: 0))
+            XCTAssertFalse(store.remove(HarborProfile.primaryID))
+
+            let last = try XCTUnwrap(added.last)
+            XCTAssertNotNil(store.save(id: last.id, name: "Renamed", symbol: last.symbol, palette: last.palette))
+            XCTAssertTrue(store.remove(last.id))
+            XCTAssertTrue(store.canCreateProfile)
+            XCTAssertNotNil(store.save(name: "Replacement", symbol: "person.fill", palette: 0))
+            XCTAssertEqual(HarborProfiles(storage: storage).profiles.count, 6)
+        }
+    }
+
+    @MainActor
+    func testAsynchronousCreationReservationsShareTheSameCapacity() throws {
+        try withStorage { storage in
+            let store = HarborProfiles(storage: storage)
+            for index in 1..<(HarborProfiles.maximumProfiles - 1) {
+                XCTAssertNotNil(store.save(name: "Existing \(index)", symbol: "person.fill", palette: 0))
+            }
+            let reserved = UUID()
+            XCTAssertTrue(store.reserveCreation(for: reserved))
+            XCTAssertFalse(store.reserveCreation(for: reserved))
+            XCTAssertFalse(store.reserveCreation(for: UUID()))
+            XCTAssertNil(store.save(name: "Unreserved", symbol: "person.fill", palette: 0))
+            store.cancelCreation(for: reserved)
+            XCTAssertTrue(store.canCreateProfile)
+            XCTAssertTrue(store.reserveCreation(for: reserved))
+            XCTAssertNotNil(store.save(id: reserved, name: "Reserved", symbol: "person.fill", palette: 0))
+            XCTAssertEqual(store.profiles.count, 6)
+        }
+    }
+
+    @MainActor
+    func testLegacyProfilesOverCapArePreservedInTheirOriginalOrder() throws {
+        try withStorage { storage in
+            let primary = HarborProfile(id: HarborProfile.primaryID, name: "", symbol: "person.fill", palette: 0)
+            let legacy = [primary] + (1...7).map {
+                HarborProfile(id: UUID(), name: "Legacy \($0)", symbol: "person.fill", palette: 0)
+            }
+            let savedRecords = try JSONEncoder().encode(legacy)
+            storage.set(savedRecords, forKey: "harbor.profiles.records")
+
+            let store = HarborProfiles(storage: storage)
+            XCTAssertEqual(store.profiles, legacy)
+            XCTAssertEqual(storage.data(forKey: "harbor.profiles.records"), savedRecords)
+            XCTAssertNil(store.save(name: "Overflow", symbol: "person.fill", palette: 0))
+            store.select(legacy[2].id)
+            XCTAssertEqual(store.profiles, legacy)
+            XCTAssertTrue(store.remove(legacy[7].id))
+            XCTAssertFalse(store.canCreateProfile)
+            XCTAssertTrue(store.remove(legacy[6].id))
+            XCTAssertFalse(store.canCreateProfile)
+            XCTAssertTrue(store.remove(legacy[5].id))
+            XCTAssertTrue(store.canCreateProfile)
+        }
+    }
+
+    @MainActor
     private func withStorage(_ test: (UserDefaults) throws -> Void) throws {
         let name = "HarborProfileConfigurationTests.\(UUID())"
         let storage = try XCTUnwrap(UserDefaults(suiteName: name))

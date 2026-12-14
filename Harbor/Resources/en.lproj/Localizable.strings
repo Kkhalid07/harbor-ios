@@ -538,3 +538,5 @@
 "Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device." = "Harbor syncs eligible library items through Stremio. Local profile data and preferences are stored on this device.";
 "Your profile" = "Your profile";
 "Refresh library" = "Refresh library";
+"Profile limit reached" = "Profile limit reached";
+"You can have up to %@ profiles. Remove a profile before adding another." = "You can have up to %@ profiles. Remove a profile before adding another.";

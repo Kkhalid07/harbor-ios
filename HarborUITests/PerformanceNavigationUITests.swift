@@ -47,10 +47,9 @@ final class PerformanceNavigationUITests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5)
         )
-        XCTAssertTrue(settingsTab.exists)
-        XCTAssertTrue(settingsTab.isSelected)
+        XCTAssertFalse(settingsTab.exists)
 
-        let back = app.buttons["harbor.settings.return.home"]
+        let back = app.navigationBars.firstMatch.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertTrue(back.isHittable)
         capture("Settings-Glass-Return", app: app)
@@ -98,7 +97,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         let title = app.staticTexts["harbor.profiles.title"]
         XCTAssertTrue(title.exists)
         XCTAssertEqual(title.label, "Who is watching?")
-        XCTAssertTrue(app.buttons["harbor.profiles.manage"].exists)
+        XCTAssertFalse(app.buttons["harbor.profiles.manage"].exists)
         let profile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile.")).firstMatch
         XCTAssertTrue(profile.exists)
         XCTAssertEqual(profile.value as? String, "Movies and series")
@@ -179,6 +178,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         app.launchArguments = [
             "-HarborUITestSignedIn", "-HarborTestProfilePicker", "-harbor.language", "en"
         ]
+        app.launchEnvironment["HARBOR_UI_PROFILE_SUITE"] = "HarborUI.\(UUID().uuidString)"
         app.launch()
 
         let add = app.buttons["harbor.profiles.add"]
@@ -309,7 +309,7 @@ final class PerformanceNavigationUITests: XCTestCase {
                 guard nav.buttons.firstMatch.isHittable else { XCTFail("Missing back button for \(category)"); return }
                 nav.buttons.firstMatch.tap()
                 XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.buttons["harbor.tab.settings"].waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["harbor.tab.settings"].exists)
             }
             app.terminate()
         }
@@ -340,6 +340,23 @@ final class PerformanceNavigationUITests: XCTestCase {
         guard last.isHittable else { XCTFail("Last card is not reachable"); return }
         XCTAssertLessThanOrEqual(last.frame.maxY, movies.frame.minY + 1)
         capture("Movies-Last-Card-Above-Navigation", app)
+
+        let settings = app.buttons["harbor.tab.settings"]
+        settings.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
+        XCTAssertFalse(settings.exists)
+        let settingsBack = app.navigationBars.firstMatch.buttons.firstMatch
+        guard settingsBack.waitForExistence(timeout: 5), settingsBack.isHittable else {
+            XCTFail("Settings back button missing")
+            return
+        }
+        settingsBack.tap()
+        XCTAssertTrue(movies.waitForExistence(timeout: 5))
+        XCTAssertTrue(movies.isSelected)
+        guard last.isHittable else {
+            XCTFail("Settings should restore the previous tab and its last visible card")
+            return
+        }
         last.tap()
         let detail = app.descendants(matching: .any)["harbor.detail.content"].firstMatch
         guard detail.waitForExistence(timeout: 6) else { XCTFail("Details did not open"); return }
