@@ -2,6 +2,17 @@ import XCTest
 @testable import Harbor
 
 final class ProfilesAndPlaybackTests: XCTestCase {
+    func testProfileAvatarRequiresHTTPSWithoutCredentials() throws {
+        XCTAssertNil(HarborProfile.avatarURL(from: "http://example.org/a.png"))
+        XCTAssertNil(HarborProfile.avatarURL(from: "https://secret@example.org/a.png"))
+        XCTAssertNil(HarborProfile.avatarURL(from: "file:///a.png"))
+        let url = try XCTUnwrap(HarborProfile.avatarURL(from: "https://example.org/a.png"))
+        var profile = HarborProfile(id: UUID(), name: "One", symbol: "person", palette: 0)
+        profile.avatarLink = url.absoluteString
+        XCTAssertEqual(try JSONDecoder().decode(HarborProfile.self, from: JSONEncoder().encode(profile)).avatarLink,
+                       url.absoluteString)
+        XCTAssertNil(HarborProfile(id: UUID(), name: "Two", symbol: "person", palette: 0).avatarLink)
+    }
     func testLegacyProfileDecodesWithoutContentSettings() throws {
         let original = HarborProfile(id: HarborProfile.primaryID, name: "Old", symbol: "person.fill", palette: 0)
         let encoded = try JSONEncoder().encode(original)

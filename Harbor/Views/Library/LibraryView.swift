@@ -17,6 +17,7 @@ struct LibraryView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
+                Color.clear.frame(height: 0).id("harbor-tab-start")
                     HarborPageHeader(
                         title: HarborLocalization.text("My Library")
                     )

@@ -96,7 +96,7 @@ struct SettingsView: View {
                     .listRowBackground(Theme.surface)
                 }
 
-                Section(HarborLocalization.text("Discovery")) {
+                Section(HarborLocalization.text("Metadata providers")) {
                     NavigationLink {
                         TMDBSetupView()
                     } label: {

@@ -88,10 +88,20 @@ actor ArtworkLoader {
         }
     }
 
+    private final class AvatarRedirectPolicy: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            let allowed = request.url.flatMap { HarborProfile.avatarURL(from: $0.absoluteString) } != nil
+            completionHandler(allowed ? request : nil)
+        }
+    }
+
     private static func download(_ url: URL, using session: URLSession, avatar: Bool) async throws -> Data {
         if avatar {
             guard HarborProfile.avatarURL(from: url.absoluteString) != nil else { throw URLError(.badURL) }
-            let (bytes, response) = try await session.bytes(from: url)
+            let (bytes, response) = try await session.bytes(for: URLRequest(url: url), delegate: AvatarRedirectPolicy())
             try HTTPResponse.validate(response)
             let limit = 4 * 1024 * 1024
             guard let finalURL = response.url, HarborProfile.avatarURL(from: finalURL.absoluteString) != nil,
@@ -140,7 +150,6 @@ struct HarborArtwork<Content: View>: View {
     private struct RequestKey: Equatable {
         let urls: [URL]
         let pixels: Int
-        let avatar: Bool
     }
 
     var body: some View {

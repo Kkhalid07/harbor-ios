@@ -43,6 +43,7 @@ struct HarborMediaBrowser: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                Color.clear.frame(height: 0).id("harbor-tab-start")
                     HarborPageHeader(title: title)
                     HarborSearchField(prompt: title, text: $query)
                     if !rails.isEmpty {

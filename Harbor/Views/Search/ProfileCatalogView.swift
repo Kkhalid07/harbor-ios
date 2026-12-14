@@ -24,6 +24,7 @@ struct ProfileCatalogView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                Color.clear.frame(height: 0).id("harbor-tab-start")
                 if mode == .browse {
                     HarborProfileButton()
                 }

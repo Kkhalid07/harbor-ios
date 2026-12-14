@@ -64,6 +64,7 @@ struct TMDBSetupView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
+    @State private var revealsKey = false
 
     var body: some View {
         ScrollView {
@@ -115,7 +116,19 @@ struct TMDBSetupView: View {
             Text(HarborLocalization.text("TMDB v3 API key"))
                 .font(.caption.weight(.bold))
                 .foregroundColor(Theme.textSecondary)
-            SecureField(HarborLocalization.text("Paste API key"), text: $draft)
+            HStack {
+                if revealsKey {
+                    TextField(HarborLocalization.text("Paste API key"), text: $draft)
+                } else {
+                    SecureField(HarborLocalization.text("Paste API key"), text: $draft)
+                }
+                Button {
+                    revealsKey.toggle()
+                } label: {
+                    Image(systemName: revealsKey ? "eye.slash" : "eye")
+                }
+                .accessibilityLabel(HarborLocalization.text(revealsKey ? "Hide API key" : "Show API key"))
+            }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 14)
