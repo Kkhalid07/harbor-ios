@@ -2,6 +2,10 @@ import Foundation
 
 @MainActor
 struct ProfileProviderCredentials {
+    enum Edit {
+        case new(String), saved(ProviderCredentialReference), detach
+    }
+
     private static let legacyTMDBAccount = "tmdb-api-key"
 
     private let profiles: HarborProfiles
@@ -125,6 +129,106 @@ struct ProfileProviderCredentials {
     func removeUnreferenced(_ reference: ProviderCredentialReference) throws {
         guard !profiles.mayReferenceCredential(reference) else { throw ProviderCredentialVault.Failure.stillReferenced }
         try vault.remove(reference)
+    }
+
+    func savedReferences(for provider: ProviderID) throws -> [ProviderCredentialReference] {
+        try vault.references(for: provider)
+    }
+
+    func linkedProfiles(for reference: ProviderCredentialReference) -> [HarborProfile] {
+        profiles.profiles.filter { profile in
+            profiles.retainedConfiguration(for: profile.id)?.providers.credentialReferences[reference.provider] == reference
+        }
+    }
+
+    func secretForVerification(_ provider: ProviderID, profileID: UUID) throws -> String? {
+        guard let config = profiles.configuration(for: profileID) else { return nil }
+        if let reference = config.providers.credentialReferences[provider] {
+            guard reference.provider == provider else { throw ProviderCredentialVault.Failure.missingCredential }
+            do {
+                return try vault.credential(for: reference)
+            } catch {
+                if !config.providers.legacyCredentialHandled.contains(provider),
+                   let previous = try legacyCredential(legacyAccount(for: provider, profileID: profileID)) { return previous }
+                throw error
+            }
+        }
+        guard !config.providers.legacyCredentialHandled.contains(provider) else { return nil }
+        return try legacyCredential(legacyAccount(for: provider, profileID: profileID))
+    }
+
+    func storedSecret(for reference: ProviderCredentialReference) throws -> String {
+        try vault.credential(for: reference)
+    }
+
+    /// Prepare and validate references before replacing the profile record. No secret is written for a draft.
+    func commit(
+        _ edits: [ProviderID: Edit], to profileID: UUID,
+        update: (inout ProfileConfiguration) -> Void
+    ) throws {
+        guard let profile = profile(profileID), profiles.configuration(for: profileID) != nil else {
+            throw ProviderCredentialVault.Failure.unsupportedProfileOrProvider
+        }
+        var newlySaved: [ProviderCredentialReference] = []
+        var replacements: [ProviderID: ProviderCredentialReference] = [:]
+        do {
+            for (provider, edit) in edits {
+                try checkSupport(for: provider, in: profile)
+                switch edit {
+                case .new(let secret):
+                    let result = try vault.register(secret, provider: provider)
+                    if result.created { newlySaved.append(result.reference) }
+                    replacements[provider] = result.reference
+                case .saved(let reference):
+                    guard reference.provider == provider else { throw ProviderCredentialVault.Failure.invalidCredential }
+                    _ = try vault.credential(for: reference)
+                    replacements[provider] = reference
+                case .detach:
+                    break
+                }
+            }
+            guard profiles.updateConfiguration(for: profileID, { configuration in
+                update(&configuration)
+                for provider in edits.keys {
+                    configuration.providers.credentialReferences[provider] = replacements[provider]
+                    configuration.providers.legacyCredentialHandled.insert(provider)
+                }
+            }) else { throw ProviderCredentialVault.Failure.storageUnavailable }
+        } catch {
+            for reference in newlySaved { try? removeUnreferenced(reference) }
+            throw error
+        }
+        for provider in edits.keys {
+            if let legacy = legacyAccount(for: provider, profileID: profileID) { _ = storage.remove(legacy) }
+        }
+    }
+
+    /// A shared deletion applies only to the profile IDs displayed in the confirmation.
+    func delete(_ reference: ProviderCredentialReference, confirming profileIDs: Set<UUID>) throws {
+        let linkedIDs = Set(linkedProfiles(for: reference).map(\.id))
+        guard profileIDs == linkedIDs else { throw ProviderCredentialVault.Failure.stillReferenced }
+        var previous: [UUID: ProfileProviderPreferences] = [:]
+        do {
+            for id in linkedIDs {
+                guard let config = profiles.retainedConfiguration(for: id) else {
+                    throw ProviderCredentialVault.Failure.storageUnavailable
+                }
+                previous[id] = config.providers
+                guard profiles.updateRetainedConfiguration(for: id, {
+                    $0.providers.credentialReferences.removeValue(forKey: reference.provider)
+                    $0.providers.legacyCredentialHandled.insert(reference.provider)
+                }) else { throw ProviderCredentialVault.Failure.storageUnavailable }
+            }
+            try removeUnreferenced(reference)
+        } catch {
+            for (id, preferences) in previous {
+                _ = profiles.updateRetainedConfiguration(for: id) { $0.providers = preferences }
+            }
+            throw error
+        }
+        for id in linkedIDs {
+            if let legacy = legacyAccount(for: reference.provider, profileID: id) { _ = storage.remove(legacy) }
+        }
     }
 
     private func checkSupport(for provider: ProviderID, in profile: HarborProfile) throws {

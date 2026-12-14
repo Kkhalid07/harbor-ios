@@ -7,8 +7,22 @@ struct ProfileConfiguration: Codable, Equatable {
     enum SetupState: String, Codable {
         case existingProfile
         case pending
+        case incomplete
         case completed
         case skipped
+    }
+
+    static let currentSetupVersion = 1
+
+    static func opensSetupAfterCreation(_ profile: HarborProfile, isNew: Bool) -> Bool {
+        isNew && supports(profile)
+    }
+
+    mutating func recordSetup(_ state: SetupState) {
+        // Leaving a reopened wizard never downgrades a previously completed setup.
+        guard setupState != .completed || state == .completed else { return }
+        setupState = state
+        setupVersion = Self.currentSetupVersion
     }
 
     let schemaVersion: Int

@@ -25,16 +25,25 @@ struct ProviderCredentialVault {
         self.storage = storage
     }
 
+    func references(for provider: ProviderID) throws -> [ProviderCredentialReference] {
+        try entries(for: provider).keys.sorted { $0.uuidString < $1.uuidString }
+            .map { ProviderCredentialReference(provider: provider, id: $0) }
+    }
+
     func save(_ secret: String, provider: ProviderID) throws -> ProviderCredentialReference {
+        try register(secret, provider: provider).reference
+    }
+
+    func register(_ secret: String, provider: ProviderID) throws -> (reference: ProviderCredentialReference, created: Bool) {
         guard !secret.isEmpty else { throw Failure.invalidCredential }
         var values = try entries(for: provider)
         if let existing = values.first(where: { $0.value == secret }) {
-            return ProviderCredentialReference(provider: provider, id: existing.key)
+            return (ProviderCredentialReference(provider: provider, id: existing.key), false)
         }
         let reference = ProviderCredentialReference(provider: provider, id: UUID())
         values[reference.id] = secret
         try write(values, for: provider)
-        return reference
+        return (reference, true)
     }
 
     func credential(for reference: ProviderCredentialReference) throws -> String {
@@ -48,7 +57,8 @@ struct ProviderCredentialVault {
         if values.isEmpty {
             guard storage.remove(Self.account(for: reference.provider)) else { throw Failure.storageUnavailable }
         } else {
-            try write(values, for: reference.provider)
+            guard let data = try? JSONEncoder().encode(values),
+                  storage.write(Self.account(for: reference.provider), data) else { throw Failure.storageUnavailable }
         }
     }
 

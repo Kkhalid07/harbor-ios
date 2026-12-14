@@ -53,8 +53,13 @@ struct ProfileConfigurationStore {
     @discardableResult
     func update(for profile: HarborProfile, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
         guard var configuration = configuration(for: profile) else { return false }
+        let previousRegion = configuration.catalogRegion
         change(&configuration)
-        return write(configuration)
+        guard write(configuration) else { return false }
+        if previousRegion != configuration.catalogRegion {
+            storage.set(configuration.catalogRegion, forKey: legacyKey(for: profile.id))
+        }
+        return true
     }
 
     func retainedConfiguration(for profileID: UUID) -> ProfileConfiguration? {
