@@ -57,7 +57,9 @@ final class AddonClient {
     // MARK: - Raw addon protocol (GET)
 
     func fetchJSON<T: Decodable>(_ url: URL) async throws -> T {
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await HarborNetworkActivity.shared.perform {
+            try await session.data(from: url)
+        }
         try HTTPResponse.validate(response)
         return try JSONDecoder().decode(T.self, from: data)
     }

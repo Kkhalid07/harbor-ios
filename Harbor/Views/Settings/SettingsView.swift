@@ -10,12 +10,15 @@ struct SettingsView: View {
     @State private var launchPreviewMessage: String?
     @AppStorage(HarborLaunchSound.preferenceKey) private var launchSound = HarborLaunchSound.defaultEnabled
     @State private var confirmSignOut = false
+    @Environment(\.harborTabReselect) private var tabReselect
+    @State private var path = NavigationPath()
 
     private let regions = ["US", "UK", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "BR", "MX", "IN", "JP", "KR", "SE", "PL"]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
+                Color.clear.frame(height: 0).id("harbor-tab-start")
                 HStack {
                     HarborPageHeader(title: HarborLocalization.text("Settings"))
                     Spacer(minLength: 8)
@@ -108,6 +111,7 @@ struct SettingsView: View {
                                 .foregroundColor(Theme.textSecondary)
                         }
                     }
+                    .accessibilityIdentifier("harbor.settings.metadataProviders")
 
                     Picker(selection: $region) {
                         ForEach(regions, id: \.self) { code in
@@ -132,6 +136,11 @@ struct SettingsView: View {
                     NavigationLink(HarborLocalization.text("Playback diagnostics")) {
                         PlaybackDiagnosticsView()
                     }
+                    .accessibilityIdentifier("harbor.settings.playbackDiagnostics")
+                    NavigationLink(HarborLocalization.text("Performance diagnostics")) {
+                        PerformanceDiagnosticsView()
+                    }
+                    .accessibilityIdentifier("harbor.settings.performanceDiagnostics")
                     Toggle(isOn: $launchSound) {
                         Label(HarborLocalization.text("Startup sound"), systemImage: "speaker.wave.2")
                     }
@@ -167,6 +176,8 @@ struct SettingsView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .modifier(HarborTabScrollTop())
+            .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog(
                 HarborLocalization.text("Sign out of Stremio?"),
@@ -191,11 +202,11 @@ struct SettingsView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        HarborBuildInfo.version
     }
 
     private var appBuild: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        HarborBuildInfo.build
     }
 }
 

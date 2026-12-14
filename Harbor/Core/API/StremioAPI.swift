@@ -77,7 +77,9 @@ final class StremioAPI {
         request.timeoutInterval = 30
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await HarborNetworkActivity.shared.perform {
+            try await session.data(for: request)
+        }
         try HTTPResponse.validate(response)
         return data
     }

@@ -58,7 +58,10 @@ struct HarborProfilesSheet: View {
                         .font(HarborTypography.page)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 16)], spacing: 19) {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 108, maximum: 156), spacing: 16)],
+                        spacing: 19
+                    ) {
                         ForEach(profiles.profiles) { profile in
                             Button {
                                 if editing { editor = Editor(profile: profile) }
@@ -101,11 +104,16 @@ struct HarborProfilesSheet: View {
                     }
                 }
                 .padding(Theme.contentPadding)
-                .opacity(entered ? 1 : 0.6)
-                .offset(y: entered ? 0 : 8)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
+                .opacity(entered ? 1 : 0)
+                .scaleEffect(entered ? 1 : 0.98)
                 .onAppear {
-                    withAnimation(reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : .easeOut(duration: 0.24)) {
+                    guard !entered else { return }
+                    if reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled {
                         entered = true
+                    } else {
+                        withAnimation(.easeOut(duration: 0.22)) { entered = true }
                     }
                 }
             }
@@ -233,6 +241,7 @@ private struct HarborProfileEditor: View {
                     TextField("https://", text: $avatarLink)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
+                        .accessibilityIdentifier("harbor.profiles.avatarLink")
                     ProfileAvatar(link: avatarLink, symbol: symbol).frame(width: 64, height: 64)
                     if !avatarLink.isEmpty {
                         Button(HarborLocalization.text("Remove profile image")) { avatarLink = "" }
@@ -296,6 +305,7 @@ private struct HarborProfileEditor: View {
                     }
                     .disabled(saving || (!avatarLink.isEmpty && HarborProfile.avatarURL(from: avatarLink) == nil) || (kind == .custom && customKinds.isEmpty)
                               || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("harbor.profiles.save")
                 }
             }
         }
@@ -306,6 +316,7 @@ private struct ProfileAvatar: View {
     let link: String?
     let symbol: String
     @State private var bitmap: UIImage?
+    @State private var loadedLink: String?
 
     var body: some View {
         ZStack {
@@ -318,12 +329,27 @@ private struct ProfileAvatar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .task(id: link) {
-            bitmap = nil
-            guard let link, let url = HarborProfile.avatarURL(from: link) else { return }
+            guard let link, let url = HarborProfile.avatarURL(from: link) else {
+                bitmap = nil
+                loadedLink = nil
+                return
+            }
+            // The decoded 256 px thumbnail is served from the shared artwork
+            // cache, so reopening the picker or switching profiles never
+            // re-downloads the same avatar. The previous bitmap stays visible
+            // until the new one is ready to avoid a flash.
+            if loadedLink == link, bitmap != nil { return }
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
             let image = try? await ArtworkLoader.shared.image(at: url, pixels: 256, avatar: true)
-            if !Task.isCancelled { bitmap = image }
+            guard !Task.isCancelled else { return }
+            if let image {
+                bitmap = image
+                loadedLink = link
+            } else if loadedLink != link {
+                bitmap = nil
+                loadedLink = nil
+            }
         }
     }
 }

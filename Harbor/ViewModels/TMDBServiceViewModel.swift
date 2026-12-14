@@ -14,7 +14,7 @@ final class TMDBServiceViewModel: ObservableObject {
         self.client = client
     }
 
-    func load(provider: TMDBStreamingProvider, apiKey: String, region: String) async {
+    func load(provider: TMDBStreamingProvider, apiKey: String, region: String, animeOnly: Bool = false) async {
         guard !apiKey.isEmpty else { return }
         let requestID = UUID()
         self.requestID = requestID
@@ -28,7 +28,8 @@ final class TMDBServiceViewModel: ObservableObject {
             let loaded = try await client.serviceCatalog(
                 apiKey: apiKey,
                 provider: provider,
-                region: region
+                region: region,
+                animeOnly: animeOnly
             )
             guard self.requestID == requestID else { return }
             catalog = loaded

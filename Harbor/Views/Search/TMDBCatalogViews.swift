@@ -77,6 +77,7 @@ struct TMDBServiceView: View {
     }
 
     let provider: TMDBStreamingProvider
+    var animeOnly = false
 
     @StateObject private var viewModel = TMDBServiceViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
@@ -97,12 +98,13 @@ struct TMDBServiceView: View {
         .background(Theme.background)
         .navigationTitle(provider.name)
         .harborNavigationChrome()
-        .task(id: [String(active), settings.apiKey, region]) {
+        .task(id: [String(active), settings.apiKey, region, String(animeOnly)]) {
             guard active else { return }
             await viewModel.load(
                 provider: provider,
                 apiKey: settings.apiKey,
-                region: region
+                region: region,
+                animeOnly: animeOnly
             )
         }
     }
@@ -135,7 +137,7 @@ struct TMDBServiceView: View {
     private var catalogRails: some View {
         if scope != .series, !viewModel.catalog.movies.isEmpty {
             AdaptiveMediaRail(
-                title: HarborLocalization.text("Top 10 Movies on %@", provider.name),
+                title: HarborLocalization.text(animeOnly ? "Top anime movies on %@" : "Top 10 Movies on %@", provider.name),
                 subtitle: HarborLocalization.text("Ranked by TMDB popularity in %@", region),
                 metas: viewModel.catalog.movies,
                 source: .home,
@@ -144,7 +146,7 @@ struct TMDBServiceView: View {
         }
         if scope != .movies, !viewModel.catalog.series.isEmpty {
             AdaptiveMediaRail(
-                title: HarborLocalization.text("Top 10 Series on %@", provider.name),
+                title: HarborLocalization.text(animeOnly ? "Top anime series on %@" : "Top 10 Series on %@", provider.name),
                 subtitle: HarborLocalization.text("Ranked by TMDB popularity in %@", region),
                 metas: viewModel.catalog.series,
                 source: .home,
@@ -182,7 +184,12 @@ struct TMDBServiceView: View {
                 Text(provider.name)
                     .font(.system(size: horizontalSizeClass == .regular ? 46 : 34, weight: .black, design: .rounded))
                     .foregroundColor(.white)
-                Text(HarborLocalization.text("Popular movies and series available on %@ right now in %@, ranked by TMDB popularity.", provider.name, region))
+                Text(HarborLocalization.text(
+                    animeOnly
+                        ? "Anime available on %@ right now in %@, ranked by TMDB popularity."
+                        : "Popular movies and series available on %@ right now in %@, ranked by TMDB popularity.",
+                    provider.name, region
+                ))
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.72))
                 Text(HarborLocalization.text("Streaming availability data by JustWatch"))

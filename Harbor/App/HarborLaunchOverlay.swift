@@ -100,7 +100,7 @@ struct HarborLaunchOverlay: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            if visible, !reduceMotion, !isUITest {
+            if visible, allowsMotion, !isUITest {
                 HarborLaunchArtwork(revealed: revealed)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -111,13 +111,17 @@ struct HarborLaunchOverlay: ViewModifier {
             guard !didStart else { return }
             didStart = true
             guard !isUITest else { visible = false; return }
-            if !reduceMotion { withAnimation(.easeOut(duration: 0.72)) { revealed = true } }
+            if allowsMotion { withAnimation(.easeOut(duration: 0.72)) { revealed = true } }
             if soundEnabled { HarborLaunchSound.playIfAppropriate() }
-            guard !reduceMotion else { visible = false; return }
+            guard allowsMotion else { visible = false; return }
             try? await Task.sleep(nanoseconds: 880_000_000)
             guard !Task.isCancelled else { visible = false; return }
             withAnimation(.easeInOut(duration: 0.27)) { visible = false }
         }
+    }
+
+    private var allowsMotion: Bool {
+        !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     private var isUITest: Bool {

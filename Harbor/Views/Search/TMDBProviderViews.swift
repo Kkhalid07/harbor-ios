@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TMDBStreamingProvidersRow: View {
+    var animeOnly = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.harborTabActive) private var active
     @ObservedObject private var settings = TMDBSettingsStore.shared
@@ -10,21 +11,26 @@ struct TMDBStreamingProvidersRow: View {
 
     private var padding: CGFloat { horizontalSizeClass == .regular ? 28 : 16 }
 
+    private var providers: [TMDBStreamingProvider] {
+        animeOnly ? TMDBStreamingProvider.anime : TMDBStreamingProvider.all
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HarborSectionHeader(title: HarborLocalization.text("Your Streaming"))
+            HarborSectionHeader(title: HarborLocalization.text(animeOnly ? "Anime streaming services" : "Your Streaming"))
                 .padding(.horizontal, padding)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 11) {
-                    ForEach(TMDBStreamingProvider.all) { provider in
+                    ForEach(providers) { provider in
                         NavigationLink {
-                            TMDBServiceView(provider: provider)
+                            TMDBServiceView(provider: provider, animeOnly: animeOnly)
                         } label: {
                             TMDBProviderCard(
                                 provider: provider,
                                 logo: provider.providerIDs.compactMap { logos[$0] }.first,
-                                apiKey: settings.apiKey, region: region
+                                apiKey: settings.apiKey, region: region, animeOnly: animeOnly,
+                                animatesBackdrop: provider.id == providers.first?.id
                             )
                         }
                         .buttonStyle(.plain)
@@ -33,7 +39,7 @@ struct TMDBStreamingProvidersRow: View {
                 .padding(.horizontal, padding)
             }
         }
-        .task(id: [String(active), settings.apiKey, region]) {
+        .task(id: [String(active), settings.apiKey, region, String(animeOnly)]) {
             guard active, settings.hasAPIKey, resolvedRegion != region else { return }
             let expectedRegion = region
             do {
@@ -53,15 +59,23 @@ private struct TMDBProviderCard: View {
     let logo: URL?
     let apiKey: String
     let region: String
+    var animeOnly = false
+    /// Only the leading card runs the slow backdrop drift; several concurrent
+    /// continuous animations used to compete for main-thread and GPU time.
+    var animatesBackdrop = false
     @Environment(\.harborTabActive) private var active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var playback = HarborPlaybackActivity.shared
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var backdrop: URL?
     @State private var zoom = false
     @State private var loadedRegion: String?
 
-    private var mayAnimate: Bool { active && scenePhase == .active && !reduceMotion && !lowPower }
+    private var mayAnimate: Bool {
+        animatesBackdrop && active && scenePhase == .active
+            && !reduceMotion && !lowPower && !playback.isPlaying
+    }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -101,9 +115,11 @@ private struct TMDBProviderCard: View {
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
         .onDisappear { zoom = false }
-        .task(id: [region, String(active), String(apiKey.isEmpty)]) {
+        .task(id: [region, String(active), String(apiKey.isEmpty), String(animeOnly)]) {
             guard active, !apiKey.isEmpty, loadedRegion != region else { return }
-            let image = try? await TMDBClient.shared.serviceBackdrop(apiKey: apiKey, provider: provider, region: region)
+            let image = try? await TMDBClient.shared.serviceBackdrop(
+                apiKey: apiKey, provider: provider, region: region, animeOnly: animeOnly
+            )
             guard !Task.isCancelled else { return }
             withAnimation(mayAnimate ? .easeOut(duration: 0.35) : nil) { backdrop = image }
             if image != nil { loadedRegion = region }

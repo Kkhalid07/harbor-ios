@@ -19,8 +19,31 @@ actor ArtworkLoader {
     private let cache = NSCache<NSString, UIImage>()
     private let session: URLSession
 
-    func purgeMemory() { cache.removeAllObjects() }
+    struct Statistics: Sendable {
+        let cachedItems: Int
+        let cachedBytes: Int
+        let inFlight: Int
+    }
+
+    private var cachedItems = 0
+    private var cachedBytes = 0
     private var requests: [Key: Request] = [:]
+
+    /// Approximate cache occupancy for the diagnostics screen. `NSCache` can
+    /// evict at any moment, so the numbers are reported as approximate.
+    func statistics() -> Statistics {
+        Statistics(
+            cachedItems: cachedItems,
+            cachedBytes: cachedBytes,
+            inFlight: requests.values.reduce(0) { $0 + $1.waiters.count }
+        )
+    }
+
+    func purgeMemory() {
+        cache.removeAllObjects()
+        cachedItems = 0
+        cachedBytes = 0
+    }
 
     init(session: URLSession? = nil) {
         let config = URLSessionConfiguration.default
@@ -54,10 +77,14 @@ actor ArtworkLoader {
                 if url.isFileURL && HarborFixture.usesGalleryData {
                     data = try Data(contentsOf: url)
                 } else {
-                    data = try await Self.download(url, using: session, avatar: avatar)
+                    data = try await HarborNetworkActivity.shared.perform {
+                        try await Self.download(url, using: session, avatar: avatar)
+                    }
                 }
                 #else
-                data = try await Self.download(url, using: session, avatar: avatar)
+                data = try await HarborNetworkActivity.shared.perform {
+                    try await Self.download(url, using: session, avatar: avatar)
+                }
                 #endif
                 try Task.checkCancellation()
                 guard data.count <= 16 * 1024 * 1024,
@@ -80,6 +107,10 @@ actor ArtworkLoader {
             let image = try await task.value
             try Task.checkCancellation()
             if let bitmap = image.cgImage {
+                if cache.object(forKey: cacheKey) == nil {
+                    cachedItems += 1
+                    cachedBytes += bitmap.bytesPerRow * bitmap.height
+                }
                 cache.setObject(image, forKey: cacheKey, cost: bitmap.bytesPerRow * bitmap.height)
             }
             return image

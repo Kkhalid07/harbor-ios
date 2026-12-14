@@ -2,7 +2,7 @@ import OSLog
 import SwiftUI
 import UIKit
 
-private enum HarborTab: String, CaseIterable, Identifiable {
+enum HarborTab: String, CaseIterable, Identifiable {
     case home = "Home"
     case discover = "Discover"
     case movies = "Movies"
@@ -66,6 +66,7 @@ struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: HarborTab = .home
     @State private var selectedForSession = false
     @State private var pickerStarted = ProcessInfo.processInfo.systemUptime
@@ -73,7 +74,11 @@ struct RootView: View {
 
     var body: some View {
         content.font(HarborTypography.body)
-            .onChange(of: profiles.activeID) { _ in selection = .home }
+            .onChange(of: profiles.activeID) { _ in
+                selection = .home
+                PerformanceDiagnostics.shared.resetSessionMeasurements()
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: profiles.activeID)
     }
 
     @ViewBuilder
@@ -82,11 +87,17 @@ struct RootView: View {
             HarborProfilesSheet(onSelection: {
                 let duration = Int((ProcessInfo.processInfo.systemUptime - pickerStarted) * 1_000)
                 Self.navigationLog.info("Profile chooser dwell: \(duration, privacy: .public) ms")
+                PerformanceDiagnostics.shared.finishProfileChooser()
                 selectedForSession = true
             })
-            .onAppear { pickerStarted = ProcessInfo.processInfo.systemUptime }
+            .onAppear {
+                pickerStarted = ProcessInfo.processInfo.systemUptime
+                PerformanceDiagnostics.shared.beginProfileChooser()
+            }
         } else if auth.isSignedIn {
-            HarborTabs(selection: $selection).id(profiles.activeID.uuidString + locale.identifier)
+            HarborTabs(selection: $selection)
+                .id(profiles.activeID.uuidString + locale.identifier)
+                .transition(.opacity)
         } else {
             LoginView().id(profiles.activeID)
         }
@@ -108,6 +119,7 @@ private struct HarborTabs: View {
     @StateObject private var catalog = HomeViewModel()
     @Binding var selection: HarborTab
     @State private var opened: Set<HarborTab> = [.home]
+    @State private var visitOrder: [HarborTab] = [.home]
     @Namespace private var indicator
     @Namespace private var settingsTransition
     @State private var reselections: [HarborTab: Int] = [:]
@@ -191,16 +203,35 @@ private struct HarborTabs: View {
 
     private func select(_ tab: HarborTab) {
         guard selectedTab != tab else {
+            // Re-tapping the active tab only bumps the reselect revision: the
+            // tab keeps its view, models, and caches, and no network work runs.
             reselections[tab, default: 0] += 1
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             return
         }
-        opened.insert(selection)
         opened.insert(tab)
+        visitOrder.removeAll { $0 == tab }
+        visitOrder.append(tab)
+        pruneOpened(keeping: tab)
         withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
             selection = tab
         }
         UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// Releases tab roots outside the retention window so hidden screens stop
+    /// holding their own view models, artwork, and scroll state.
+    private func pruneOpened(keeping tab: HarborTab) {
+        var order = visitOrder
+        if !order.contains(.home) { order.insert(.home, at: 0) }
+        let retained = HarborTabRetention.retained(
+            opened: Set(opened.map { $0.rawValue.lowercased() }),
+            selected: tab.rawValue.lowercased(),
+            recency: order.map { $0.rawValue.lowercased() }
+        )
+        let pruned = Set(HarborTab.allCases.filter { retained.contains($0.rawValue.lowercased()) })
+        if pruned != opened { opened = pruned }
+        visitOrder.removeAll { !opened.contains($0) }
     }
 
     private var sidebar: some View {

@@ -3,6 +3,7 @@ import UIKit
 
 final class HarborAppDelegate: NSObject, UIApplicationDelegate {
     func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        PerformanceDiagnostics.shared.noteMemoryWarning()
         Task { await ArtworkLoader.shared.purgeMemory() }
     }
 
@@ -11,6 +12,7 @@ final class HarborAppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         AnalyticsService.shared.configure()
+        PerformanceDiagnostics.shared.activate()
         return true
     }
 }

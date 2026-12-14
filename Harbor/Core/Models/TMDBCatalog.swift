@@ -26,6 +26,18 @@ struct TMDBStreamingProvider: Identifiable, Hashable, Sendable {
         .init(id: "max", name: "Max", providerIDs: [1899, 384], tintHex: "9B6CFF"),
         .init(id: "hulu", name: "Hulu", providerIDs: [15], tintHex: "1CE783"),
     ]
+
+    static let crunchyroll = TMDBStreamingProvider(
+        id: "crunchyroll", name: "Crunchyroll", providerIDs: [283], tintHex: "F47521"
+    )
+
+    /// Services that actually carry anime in most regions. The anime row asks
+    /// TMDB for animation titles only, so an empty service means "no anime
+    /// catalog in this region" rather than invented availability.
+    static let anime: [TMDBStreamingProvider] = {
+        let known = all.filter { ["netflix", "prime", "hulu", "disney", "max"].contains($0.id) }
+        return [crunchyroll] + known
+    }()
 }
 
 struct TMDBServiceCatalog {

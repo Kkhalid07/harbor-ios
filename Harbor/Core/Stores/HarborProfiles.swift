@@ -56,13 +56,54 @@ final class HarborProfiles: ObservableObject {
             try? JSONDecoder().decode([HarborProfile].self, from: $0)
         } ?? []
         let primary = HarborProfile(id: HarborProfile.primaryID, name: "", symbol: "person.fill", palette: 0)
-        let records = saved.contains(where: \.isPrimary) ? saved : [primary] + saved
+        var records = saved.contains(where: \.isPrimary) ? saved : [primary] + saved
+        #if DEBUG
+        records = Self.applyingUITestProfiles(to: records, storage: storage)
+        #endif
         profiles = records
         let chosen = Self.storedID(in: storage)
         let resolved = records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
         activeID = resolved
         if resolved != chosen { storage.removeObject(forKey: Self.selectionKey) }
     }
+
+    #if DEBUG
+    /// Seeds and then cleans up the deterministic anime profile used by the
+    /// screenshot UI tests. Cleanup keeps later tests on the primary cinema
+    /// profile instead of leaking test state between launches.
+    private static func applyingUITestProfiles(
+        to records: [HarborProfile], storage: UserDefaults
+    ) -> [HarborProfile] {
+        let fixtureID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
+        var result = records
+        if ProcessInfo.processInfo.arguments.contains("-HarborUITestAnimeProfile") {
+            if !result.contains(where: { $0.id == fixtureID }) {
+                result.append(HarborProfile(
+                    id: fixtureID,
+                    name: "Anime",
+                    symbol: "sparkles",
+                    palette: 2,
+                    contentKind: .anime,
+                    customKinds: nil,
+                    avatarLink: nil
+                ))
+            }
+            storage.set(fixtureID.uuidString, forKey: Self.selectionKey)
+            if let data = try? JSONEncoder().encode(result) {
+                storage.set(data, forKey: Self.recordsKey)
+            }
+        } else if result.contains(where: { $0.id == fixtureID }) {
+            result.removeAll { $0.id == fixtureID }
+            if Self.storedID(in: storage) == fixtureID {
+                storage.removeObject(forKey: Self.selectionKey)
+            }
+            if let data = try? JSONEncoder().encode(result) {
+                storage.set(data, forKey: Self.recordsKey)
+            }
+        }
+        return result
+    }
+    #endif
 
     var active: HarborProfile {
         profiles.first { $0.id == activeID } ?? profiles[0]

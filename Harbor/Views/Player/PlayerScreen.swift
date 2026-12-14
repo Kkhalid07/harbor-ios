@@ -153,7 +153,10 @@ struct PlayerScreen: View {
         .task(id: automaticSubtitleTrigger) { await preferArabicSubtitleIfAvailable() }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
-        .onAppear { begin() }
+        .onAppear {
+            HarborPlaybackActivity.shared.begin()
+            begin()
+        }
         .onChange(of: player.hasRenderedVideoFrame) { rendered in
             guard rendered, let startupClock else { return }
             self.startupClock = nil
@@ -164,6 +167,7 @@ struct PlayerScreen: View {
             Self.startupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")
         }
         .onDisappear {
+            HarborPlaybackActivity.shared.end()
             controlsHideTask?.cancel()
             nextPlaybackTask?.cancel()
             persistProgress(force: true)
@@ -287,6 +291,9 @@ struct PlayerScreen: View {
     // MARK: - Tick / sync
 
     private func tick() {
+        // Skip polling, analytics, and progress writes while the scene is not
+        // active. The background transition already persists progress once.
+        guard scenePhase == .active else { return }
         player.poll()
         analyticsSession.update(
             state: player.state,

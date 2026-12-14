@@ -74,13 +74,23 @@ final class TMDBClient: @unchecked Sendable {
         )
     }
 
-    func serviceBackdrop(apiKey: String, provider: TMDBStreamingProvider, region: String) async throws -> URL? {
+    func serviceBackdrop(
+        apiKey: String,
+        provider: TMDBStreamingProvider,
+        region: String,
+        animeOnly: Bool = false
+    ) async throws -> URL? {
         let selectedRegion = Self.normalizedRegion(region)
+        var parameters = ["page": "1", "sort_by": "popularity.desc", "watch_region": selectedRegion,
+                          "with_watch_monetization_types": "flatrate",
+                          "with_watch_providers": provider.providerIDs.map(String.init).joined(separator: "|")]
+        if animeOnly {
+            parameters["with_genres"] = "16"
+            parameters["with_keywords"] = "210024"
+        }
         let titles = try await catalog(
             path: "discover/movie", apiKey: apiKey,
-            parameters: ["page": "1", "sort_by": "popularity.desc", "watch_region": selectedRegion,
-                         "with_watch_monetization_types": "flatrate",
-                         "with_watch_providers": provider.providerIDs.map(String.init).joined(separator: "|")],
+            parameters: parameters,
             language: "en-US", kind: .movie
         )
         return titles.prefix(8).compactMap { $0.background.flatMap(URL.init(string:)) }.first
@@ -90,12 +100,13 @@ final class TMDBClient: @unchecked Sendable {
         apiKey: String,
         provider: TMDBStreamingProvider,
         region: String,
-        page: Int = 1
+        page: Int = 1,
+        animeOnly: Bool = false
     ) async throws -> TMDBServiceCatalog {
         let effectiveRegion = Self.normalizedRegion(region)
         let language = HarborLanguage.stored().tmdbLanguage
         let providerIDs = provider.providerIDs.map(String.init).joined(separator: "|")
-        let common = [
+        var common = [
             "page": String(page),
             "sort_by": "popularity.desc",
             "vote_count.gte": "100",
@@ -103,6 +114,12 @@ final class TMDBClient: @unchecked Sendable {
             "with_watch_monetization_types": "flatrate",
             "with_watch_providers": providerIDs,
         ]
+        if animeOnly {
+            // Animation genre plus TMDB's anime keyword keeps regular movies
+            // and series out of the anime profile's service pages.
+            common["with_genres"] = "16"
+            common["with_keywords"] = "210024"
+        }
         async let movies = catalog(
             path: "discover/movie",
             apiKey: apiKey,
@@ -342,7 +359,9 @@ final class TMDBClient: @unchecked Sendable {
         guard let url = components.url else { throw TMDBClientError.invalidURL }
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await HarborNetworkActivity.shared.perform {
+            try await session.data(for: request)
+        }
         try HTTPResponse.validate(
             response,
             invalidResponse: TMDBClientError.invalidResponse,

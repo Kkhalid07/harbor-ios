@@ -11,6 +11,7 @@ struct HomeView: View {
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
+    @ObservedObject private var playback = HarborPlaybackActivity.shared
     @AppStorage(HarborProfiles.scoped("harbor.region")) private var region = "US"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
@@ -30,22 +31,40 @@ struct HomeView: View {
     private var usesExpandedMetrics: Bool { adaptiveLayout == .pad }
     private var horizontalPadding: CGFloat { usesExpandedMetrics ? 28 : 16 }
     private var heroRatio: CGFloat { 1.46 }
+    private var allowsAnimation: Bool {
+        !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled && !playback.isPlaying
+    }
 
     @Environment(\.harborTabReselect) private var tabReselect
+
+    /// Derived home data, computed once per render instead of once per section.
+    /// The rails filter, the dedupe sets, and the recommendation merge used to
+    /// run several times per body pass; the arrays below are built in one pass
+    /// and then only read by the sections.
+    private struct HomeContent {
+        var rails: [Rail] = []
+        var trending: [Meta] = []
+        var continueWatching: [LibraryItem] = []
+        var featured: [MetaNavigation] = []
+        var seriesSuggestions: [Meta] = []
+        var moviesSuggestions: [Meta] = []
+    }
+
     var body: some View {
-        NavigationStack(path: $path) {
+        let content = homeContent()
+        return NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     Color.clear.frame(height: 0).id("harbor-tab-start")
-                    if !featuredNavigations.isEmpty {
-                        featuredCarousel
+                    if !content.featured.isEmpty {
+                        featuredCarousel(content.featured)
                     }
 
-                    if visibleRails.isEmpty && catalog.isLoading && visibleTrending.isEmpty {
+                    if content.rails.isEmpty && catalog.isLoading && content.trending.isEmpty {
                         loadingState
-                    } else if visibleRails.isEmpty
-                                && visibleContinueWatching.isEmpty
-                                && visibleTrending.isEmpty {
+                    } else if content.rails.isEmpty
+                                && content.continueWatching.isEmpty
+                                && content.trending.isEmpty {
                         ContentUnavailableCompat(
                             icon: "sparkles.tv",
                             title: HarborLocalization.text("No catalogs"),
@@ -55,12 +74,17 @@ struct HomeView: View {
                         )
                         .frame(minHeight: 320)
                     } else {
-                        if !visibleContinueWatching.isEmpty {
-                            continueWatchingRow
+                        if !content.continueWatching.isEmpty {
+                            continueWatchingRow(content.continueWatching)
                         }
 
                         if animeOnly {
-                            // Only providers with verified regional anime availability should appear here.
+                            if tmdbSettings.hasAPIKey {
+                                TMDBStreamingProvidersRow(animeOnly: true)
+                            } else {
+                                TMDBKeyPrompt(compact: true)
+                                    .padding(.horizontal, horizontalPadding)
+                            }
                         } else if tmdbSettings.hasAPIKey {
                             TMDBStreamingProvidersRow()
                         } else {
@@ -68,31 +92,30 @@ struct HomeView: View {
                                 .padding(.horizontal, horizontalPadding)
                         }
 
-                        if !visibleTrending.isEmpty {
+                        if !content.trending.isEmpty {
                             AdaptiveMediaRail(
                                 title: HarborLocalization.text(animeOnly ? "Top anime this week" : "Top 10 Trending This Week"),
-                                metas: visibleTrending,
+                                metas: content.trending,
                                 source: .home,
                                 ranked: true
                             )
-                        } else if let firstRail = visibleRails.first {
+                        } else if let firstRail = content.rails.first {
                             TopTenRailRow(rail: firstRail)
                         }
 
-                        let series = suggestions(type: "series")
-                        let movies = suggestions(type: "movie")
-                        if !series.isEmpty {
+                        if !content.seriesSuggestions.isEmpty {
                             AdaptiveMediaRail(title: HarborLocalization.text(animeOnly ? "Anime series you may like" : "Series you may like"),
-                                              metas: series, source: .home)
+                                              metas: content.seriesSuggestions, source: .home)
                         }
-                        if !movies.isEmpty {
+                        if !content.moviesSuggestions.isEmpty {
                             AdaptiveMediaRail(title: HarborLocalization.text(animeOnly ? "Anime movies you may like" : "Movies you may like"),
-                                              metas: movies, source: .home)
+                                              metas: content.moviesSuggestions, source: .home)
                         }
                     }
                 }
                 .padding(.vertical, 14)
             }
+            .accessibilityIdentifier(animeOnly ? "harbor.home.anime" : "harbor.home.cinema")
             .safeAreaInset(edge: .top, spacing: 0) {
                 homeHeader
                     .padding(.vertical, 6)
@@ -121,13 +144,18 @@ struct HomeView: View {
             }
             .task(id: active) {
                 guard active else { return }
+                PerformanceDiagnostics.shared.markHomeVisible()
+                PerformanceDiagnostics.shared.beginHomeLoad()
                 await catalog.loadIfNeeded()
                 if let authKey = AuthStore.shared.authKey {
                     await LibraryStore.shared.refresh(authKey: authKey)
                 }
+                if !Task.isCancelled {
+                    PerformanceDiagnostics.shared.finishHomeLoad()
+                }
             }
             .task(id: suggestionRequestKey) {
-                guard active, tmdbSettings.hasAPIKey else { return }
+                guard active, !playback.isPlaying, tmdbSettings.hasAPIKey else { return }
                 await refreshSuggestions()
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 3_600_000_000_000)
@@ -151,7 +179,7 @@ struct HomeView: View {
             .navigationDestination(for: MetaNavigation.self) { nav in
                 DetailView(nav: nav)
             }
-            .onChange(of: featuredNavigations.count) { count in
+            .onChange(of: content.featured.count) { count in
                 if featuredIndex >= count {
                     featuredIndex = 0
                 }
@@ -162,14 +190,30 @@ struct HomeView: View {
         }
     }
 
+    private func homeContent() -> HomeContent {
+        let trending = visibleTrending
+        let rails = visibleRails
+        let existingSeeds = Set(recommendationSeeds.map(\.id))
+        var content = HomeContent()
+        content.trending = trending
+        content.rails = rails
+        content.continueWatching = visibleContinueWatching(trending: trending, rails: rails)
+        content.featured = featuredNavigations(trending: trending, rails: rails)
+        content.seriesSuggestions = suggestions(type: "series", trending: trending, rails: rails, existing: existingSeeds)
+        content.moviesSuggestions = suggestions(type: "movie", trending: trending, rails: rails, existing: existingSeeds)
+        return content
+    }
+
     private var recommendationSeeds: [LibraryItem] {
         library.items.filter { $0.isBookmarked || $0.isContinueWatching || $0.isWatchedFlagged }
             .sorted { $0.sortTimestamp > $1.sortTimestamp }
     }
 
     private var suggestionRequestKey: String {
-        [String(active), String(tmdbSettings.hasAPIKey), suggestionRefresh.uuidString]
-            .joined(separator: "|") + recommendationSeeds.prefix(8).map { $0.id + $0.mtime }.joined(separator: "|")
+        // Library revision changes only when the local library actually mutates,
+        // so the hourly recommendation loop is not restarted on every render.
+        [String(active), String(tmdbSettings.hasAPIKey), suggestionRefresh.uuidString, String(library.revision), String(playback.isPlaying)]
+            .joined(separator: "|")
     }
 
     private func refreshSuggestions() async {
@@ -199,9 +243,8 @@ struct HomeView: View {
         if let data = try? JSONEncoder().encode(results) { UserDefaults.standard.set(data, forKey: cacheKey) }
     }
 
-    private func suggestions(type: String) -> [Meta] {
-        let existing = Set(recommendationSeeds.map(\.id))
-        let fallbacks = visibleTrending + visibleRails.flatMap(\.metas)
+    private func suggestions(type: String, trending: [Meta], rails: [Rail], existing: Set<String>) -> [Meta] {
+        let fallbacks = trending + rails.flatMap(\.metas)
         var seen = Set<String>()
         return Array((similarTitles + fallbacks).filter {
             $0.type == type && (!animeOnly || Self.isAnime($0)) && !existing.contains($0.id) && seen.insert($0.id).inserted
@@ -225,6 +268,21 @@ struct HomeView: View {
         }
     }
 
+    /// The home sections in render order. Both the cinema and anime profiles
+    /// use this plan; `body` renders the sections in the same sequence.
+    enum HomeSection: String, CaseIterable {
+        case featured
+        case continueWatching
+        case streamingServices
+        case trending
+        case seriesSuggestions
+        case moviesSuggestions
+    }
+
+    static func sectionPlan(animeOnly: Bool) -> [HomeSection] {
+        HomeSection.allCases
+    }
+
     private var visibleTrending: [Meta] {
         animeOnly ? tmdbCatalog.homeTrending.filter(Self.isAnime) : tmdbCatalog.homeTrending
     }
@@ -238,28 +296,28 @@ struct HomeView: View {
         }
     }
 
-    private var visibleContinueWatching: [LibraryItem] {
+    private func visibleContinueWatching(trending: [Meta], rails: [Rail]) -> [LibraryItem] {
         guard animeOnly else { return library.continueWatching }
-        let known = Set((visibleTrending + visibleRails.flatMap(\.metas)).map(\.id))
+        let known = Set((trending + rails.flatMap(\.metas)).map(\.id))
         return library.continueWatching.filter { $0.type == "anime" || known.contains($0.id) }
     }
 
-    private var featuredNavigations: [MetaNavigation] {
-        if !visibleTrending.isEmpty {
-            return visibleTrending.prefix(usesExpandedMetrics ? 5 : 4).map {
+    private func featuredNavigations(trending: [Meta], rails: [Rail]) -> [MetaNavigation] {
+        if !trending.isEmpty {
+            return trending.prefix(usesExpandedMetrics ? 5 : 4).map {
                 MetaNavigation(meta: $0, base: nil, source: .home)
             }
         }
-        guard let rail = visibleRails.first else { return [] }
+        guard let rail = rails.first else { return [] }
         return rail.metas.prefix(4).map {
             MetaNavigation(meta: $0, base: rail.base, source: .home)
         }
     }
 
-    private var featuredCarousel: some View {
+    private func featuredCarousel(_ featured: [MetaNavigation]) -> some View {
         VStack(spacing: 9) {
             TabView(selection: $featuredIndex) {
-                ForEach(Array(featuredNavigations.enumerated()), id: \.element.meta.id) { index, navigation in
+                ForEach(Array(featured.enumerated()), id: \.element.meta.id) { index, navigation in
                     featuredHero(navigation, loadsArtwork: abs(index - featuredIndex) <= 1)
                         .tag(index)
                 }
@@ -268,13 +326,13 @@ struct HomeView: View {
             .aspectRatio(heroRatio, contentMode: .fit)
             .padding(.horizontal, horizontalPadding)
 
-            if featuredNavigations.count > 1 {
+            if featured.count > 1 {
                 HStack(spacing: 6) {
-                    ForEach(featuredNavigations.indices, id: \.self) { index in
+                    ForEach(featured.indices, id: \.self) { index in
                         Capsule()
                             .fill(index == featuredIndex ? Color.white : Color.white.opacity(0.3))
                             .frame(width: index == featuredIndex ? 24 : 7, height: 4)
-                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: featuredIndex)
+                            .animation(allowsAnimation ? .easeInOut(duration: 0.2) : nil, value: featuredIndex)
                     }
                 }
                 .accessibilityHidden(true)
@@ -416,7 +474,7 @@ struct HomeView: View {
         .padding(.horizontal, horizontalPadding)
     }
 
-    private var continueWatchingRow: some View {
+    private func continueWatchingRow(_ items: [LibraryItem]) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack {
                 HarborSectionHeader(title: HarborLocalization.text("Continue Watching"))
@@ -432,7 +490,7 @@ struct HomeView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
-                    ForEach(visibleContinueWatching.prefix(20)) { item in
+                    ForEach(items.prefix(20)) { item in
                         resumeLink(item)
                         .buttonStyle(.plain)
                         .contextMenu {

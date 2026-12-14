@@ -8,6 +8,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var items: [LibraryItem] = [] {
         didSet { rebuildIndexes() }
     }
+    @Published private(set) var revision = 0
     @Published private(set) var isLoading = false
     @Published private(set) var lastSync: Date?
     @Published private(set) var errorMessage: String?
@@ -45,6 +46,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func rebuildIndexes() {
+        revision &+= 1
         itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         continueWatchingCache = items
             .filter(\.isContinueWatching)

@@ -17,7 +17,8 @@ protocol TMDBServiceLoading: AnyObject, Sendable {
         apiKey: String,
         provider: TMDBStreamingProvider,
         region: String,
-        page: Int
+        page: Int,
+        animeOnly: Bool
     ) async throws -> TMDBServiceCatalog
 }
 
@@ -25,13 +26,15 @@ extension TMDBServiceLoading {
     func serviceCatalog(
         apiKey: String,
         provider: TMDBStreamingProvider,
-        region: String
+        region: String,
+        animeOnly: Bool = false
     ) async throws -> TMDBServiceCatalog {
         try await serviceCatalog(
             apiKey: apiKey,
             provider: provider,
             region: region,
-            page: 1
+            page: 1,
+            animeOnly: animeOnly
         )
     }
 }
