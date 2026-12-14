@@ -3,45 +3,131 @@ import XCTest
 final class ProfileQuickSetupUITests: XCTestCase {
     func testNewCinemaAndArabicAnimeProfilesUseDifferentSetup() {
         let cinema = launch(language: "en")
-        createProfile(in: cinema, name: "Cinema \(UUID().uuidString.prefix(6))")
-        XCTAssertTrue(cinema.staticTexts["harbor.quickSetup.cinema"].waitForExistence(timeout: 8))
-        cinema.buttons["harbor.quickSetup.recommended"].tap()
-        XCTAssertTrue(cinema.buttons["harbor.profiles.add"].waitForExistence(timeout: 6))
+        createProfile(in: cinema, name: "Cinema")
+        let ready = cinema.alerts["Your profile is ready!"]
+        guard ready.waitForExistence(timeout: 8) else { XCTFail("Cinema welcome notice missing"); return }
         XCTAssertFalse(cinema.staticTexts["harbor.quickSetup.cinema"].exists)
+        ready.buttons["Go to Settings"].tap()
+        let cinemaProvider = cinema.descendants(matching: .any)["harbor.provider.card.cinemeta"].firstMatch
+        XCTAssertTrue(cinemaProvider.waitForExistence(timeout: 8))
+        XCTAssertFalse(cinema.buttons["harbor.tab.settings"].exists)
         cinema.terminate()
 
-        let arabicAnime = launch(language: "ar")
-        let name = "أنمي \(UUID().uuidString.prefix(6))"
-        createProfile(in: arabicAnime, name: name, contentKind: "الأنمي")
-        let heading = arabicAnime.staticTexts["harbor.quickSetup.anime"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 8))
-        XCTAssertEqual(heading.label, "إعداد ملف الأنمي")
-        arabicAnime.buttons["harbor.quickSetup.custom"].tap()
-        XCTAssertTrue(arabicAnime.descendants(matching: .any)["harbor.provider.card.tmdb"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(arabicAnime.descendants(matching: .any)["harbor.provider.card.cinemeta"].exists)
-        XCTAssertFalse(arabicAnime.descendants(matching: .any)["harbor.provider.card.anilist"].exists)
-        arabicAnime.buttons["harbor.quickSetup.later"].tap()
-        XCTAssertTrue(arabicAnime.buttons["harbor.profiles.add"].waitForExistence(timeout: 6))
-        let tile = arabicAnime.buttons.matching(NSPredicate(
+        let anime = launch(language: "ar")
+        defer { anime.terminate() }
+        let name = "أنمي Harbor"
+        createProfile(in: anime, name: name, contentKind: "الأنمي")
+        let welcome = anime.alerts["مرحبًا بك في عالم الأنمي"]
+        guard welcome.waitForExistence(timeout: 8) else { XCTFail("Arabic anime welcome notice missing"); return }
+        welcome.buttons["لاحقًا"].tap()
+        XCTAssertTrue(anime.buttons["harbor.tab.home"].waitForExistence(timeout: 8))
+        XCTAssertFalse(anime.staticTexts["harbor.quickSetup.anime"].exists)
+
+        anime.terminate()
+        anime.launchArguments.append("-HarborTestProfilePicker")
+        anime.launch()
+        let tile = anime.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label == %@", "harbor.profiles.tile.", name
         )).firstMatch
-        for _ in 0..<6 where !tile.isHittable { arabicAnime.swipeUp() }
-        XCTAssertTrue(tile.isHittable)
-        tile.press(forDuration: 1.0)
-        let reopen = arabicAnime.buttons["فتح الإعداد السريع"].firstMatch
-        XCTAssertTrue(reopen.waitForExistence(timeout: 5))
-        reopen.tap()
-        XCTAssertTrue(heading.waitForExistence(timeout: 6))
-        arabicAnime.buttons["harbor.quickSetup.recommended"].tap()
-        XCTAssertTrue(arabicAnime.buttons["harbor.profiles.add"].waitForExistence(timeout: 6))
+        guard tile.waitForExistence(timeout: 8) else { XCTFail("Created anime profile missing"); return }
+        tile.tap()
+        let settings = anime.buttons["harbor.tab.settings"]
+        guard settings.waitForExistence(timeout: 8), settings.isHittable else {
+            XCTFail("Welcome notice should not block the next launch")
+            return
+        }
+        XCTAssertFalse(welcome.exists)
+        settings.tap()
+        let sources = anime.buttons["harbor.settings.category.sources"]
+        guard sources.waitForExistence(timeout: 5) else { XCTFail("Sources category missing"); return }
+        sources.tap()
+        anime.buttons["harbor.settings.section.content"].tap()
+        let manualSetup = anime.buttons["harbor.profileExperience.openSetup"]
+        guard manualSetup.waitForExistence(timeout: 6) else { XCTFail("Manual setup missing"); return }
+        manualSetup.tap()
+        let heading = anime.staticTexts["harbor.quickSetup.anime"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertEqual(heading.label, "إعداد ملف الأنمي")
+        anime.buttons["harbor.quickSetup.custom"].tap()
+        XCTAssertTrue(anime.descendants(matching: .any)["harbor.provider.card.tmdb"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(anime.descendants(matching: .any)["harbor.provider.card.cinemeta"].exists)
+        XCTAssertFalse(anime.descendants(matching: .any)["harbor.provider.card.anilist"].exists)
+        anime.buttons["harbor.quickSetup.later"].tap()
+        XCTAssertTrue(manualSetup.waitForExistence(timeout: 6))
         XCTAssertFalse(heading.exists)
     }
 
     func testReadingProfileDoesNotPresentSetup() {
         let app = launch(language: "en")
-        createProfile(in: app, name: "Reading \(UUID().uuidString.prefix(6))", contentKind: "Manga and books")
-        XCTAssertTrue(app.buttons["harbor.profiles.add"].waitForExistence(timeout: 6))
+        defer { app.terminate() }
+        createProfile(in: app, name: "Reading", contentKind: "Manga and books")
+        XCTAssertTrue(app.buttons["harbor.tab.home"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["harbor.profiles.title"].exists)
+        XCTAssertFalse(app.alerts["Your profile is ready!"].exists)
         XCTAssertFalse(app.buttons["harbor.quickSetup.recommended"].exists)
+    }
+
+    func testReturningFromBackgroundKeepsTabAndColdLaunchShowsProfilePicker() {
+        let app = launch(language: "en")
+        defer { app.terminate() }
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "harbor.profiles.tile.")).firstMatch
+        guard tile.waitForExistence(timeout: 8) else { XCTFail("Cold launch should show the picker"); return }
+        tile.tap()
+
+        let library = app.buttons["harbor.tab.library"]
+        guard library.waitForExistence(timeout: 8) else { XCTFail("Tab bar missing"); return }
+        library.tap()
+        XCTAssertTrue(library.isSelected)
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(library.waitForExistence(timeout: 8))
+        XCTAssertTrue(library.isSelected)
+        XCTAssertFalse(tile.exists)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(tile.waitForExistence(timeout: 8))
+        XCTAssertFalse(library.exists)
+    }
+
+    func testProfileMenuEditsInPlaceAndCancelKeepsProfile() {
+        let app = launch(language: "en")
+        defer { app.terminate() }
+        createProfile(in: app, name: "Original", contentKind: "Manga and books")
+        let profileButton = app.buttons["harbor.profiles.open"].firstMatch
+        guard profileButton.waitForExistence(timeout: 8) else { XCTFail("Profile menu unavailable"); return }
+        profileButton.tap()
+        let tile = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "harbor.profiles.tile.", "Original"
+        )).firstMatch
+        guard tile.waitForExistence(timeout: 6) else { XCTFail("Original profile missing"); return }
+        let profileID = tile.identifier
+        tile.press(forDuration: 1)
+        let edit = app.buttons["Edit profile"].firstMatch
+        let delete = app.buttons["Delete profile"].firstMatch
+        guard edit.waitForExistence(timeout: 6) else { XCTFail("Edit action missing"); return }
+        XCTAssertTrue(delete.exists)
+        XCTAssertFalse(app.buttons["Open quick setup"].exists)
+        edit.tap()
+        let name = app.textFields["harbor.profiles.name"]
+        guard name.waitForExistence(timeout: 5) else { XCTFail("Editor missing"); return }
+        XCTAssertFalse(app.buttons["harbor.profiles.contentKind"].exists)
+        name.tap()
+        name.typeText(" renamed")
+        app.buttons["harbor.profiles.save"].tap()
+        let renamed = app.buttons[profileID]
+        guard renamed.waitForExistence(timeout: 6) else { XCTFail("Edited profile changed identity"); return }
+        XCTAssertTrue(renamed.label.contains("renamed"))
+        let deletionTitle = "Delete \(renamed.label)?"
+        renamed.press(forDuration: 1)
+        guard delete.waitForExistence(timeout: 6) else { XCTFail("Delete action missing"); return }
+        delete.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        guard cancel.waitForExistence(timeout: 6) else { XCTFail("Delete confirmation missing"); return }
+        XCTAssertTrue(app.staticTexts[deletionTitle].exists)
+        cancel.tap()
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
     }
 
     func testSixProfilesHideAddAndDeletingInSettingsRestoresIt() {
@@ -75,7 +161,17 @@ final class ProfileQuickSetupUITests: XCTestCase {
         app.launchArguments = ["-HarborUITestSignedIn", "-HarborTestProfilePicker",
                                "-HarborNavigationData", "-harbor.language", "en"]
         app.launch()
-        for index in 2...5 { createProfile(in: app, name: "Reading \(index)", contentKind: "Manga and books") }
+        for index in 2...5 {
+            if index > 2 {
+                let profileButton = app.buttons["harbor.profiles.open"].firstMatch
+                guard profileButton.waitForExistence(timeout: 6) else { XCTFail("Profile picker entry missing"); return }
+                profileButton.tap()
+            }
+            createProfile(in: app, name: "Reading \(index)", contentKind: "Manga and books")
+        }
+        let profileButton = app.buttons["harbor.profiles.open"].firstMatch
+        guard profileButton.waitForExistence(timeout: 6) else { XCTFail("Profile picker entry missing"); return }
+        profileButton.tap()
         let sixth = tiles.matching(NSPredicate(format: "label == %@", "Reading 5")).firstMatch
         for _ in 0..<5 where !sixth.isHittable { app.swipeUp() }
         XCTAssertTrue(sixth.isHittable)

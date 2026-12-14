@@ -69,10 +69,22 @@ final class AuthStore: ObservableObject {
         return Keychain.string(for: HarborProfiles.scoped(Self.authKeyAccount, for: id))
     }
 
-    func deleteProfile(_ id: UUID) {
-        guard id != HarborProfile.primaryID else { return }
-        if id == HarborProfiles.shared.activeID { switchProfile(to: HarborProfile.primaryID) }
-        _ = HarborProfiles.shared.remove(id)
+    @discardableResult
+    func deleteProfile(_ id: UUID) -> Bool {
+        let profiles = HarborProfiles.shared
+        guard profiles.canRemove(id) else { return false }
+        let references = Set(profiles.retainedConfiguration(for: id)?.providers.credentialReferences.values.map { $0 } ?? [])
+        if id == profiles.activeID { switchProfile(to: HarborProfile.primaryID) }
+        guard profiles.remove(id) else { return false }
+
+        let credentials = ProfileProviderCredentials(profiles: profiles)
+        var succeeded = Keychain.removeProfileEntries(for: id)
+        for reference in references {
+            do { try credentials.removeUnreferenced(reference) }
+            catch ProviderCredentialVault.Failure.stillReferenced { continue }
+            catch { succeeded = false }
+        }
+        return succeeded
     }
 
     func signOut() {

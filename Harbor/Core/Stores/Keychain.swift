@@ -57,6 +57,28 @@ enum Keychain {
         _ = remove(account: account)
     }
 
+    static func removeProfileEntries(for id: UUID) -> Bool {
+        guard id != HarborProfile.primaryID else { return false }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return true }
+        guard status == errSecSuccess, let entries = result as? [[String: Any]] else { return false }
+        let suffix = HarborProfiles.secondaryScopeSuffix(id)
+        var succeeded = true
+        for entry in entries {
+            guard let account = entry[kSecAttrAccount as String] as? String,
+                  account.hasSuffix(suffix) else { continue }
+            if !remove(account: account) { succeeded = false }
+        }
+        return succeeded
+    }
+
     static func remove(account: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

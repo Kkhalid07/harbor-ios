@@ -210,6 +210,28 @@ final class ProfileConfigurationTests: XCTestCase {
     }
 
     @MainActor
+    func testRemovingProfileClearsOnlyItsConfigurationAndLocalData() throws {
+        try withStorage { storage in
+            let profiles = HarborProfiles(storage: storage)
+            let removed = try XCTUnwrap(profiles.save(name: "To remove", symbol: "person", palette: 0))
+            let retained = try XCTUnwrap(profiles.save(name: "Keep", symbol: "person", palette: 0))
+            let library = HarborProfiles.scoped("harbor.local-library.v1.account", for: removed.id)
+            let otherLibrary = HarborProfiles.scoped("harbor.local-library.v1.account", for: retained.id)
+            storage.set(1, forKey: library)
+            storage.set(true, forKey: library + ".imported")
+            storage.set(2, forKey: otherLibrary)
+            XCTAssertTrue(profiles.remove(removed.id))
+            XCTAssertFalse(profiles.remove(removed.id))
+            XCTAssertNil(storage.object(forKey: library))
+            XCTAssertNil(storage.object(forKey: library + ".imported"))
+            XCTAssertNil(profiles.retainedConfiguration(for: removed.id))
+            XCTAssertEqual(storage.integer(forKey: otherLibrary), 2)
+            XCTAssertNotNil(profiles.retainedConfiguration(for: retained.id))
+            XCTAssertFalse(profiles.remove(HarborProfile.primaryID))
+        }
+    }
+
+    @MainActor
     private func withStorage(_ test: (UserDefaults) throws -> Void) throws {
         let name = "HarborProfileConfigurationTests.\(UUID())"
         let storage = try XCTUnwrap(UserDefaults(suiteName: name))

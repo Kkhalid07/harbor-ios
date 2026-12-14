@@ -44,7 +44,8 @@ struct ProfileConfigurationStore {
 
         let configuration = ProfileConfiguration(
             profileID: profile.id, catalogRegion: legacyRegion(for: profile.id),
-            setupState: initialSetupState, providers: .defaults(for: profile.contentKind ?? .cinema)
+            setupState: initialSetupState, providers: .defaults(for: profile.contentKind ?? .cinema),
+            welcomeNotice: initialSetupState == .pending ? .pending : nil
         )
         write(configuration)
         return configuration

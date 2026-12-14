@@ -170,7 +170,7 @@ final class HarborProfiles: ObservableObject {
     nonisolated static func scoped(
         _ key: String, for id: UUID = HarborProfiles.storedID()
     ) -> String {
-        id == HarborProfile.primaryID ? key : "\(key).profile.\(id.uuidString)"
+        id == HarborProfile.primaryID ? key : key + secondaryScopeSuffix(id)
     }
 
     @discardableResult
@@ -207,6 +207,13 @@ final class HarborProfiles: ObservableObject {
         return true
     }
 
+    func takeWelcomeNotice(for id: UUID) -> HarborContentKind? {
+        guard activeID == id, let profile = profiles.first(where: { $0.id == id }),
+              configuration(for: id)?.welcomeNotice == .pending,
+              updateConfiguration(for: id, { $0.welcomeNotice = .shown }) else { return nil }
+        return profile.contentKind ?? .cinema
+    }
+
     func retainedConfiguration(for id: UUID) -> ProfileConfiguration? {
         guard profiles.contains(where: { $0.id == id }) else { return nil }
         return configurationStore.retainedConfiguration(for: id)
@@ -240,13 +247,27 @@ final class HarborProfiles: ObservableObject {
         }
     }
 
+    func canRemove(_ id: UUID) -> Bool {
+        id != HarborProfile.primaryID && profiles.count > 1 && profiles.contains { $0.id == id }
+    }
+
     @discardableResult
     func remove(_ id: UUID) -> Bool {
-        guard id != HarborProfile.primaryID, id != activeID,
-              profiles.contains(where: { $0.id == id }) else { return false }
+        guard canRemove(id), id != activeID else { return false }
         profiles.removeAll { $0.id == id }
         persist()
+        storage.removeObject(forKey: ProfileConfigurationStore.storageKey(for: id))
+        let suffix = Self.secondaryScopeSuffix(id)
+        let keys = storage.dictionaryRepresentation().keys
+        for key in keys where key.hasSuffix(suffix)
+            || (key.hasPrefix("harbor.local-library.v1.") && key.hasSuffix(suffix + ".imported")) {
+            storage.removeObject(forKey: key)
+        }
         return true
+    }
+
+    nonisolated static func secondaryScopeSuffix(_ id: UUID) -> String {
+        ".profile.\(id.uuidString)"
     }
 
     private func persist() {

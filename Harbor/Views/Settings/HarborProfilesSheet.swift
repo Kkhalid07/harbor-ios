@@ -4,14 +4,19 @@ import UIKit
 struct HarborProfileButton: View {
     @ObservedObject private var profiles = HarborProfiles.shared
     @State private var presented = false
+    @State private var selectedProfile: UUID?
 
     var body: some View {
         HarborIconButton(title: HarborLocalization.text("Profiles"), icon: profiles.active.symbol) {
             presented = true
         }
         .accessibilityIdentifier("harbor.profiles.open")
-        .sheet(isPresented: $presented) {
-            HarborProfilesSheet()
+        .sheet(isPresented: $presented, onDismiss: {
+            guard let id = selectedProfile else { return }
+            selectedProfile = nil
+            AuthStore.shared.switchProfile(to: id)
+        }) {
+            HarborProfilesSheet(onSheetSelection: { selectedProfile = $0 })
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -80,6 +85,7 @@ private struct ProfileAvatarArrival: AnimatableModifier {
 struct HarborProfilesSheet: View {
     var managesProfiles = false
     var onSelection: (() -> Void)? = nil
+    var onSheetSelection: ((UUID) -> Void)? = nil
     @ObservedObject private var profiles = HarborProfiles.shared
     @Environment(\.dismiss) private var dismiss
     @State private var pendingSelection: UUID?
@@ -98,9 +104,9 @@ struct HarborProfilesSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
     @State private var editor: Editor?
-    @State private var setupAfterEditor: HarborProfile?
-    @State private var setupProfile: HarborProfile?
+    @State private var createdProfile: UUID?
     @State private var deleting: HarborProfile?
+    @State private var cleanupFailed = false
 
     private struct Editor: Identifiable {
         let id = UUID()
@@ -126,7 +132,7 @@ struct HarborProfilesSheet: View {
                             ForEach(profiles.profiles) { profile in
                                 Button {
                                     if managesProfiles {
-                                        editor = Editor(profile: profile)
+                                        edit(profile)
                                     } else {
                                         select(profile, viewport: geometry.size)
                                     }
@@ -139,20 +145,18 @@ struct HarborProfilesSheet: View {
                                 .accessibilityIdentifier("harbor.profiles.tile.\(profile.id.uuidString)")
                                 .accessibilityAddTraits(profile.id == profiles.activeID ? .isSelected : [])
                                 .contextMenu {
-                                    if managesProfiles {
-                                        Button { editor = Editor(profile: profile) } label: {
-                                            Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
-                                        }
+                                    Button { edit(profile) } label: {
+                                        Label(HarborLocalization.text("Edit profile"), systemImage: "pencil")
                                     }
-                                    if ProfileConfiguration.supports(profile) {
-                                        Button { setupProfile = profile } label: {
-                                            Label(HarborLocalization.text("Open quick setup"), systemImage: "wand.and.stars")
-                                        }
+                                    Button(role: .destructive) { confirmDeletion(profile) } label: {
+                                        Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
                                     }
-                                    if managesProfiles, !profile.isPrimary {
-                                        Button(role: .destructive) { deleting = profile } label: {
-                                            Label(HarborLocalization.text("Delete profile"), systemImage: "trash")
-                                        }
+                                    .disabled(!profiles.canRemove(profile.id))
+                                }
+                                .accessibilityActions {
+                                    Button(HarborLocalization.text("Edit profile")) { edit(profile) }
+                                    if profiles.canRemove(profile.id) {
+                                        Button(HarborLocalization.text("Delete profile")) { confirmDeletion(profile) }
                                     }
                                 }
                                 .opacity(pendingSelection == profile.id ? 1 : 1 - selectionProgress)
@@ -160,6 +164,7 @@ struct HarborProfilesSheet: View {
                             }
                             if profiles.canCreateProfile {
                                 Button {
+                                    guard editor == nil, deleting == nil, pendingSelection == nil else { return }
                                     if profiles.canCreateProfile { editor = Editor(profile: nil) }
                                     else { limitReached = true }
                                 } label: {
@@ -217,13 +222,18 @@ struct HarborProfilesSheet: View {
                 }
             }
             .sheet(item: $editor, onDismiss: {
-                setupProfile = setupAfterEditor
-                setupAfterEditor = nil
+                guard let id = createdProfile else { return }
+                createdProfile = nil
+                if let onSelection {
+                    AuthStore.shared.switchProfile(to: id)
+                    onSelection()
+                } else {
+                    onSheetSelection?(id)
+                    dismiss()
+                }
             }) { item in
                 HarborProfileEditor(profile: item.profile) { saved in
-                    if ProfileConfiguration.opensSetupAfterCreation(saved, isNew: item.profile == nil) {
-                        setupAfterEditor = saved
-                    }
+                    if item.profile == nil { createdProfile = saved.id }
                 }
             }
             .alert(HarborLocalization.text("Profile limit reached"), isPresented: $limitReached) {
@@ -231,27 +241,40 @@ struct HarborProfilesSheet: View {
             } message: {
                 Text(HarborLocalization.text("You can have up to %@ profiles. Remove a profile before adding another.", HarborProfiles.maximumProfiles))
             }
-            .sheet(item: $setupProfile) { profile in
-                ProfileQuickSetupView(profile: profile)
-            }
-            .confirmationDialog(HarborLocalization.text("Delete profile?"), isPresented: Binding(
+            .confirmationDialog(HarborLocalization.text("Delete %@?", deleting?.displayTitle ?? ""), isPresented: Binding(
                 get: { deleting != nil }, set: { if !$0 { deleting = nil } }
             ), titleVisibility: .visible, presenting: deleting) { profile in
                 Button(HarborLocalization.text("Delete profile"), role: .destructive) {
-                    AuthStore.shared.deleteProfile(profile.id)
+                    guard profiles.canRemove(profile.id) else { return }
+                    cleanupFailed = !AuthStore.shared.deleteProfile(profile.id)
                 }
             } message: { _ in
                 Text(HarborLocalization.text("This removes the profile from this device. Its Stremio account and cloud library are kept."))
             }
+            .alert(HarborLocalization.text("Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged."),
+                   isPresented: $cleanupFailed) {
+                Button(HarborLocalization.text("OK"), role: .cancel) {}
+            }
         }
     }
 
+    private func edit(_ profile: HarborProfile) {
+        guard editor == nil, deleting == nil, pendingSelection == nil else { return }
+        editor = Editor(profile: profile)
+    }
+
+    private func confirmDeletion(_ profile: HarborProfile) {
+        guard editor == nil, deleting == nil, pendingSelection == nil,
+              profiles.canRemove(profile.id) else { return }
+        deleting = profile
+    }
+
     private func select(_ profile: HarborProfile, viewport: CGSize) {
-        guard pendingSelection == nil else { return }
+        guard pendingSelection == nil, editor == nil, deleting == nil else { return }
         pendingSelection = profile.id
         UISelectionFeedbackGenerator().selectionChanged()
         guard let onSelection else {
-            AuthStore.shared.switchProfile(to: profile.id)
+            onSheetSelection?(profile.id)
             dismiss()
             return
         }
@@ -374,19 +397,23 @@ struct HarborProfileEditor: View {
                     .accessibilityIdentifier("harbor.profiles.name")
                     .submitLabel(.done)
                     .onSubmit { nameFocused = false }
-                Picker(HarborLocalization.text("Content type"), selection: $kind) {
-                    ForEach(HarborContentKind.allCases) { value in
-                        Text(HarborLocalization.text(value.title)).tag(value)
+                if profile == nil {
+                    Picker(HarborLocalization.text("Content type"), selection: $kind) {
+                        ForEach(HarborContentKind.allCases) { value in
+                            Text(HarborLocalization.text(value.title)).tag(value)
+                        }
                     }
-                }
-                .accessibilityIdentifier("harbor.profiles.contentKind")
-                if kind == .custom {
-                    ForEach(HarborContentKind.allCases.filter { $0 != .custom }) { value in
-                        Toggle(HarborLocalization.text(value.title), isOn: Binding(
-                            get: { customKinds.contains(value) },
-                            set: { if $0 { customKinds.insert(value) } else { customKinds.remove(value) } }
-                        ))
+                    .accessibilityIdentifier("harbor.profiles.contentKind")
+                    if kind == .custom {
+                        ForEach(HarborContentKind.allCases.filter { $0 != .custom }) { value in
+                            Toggle(HarborLocalization.text(value.title), isOn: Binding(
+                                get: { customKinds.contains(value) },
+                                set: { if $0 { customKinds.insert(value) } else { customKinds.remove(value) } }
+                            ))
+                        }
                     }
+                } else {
+                    LabeledRow(label: HarborLocalization.text("Content type"), value: HarborLocalization.text(kind.title))
                 }
                 if profile == nil {
                     Section(HarborLocalization.text("Addons")) {
@@ -468,6 +495,10 @@ struct HarborProfileEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(HarborLocalization.text("Save profile")) {
                         guard !saving else { return }
+                        if let profile, !profiles.profiles.contains(where: { $0.id == profile.id }) {
+                            dismiss()
+                            return
+                        }
                         let id = profile?.id ?? newProfileID
                         let isNew = profile == nil
                         if isNew, !profiles.reserveCreation(for: id) {

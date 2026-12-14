@@ -540,3 +540,11 @@
 "Refresh library" = "Refresh library";
 "Profile limit reached" = "Profile limit reached";
 "You can have up to %@ profiles. Remove a profile before adding another." = "You can have up to %@ profiles. Remove a profile before adding another.";
+"Your profile is ready!" = "Your profile is ready!";
+"Welcome to the world of anime" = "Welcome to the world of anime";
+"Make it yours by setting up anime metadata, ratings, and content sources." = "Make it yours by setting up anime metadata, ratings, and content sources.";
+"For a better viewing experience, set up metadata providers, ratings, and content sources in Settings." = "For a better viewing experience, set up metadata providers, ratings, and content sources in Settings.";
+"Go to Settings" = "Go to Settings";
+"Delete %@?" = "Delete %@?";
+"Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged." = "Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged.";
+"Later" = "Later";

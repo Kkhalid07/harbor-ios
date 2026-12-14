@@ -53,7 +53,7 @@ final class LaunchSmokeTests: XCTestCase {
         capture("Settings", app: app)
 
         XCTAssertFalse(settingsTab.exists)
-        let back = app.navigationBars.firstMatch.buttons.firstMatch
+        let back = app.buttons["harbor.settings.close"]
         guard back.waitForExistence(timeout: 5), back.isHittable else {
             XCTFail("Settings should provide a native back button")
             return

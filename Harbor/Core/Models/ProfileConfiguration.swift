@@ -14,9 +14,12 @@ struct ProfileConfiguration: Codable, Equatable {
 
     static let currentSetupVersion = 1
 
-    static func opensSetupAfterCreation(_ profile: HarborProfile, isNew: Bool) -> Bool {
-        isNew && supports(profile)
+    // Nil on records created before the welcome notice was introduced.
+    enum WelcomeNotice: String, Codable {
+        case pending, shown
     }
+
+    var welcomeNotice: WelcomeNotice?
 
     mutating func recordSetup(_ state: SetupState) {
         // Leaving a reopened wizard never downgrades a previously completed setup.
@@ -33,12 +36,14 @@ struct ProfileConfiguration: Codable, Equatable {
     var providers: ProfileProviderPreferences
 
     init(profileID: UUID, catalogRegion: String, setupState: SetupState,
-         providers: ProfileProviderPreferences = .defaults(for: .cinema)) {
+         providers: ProfileProviderPreferences = .defaults(for: .cinema),
+         welcomeNotice: WelcomeNotice? = nil) {
         schemaVersion = Self.currentSchemaVersion
         self.profileID = profileID
         self.catalogRegion = catalogRegion
         self.setupState = setupState
         self.providers = providers
+        self.welcomeNotice = welcomeNotice
     }
 
     static func supports(_ profile: HarborProfile) -> Bool {

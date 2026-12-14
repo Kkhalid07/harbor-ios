@@ -3,15 +3,41 @@ import XCTest
 @testable import Harbor
 
 final class ProfileExperienceTests: XCTestCase {
-    func testAutomaticSetupOnlyForNewSupportedProfiles() {
-        for kind in HarborContentKind.allCases {
-            let profile = HarborProfile(id: UUID(), name: "Profile", symbol: "person", palette: 0, contentKind: kind)
-            XCTAssertEqual(ProfileConfiguration.opensSetupAfterCreation(profile, isNew: true),
-                           kind == .cinema || kind == .anime)
-            XCTAssertFalse(ProfileConfiguration.opensSetupAfterCreation(profile, isNew: false))
+    @MainActor
+    func testWelcomeNoticeIsIndependentOfManualSetupAndOnlyForNewSupportedProfiles() throws {
+        try withProfiles { profiles, defaults, _ in
+            XCTAssertNil(profiles.takeWelcomeNotice(for: HarborProfile.primaryID))
+            for kind in HarborContentKind.allCases {
+                let profile = try XCTUnwrap(profiles.save(name: kind.rawValue, symbol: "person", palette: 0, kind: kind))
+                XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
+                profiles.select(profile.id)
+                if kind == .cinema || kind == .anime {
+                    XCTAssertEqual(profiles.takeWelcomeNotice(for: profile.id), kind)
+                    XCTAssertEqual(profiles.configuration(for: profile.id)?.welcomeNotice, .shown)
+                    XCTAssertEqual(profiles.configuration(for: profile.id)?.setupState, .pending)
+                    XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
+                    XCTAssertNil(HarborProfiles(storage: defaults).takeWelcomeNotice(for: profile.id))
+                } else {
+                    XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
+                }
+            }
         }
         XCTAssertEqual(ProviderRegistry.available(for: .cinema).map(\.id), [.cinemeta, .tmdb])
         XCTAssertEqual(ProviderRegistry.available(for: .anime).map(\.id), [.tmdb])
+    }
+
+    @MainActor
+    func testPreexistingPendingSetupDoesNotOptIntoWelcomeNotice() throws {
+        try withProfiles { profiles, defaults, _ in
+            let existing = HarborProfile(id: UUID(), name: "Existing", symbol: "person", palette: 0, contentKind: .anime)
+            defaults.set(try JSONEncoder().encode(profiles.profiles + [existing]), forKey: "harbor.profiles.records")
+            let oldConfiguration = ProfileConfiguration(profileID: existing.id, catalogRegion: "US", setupState: .pending)
+            defaults.set(try JSONEncoder().encode(oldConfiguration), forKey: ProfileConfigurationStore.storageKey(for: existing.id))
+            let reopened = HarborProfiles(storage: defaults)
+            reopened.select(existing.id)
+            XCTAssertNil(reopened.takeWelcomeNotice(for: existing.id))
+            XCTAssertEqual(reopened.configuration(for: existing.id)?.setupState, .pending)
+        }
     }
 
     @MainActor

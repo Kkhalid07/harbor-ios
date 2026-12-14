@@ -76,10 +76,13 @@ extension EnvironmentValues {
 struct RootView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var profiles = HarborProfiles.shared
-    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: HarborTab = .home
     @State private var selectedForSession = false
+    @State private var welcomeReady = false
+    @State private var settingsEntry: HarborSettingsEntry?
+    @State private var settingsVisible = false
+    @State private var profileAfterSettings: UUID?
     @State private var pickerStarted = ProcessInfo.processInfo.systemUptime
     private static let navigationLog = Logger(subsystem: "site.harbor.ios", category: "navigation-timing")
 
@@ -90,8 +93,36 @@ struct RootView: View {
                 PerformanceDiagnostics.shared.resetSessionMeasurements()
             }
             .onChange(of: auth.isSignedIn) { signedIn in
-                if !signedIn { selectedForSession = false }
+                if !signedIn {
+                    selectedForSession = false
+                    welcomeReady = false
+                    profileAfterSettings = nil
+                    settingsEntry = nil
+                }
             }
+            .fullScreenCover(item: $settingsEntry, onDismiss: didCloseSettings) { entry in
+                SettingsView(entry: entry) { id in
+                    profileAfterSettings = id
+                    settingsEntry = nil
+                }
+                .onAppear { PerformanceDiagnostics.shared.tabViewLaidOut(id: HarborTab.settings.id) }
+            }
+    }
+
+    private func didCloseSettings() {
+        settingsVisible = false
+        guard let id = profileAfterSettings, auth.isSignedIn else { return }
+        profileAfterSettings = nil
+        AuthStore.shared.switchProfile(to: id)
+    }
+
+    private func openSettings(_ entry: HarborSettingsEntry) {
+        guard !settingsVisible else { return }
+        PerformanceDiagnostics.shared.tabSelectionStarted(id: HarborTab.settings.id)
+        settingsVisible = true
+        settingsEntry = entry
+        PerformanceDiagnostics.shared.tabSelectionChanged(id: HarborTab.settings.id)
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     @ViewBuilder
@@ -102,8 +133,15 @@ struct RootView: View {
                 let duration = Int((ProcessInfo.processInfo.systemUptime - pickerStarted) * 1_000)
                 Self.navigationLog.info("Profile chooser dwell: \(duration, privacy: .public) ms")
                 PerformanceDiagnostics.shared.finishProfileChooser()
-                withAnimation(reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : .easeOut(duration: 0.12)) {
+                if #available(iOS 17.0, *), !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        selectedForSession = true
+                    } completion: {
+                        welcomeReady = auth.isSignedIn
+                    }
+                } else {
                     selectedForSession = true
+                    welcomeReady = true
                 }
             })
             .transition(.opacity)
@@ -112,9 +150,10 @@ struct RootView: View {
                 PerformanceDiagnostics.shared.beginProfileChooser()
             }
         } else if auth.isSignedIn {
-            HarborTabs(selection: $selection)
+            HarborTabs(selection: $selection, welcomeReady: welcomeReady || skipsPickerForExistingTestFixtures,
+                       settingsVisible: settingsVisible, openSettings: openSettings)
                 .environment(\.harborCatalogRegion, profiles.activeCatalogRegion)
-                .id(profiles.activeID.uuidString + locale.identifier)
+                .id(profiles.activeID)
                 .transition(.opacity)
         } else {
             LoginView().id(profiles.activeID)
@@ -139,16 +178,64 @@ private final class HarborTabModels: ObservableObject {
     }
 }
 
+@MainActor
+private final class HarborPresentationWindow {
+    weak var window: UIWindow?
+
+    func waitUntilAlertIsGone() async -> Bool {
+        while let presented = window?.rootViewController?.presentedViewController {
+            guard presented is UIAlertController || presented.isBeingDismissed, !Task.isCancelled else { return false }
+            try? await Task.sleep(nanoseconds: 16_000_000)
+        }
+        return !Task.isCancelled && window != nil
+    }
+}
+
+private struct HarborPresentationAnchor: UIViewRepresentable {
+    let reference: HarborPresentationWindow
+
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.reference = reference
+        return view
+    }
+
+    func updateUIView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: UIView {
+        weak var reference: HarborPresentationWindow?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            reference?.window = window
+        }
+    }
+}
+
 private struct HarborTabs: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     // Children observe the catalog individually. Its publications must not invalidate the tab shell.
     @StateObject private var models: HarborTabModels
     private var catalog: HomeViewModel { models.catalog }
     @Binding var selection: HarborTab
-    init(selection: Binding<HarborTab>) {
+    let welcomeReady: Bool
+    let settingsVisible: Bool
+    let openSettings: (HarborSettingsEntry) -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var welcomeKind: HarborContentKind?
+    @State private var openMetadataAfterWelcome = false
+    @State private var presentationWindow = HarborPresentationWindow()
+
+    init(selection: Binding<HarborTab>, welcomeReady: Bool, settingsVisible: Bool,
+         openSettings: @escaping (HarborSettingsEntry) -> Void) {
         _selection = selection
+        self.welcomeReady = welcomeReady
+        self.settingsVisible = settingsVisible
+        self.openSettings = openSettings
         _models = StateObject(wrappedValue: HarborTabModels(animeOnly: HarborProfiles.shared.active.enabledKinds == [.anime]))
     }
 
@@ -157,9 +244,6 @@ private struct HarborTabs: View {
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @Namespace private var indicator
     @State private var paths: [HarborTab: NavigationPath] = [:]
-    @State private var settingsPath = NavigationPath()
-
-    private enum SettingsDestination: Hashable { case root }
     @State private var keyboardVisible = false
     @State private var reselections: [HarborTab: Int] = [:]
     private var animatesNavigation: Bool { !reducedEffects && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
@@ -168,6 +252,9 @@ private struct HarborTabs: View {
         (kinds.contains(.cinema) || kinds == [.anime]) ? HarborTab.allCases : [.home, .discover, .library, .settings]
     }
     private var selectedTab: HarborTab { visibleTabs.contains(selection) ? selection : .home }
+    private var mayShowWelcome: Bool {
+        welcomeReady && scenePhase == .active && !settingsVisible && selectedTab == .home
+    }
 
     private var isPad: Bool {
         HarborAdaptiveLayout.resolve(
@@ -177,14 +264,36 @@ private struct HarborTabs: View {
     }
 
     var body: some View {
-        NavigationStack(path: $settingsPath) {
-            tabContent
-                .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: SettingsDestination.self) { _ in
-                    SettingsView()
-                        .onAppear { PerformanceDiagnostics.shared.tabViewLaidOut(id: HarborTab.settings.id) }
+        tabContent
+            .background {
+                HarborPresentationAnchor(reference: presentationWindow)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .task(id: mayShowWelcome) {
+                guard mayShowWelcome, welcomeKind == nil, !Task.isCancelled else { return }
+                welcomeKind = HarborProfiles.shared.takeWelcomeNotice(for: HarborProfiles.shared.activeID)
+            }
+            .alert(HarborLocalization.text(welcomeKind == .anime ? "Welcome to the world of anime" : "Your profile is ready!"),
+                   isPresented: Binding(get: { welcomeKind != nil }, set: { if !$0 { welcomeKind = nil } }),
+                   presenting: welcomeKind) { _ in
+                Button(HarborLocalization.text("Go to Settings")) {
+                    welcomeKind = nil
+                    openMetadataAfterWelcome = true
                 }
-        }
+                Button(HarborLocalization.text("Later"), role: .cancel) { welcomeKind = nil }
+            } message: { kind in
+                Text(HarborLocalization.text(kind == .anime
+                    ? "Make it yours by setting up anime metadata, ratings, and content sources."
+                    : "For a better viewing experience, set up metadata providers, ratings, and content sources in Settings."))
+            }
+            .task(id: openMetadataAfterWelcome) {
+                guard openMetadataAfterWelcome else { return }
+                defer { openMetadataAfterWelcome = false }
+                await Task.yield()
+                guard welcomeKind == nil, await presentationWindow.waitUntilAlertIsGone() else { return }
+                openSettings(.metadata)
+            }
     }
 
     private var tabContent: some View {
@@ -195,6 +304,7 @@ private struct HarborTabs: View {
                     ForEach(visibleTabs.filter { $0 != .settings }) { tab in
                         if opened.contains(tab) || tab == selectedTab {
                             page(tab)
+                                .id(locale.identifier)
                                 .scrollIndicators(.hidden)
                                 .environment(\.harborTabActive, tab == selectedTab)
                                 .environment(\.harborTabReselect, reselections[tab, default: 0])
@@ -218,15 +328,17 @@ private struct HarborTabs: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if !isPad, !keyboardVisible, settingsPath.isEmpty, paths[selectedTab]?.isEmpty != false {
+                if !isPad, !keyboardVisible, paths[selectedTab]?.isEmpty != false {
                     floatingBar
                         .padding(.top, 6)
-                        .transition(.offset(y: 8).combined(with: .opacity))
+                        .opacity(settingsVisible ? 0 : 1)
+                        .allowsHitTesting(!settingsVisible)
+                        .accessibilityHidden(settingsVisible)
                 }
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        .animation(animatesNavigation ? .easeInOut(duration: 0.26) : nil, value: settingsPath.isEmpty)
+        .animation(animatesNavigation && !settingsVisible ? .easeOut(duration: 0.2) : nil, value: settingsVisible)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -279,14 +391,9 @@ private struct HarborTabs: View {
     }
 
     private func select(_ tab: HarborTab) {
-        guard settingsPath.isEmpty else { return }
+        guard !settingsVisible else { return }
         if tab == .settings {
-            PerformanceDiagnostics.shared.tabSelectionStarted(id: tab.id)
-            withAnimation(animatesNavigation ? .easeInOut(duration: 0.26) : nil) {
-                settingsPath.append(SettingsDestination.root)
-            }
-            PerformanceDiagnostics.shared.tabSelectionChanged(id: tab.id)
-            UISelectionFeedbackGenerator().selectionChanged()
+            openSettings(.index)
             return
         }
         guard selectedTab != tab else {

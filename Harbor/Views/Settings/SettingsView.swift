@@ -46,8 +46,32 @@ private enum SettingsPage: String, Hashable {
     }
 }
 
+enum HarborSettingsEntry: String, Identifiable {
+    case index, metadata
+
+    var id: Self { self }
+}
+
+private enum SettingsRoute: Hashable {
+    case category(SettingsCategory)
+    case page(SettingsPage)
+}
+
 struct SettingsView: View {
     @ObservedObject private var profiles = HarborProfiles.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var path: [SettingsRoute]
+    let onProfileCreated: (UUID) -> Void
+
+    init(entry: HarborSettingsEntry, onProfileCreated: @escaping (UUID) -> Void) {
+        self.onProfileCreated = onProfileCreated
+        _path = State(initialValue: entry == .metadata ? [.category(.sources), .page(.metadata)] : [])
+    }
+
+    private func localized(_ key: String) -> String {
+        HarborLocalization.translation(key, language: HarborLanguage(rawValue: locale.identifier) ?? .english)
+    }
 
     private var canConfigureMetadata: Bool {
         !profiles.active.enabledKinds.isDisjoint(with: [.cinema, .anime])
@@ -58,13 +82,48 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        NavigationStack(path: $path) {
+            indexPage
+                .navigationDestination(for: SettingsRoute.self) { route in
+                    destination(route)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .category(let category):
+            categoryPage(category)
+                .navigationTitle(localized(category.label.title))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+        case .page(let page):
+            leafPage(page)
+                .navigationTitle(localized(page.label.title))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+        }
+    }
+
+    private var indexPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HarborPageHeader(title: HarborLocalization.text("Settings"))
-                    .accessibilityIdentifier("harbor.settings.header")
+                HStack {
+                    HarborPageHeader(title: localized("Settings"))
+                        .accessibilityIdentifier("harbor.settings.header")
+                    Spacer(minLength: 8)
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.backward")
+                            .frame(width: 48, height: 48)
+                            .harborControlSurface()
+                    }
+                    .accessibilityLabel(localized("Back"))
+                    .accessibilityIdentifier("harbor.settings.close")
+                }
                 VStack(spacing: 0) {
                     ForEach(SettingsCategory.allCases.filter { $0 != .playback || canPlayVideo }) { category in
-                        NavigationLink(value: category) {
+                        NavigationLink(value: SettingsRoute.category(category)) {
                             SettingsRow(title: category.label.title, icon: category.label.icon)
                         }
                         .buttonStyle(.plain)
@@ -82,20 +141,7 @@ struct SettingsView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.background)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationDestination(for: SettingsCategory.self) { category in
-            categoryPage(category)
-                .navigationTitle(HarborLocalization.text(category.label.title))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.visible, for: .navigationBar)
-        }
-        .navigationDestination(for: SettingsPage.self) { page in
-            leafPage(page)
-                .navigationTitle(HarborLocalization.text(page.label.title))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.visible, for: .navigationBar)
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.settings, screenClass: "SettingsView")
         }
@@ -105,7 +151,7 @@ struct SettingsView: View {
     private func categoryPage(_ category: SettingsCategory) -> some View {
         switch category {
         case .account:
-            AccountSetupPage()
+            AccountSetupPage(onProfileCreated: onProfileCreated)
         case .playback:
             SettingsList {
                 pageLink(.player)
@@ -160,7 +206,7 @@ struct SettingsView: View {
     }
 
     private func pageLink(_ page: SettingsPage) -> some View {
-        NavigationLink(value: page) {
+        NavigationLink(value: SettingsRoute.page(page)) {
             SettingsRow(title: page.label.title, icon: page.label.icon, showsChevron: false)
         }
         .accessibilityIdentifier(page.accessibilityID)
@@ -176,10 +222,13 @@ struct SettingsView: View {
         case .metadata:
             if ProfileConfiguration.supports(profiles.active) {
                 ProfileExperienceSettings(profile: profiles.active, section: .providers)
+                    .id(profiles.activeID)
             } else {
                 MetadataSettingsPage()
             }
-        case .content: ProfileExperienceSettings(profile: profiles.active, section: .content)
+        case .content:
+            ProfileExperienceSettings(profile: profiles.active, section: .content)
+                .id(profiles.activeID)
         case .debrid: DebridSetupView()
         case .library: LibrarySettingsPage()
         case .storage: SettingsStoragePage()
@@ -216,6 +265,7 @@ private struct SettingsRowChevron: View {
 }
 
 private struct SettingsRow: View {
+    @Environment(\.locale) private var locale
     let title: String
     let icon: String
     var showsChevron = true
@@ -227,7 +277,8 @@ private struct SettingsRow: View {
                 .frame(width: 28)
                 .foregroundStyle(Theme.textSecondary)
                 .accessibilityHidden(true)
-            Text(HarborLocalization.text(title)).harborFont(.control)
+            Text(HarborLocalization.translation(title, language: HarborLanguage(rawValue: locale.identifier) ?? .english))
+                .harborFont(.control)
             Spacer(minLength: 8)
             if showsChevron { SettingsRowChevron() }
         }
@@ -239,29 +290,40 @@ private struct SettingsRow: View {
 
 private struct AccountSetupPage: View {
     @ObservedObject private var profiles = HarborProfiles.shared
-    @State private var editProfile = false
-    @State private var chooseProfiles = false
+    let onProfileCreated: (UUID) -> Void
+    @State private var presentation: Presentation?
+    @State private var createdProfile: UUID?
+
+    private enum Presentation: String, Identifiable {
+        case edit, manage
+        var id: Self { self }
+    }
 
     var body: some View {
         SettingsList {
-            Button { editProfile = true } label: {
+            Button { if presentation == nil { presentation = .edit } } label: {
                 SettingsRow(title: "Your profile", icon: "person.crop.circle", showsChevron: false)
             }
             .accessibilityIdentifier("harbor.settings.yourProfile")
-            Button { chooseProfiles = true } label: {
+            Button { if presentation == nil { presentation = .manage } } label: {
                 SettingsRow(title: "Profiles", icon: "person.2", showsChevron: false)
             }
             .accessibilityIdentifier("harbor.settings.manageProfiles")
-            NavigationLink(value: SettingsPage.stremio) {
+            NavigationLink(value: SettingsRoute.page(.stremio)) {
                 SettingsRow(title: "Stremio account", icon: "person.badge.key", showsChevron: false)
             }
             .accessibilityIdentifier(SettingsPage.stremio.accessibilityID)
         }
-        .sheet(isPresented: $editProfile) {
-            HarborProfileEditor(profile: profiles.active) { _ in }
-        }
-        .sheet(isPresented: $chooseProfiles) {
-            HarborProfilesSheet(managesProfiles: true)
+        .sheet(item: $presentation, onDismiss: {
+            guard let id = createdProfile else { return }
+            createdProfile = nil
+            onProfileCreated(id)
+        }) { item in
+            switch item {
+            case .edit: HarborProfileEditor(profile: profiles.active) { _ in }
+            case .manage:
+                HarborProfilesSheet(managesProfiles: true, onSheetSelection: { createdProfile = $0 })
+            }
         }
     }
 }

@@ -42,14 +42,14 @@ final class PerformanceNavigationUITests: XCTestCase {
 
         let settingsTab = navigationButton("settings", app: app)
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 12))
-        settingsTab.tap()
+        settingsTab.doubleTap()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5)
         )
         XCTAssertFalse(settingsTab.exists)
 
-        let back = app.navigationBars.firstMatch.buttons.firstMatch
+        let back = app.buttons["harbor.settings.close"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertTrue(back.isHittable)
         capture("Settings-Glass-Return", app: app)
@@ -345,7 +345,7 @@ final class PerformanceNavigationUITests: XCTestCase {
         settings.tap()
         XCTAssertTrue(app.descendants(matching: .any)["harbor.settings.header"].waitForExistence(timeout: 5))
         XCTAssertFalse(settings.exists)
-        let settingsBack = app.navigationBars.firstMatch.buttons.firstMatch
+        let settingsBack = app.buttons["harbor.settings.close"]
         guard settingsBack.waitForExistence(timeout: 5), settingsBack.isHittable else {
             XCTFail("Settings back button missing")
             return

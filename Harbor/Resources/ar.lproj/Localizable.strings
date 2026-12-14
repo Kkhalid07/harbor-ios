@@ -540,3 +540,11 @@
 "Refresh library" = "تحديث المكتبة";
 "Profile limit reached" = "بلغت الحد الأقصى للملفات الشخصية";
 "You can have up to %@ profiles. Remove a profile before adding another." = "يمكنك إنشاء ما يصل إلى %@ ملفات شخصية. احذف ملفًا قبل إضافة آخر.";
+"Your profile is ready!" = "ملفك الشخصي جاهز!";
+"Welcome to the world of anime" = "مرحبًا بك في عالم الأنمي";
+"Make it yours by setting up anime metadata, ratings, and content sources." = "خصص تجربتك من خلال إعداد مزودي بيانات الأنمي والتقييمات ومصادر المحتوى.";
+"For a better viewing experience, set up metadata providers, ratings, and content sources in Settings." = "للحصول على تجربة مشاهدة أفضل، يمكنك إعداد مزودي البيانات الوصفية والتقييمات وتخصيص مصادر المحتوى من الإعدادات.";
+"Go to Settings" = "الانتقال إلى الإعدادات";
+"Delete %@?" = "هل تريد حذف %@؟";
+"Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged." = "تعذّر مسح بعض بيانات الملف المحلية. لم تتأثر ملفاتك الأخرى أو حساب Stremio.";
+"Later" = "لاحقًا";
