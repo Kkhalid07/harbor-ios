@@ -13,18 +13,20 @@ on:
           - fast
         default: full
       runner_image:
-        description: GitHub-hosted macOS runner image
+        description: Build Runner (standard GitHub-hosted macOS image)
         type: choice
         options:
           - macos-15
           - macos-15-intel
+          - macos-26
+          - macos-26-intel
         default: macos-15
       test_filter:
         description: Optional space-separated -only-testing targets (leave empty for all tests)
         type: string
         required: false
         default: ""
-run-name: ${{ inputs.build_mode == 'fast' && 'Fast Build IPA' || 'Build IPA' }} · ${{ github.ref_name }}
+run-name: ${{ inputs.build_mode == 'fast' && 'Fast Build IPA' || 'Build IPA' }} · ${{ github.ref_name }} · ${{ inputs.runner_image || 'macos-15' }}
 
 concurrency:
   group: ${{ inputs.build_mode == 'fast' && format('harbor-fast-ipa-{0}', github.ref) || format('harbor-full-ipa-{0}', github.run_id) }}
@@ -34,45 +36,77 @@ jobs:
   build:
     runs-on: ${{ inputs.runner_image || 'macos-15' }}
     timeout-minutes: 90
+    env:
+      BUILD_RUNNER_LABEL: ${{ inputs.runner_image || 'macos-15' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode for iOS 26
+      - name: Select and verify the runner toolchain
         run: |
-          # Pick the newest Xcode 26 toolchain installed on the runner.
+          host_arch="$(uname -m)"
+          macos="$(sw_vers -productVersion)"
+          printf 'Runner: %s (%s)\nmacOS: %s\nImage version: %s\n' \
+            "$BUILD_RUNNER_LABEL" "$host_arch" "$macos" "${ImageVersion:-unknown}"
+          case "$BUILD_RUNNER_LABEL" in
+            macos-15)       expected_host='15:arm64' ;;
+            macos-15-intel) expected_host='15:x86_64' ;;
+            macos-26)       expected_host='26:arm64' ;;
+            macos-26-intel) expected_host='26:x86_64' ;;
+            *) echo "::error::Unsupported Build Runner: $BUILD_RUNNER_LABEL"; exit 1 ;;
+          esac
+          if [[ "$expected_host" != "${macos%%.*}:$host_arch" ]]; then
+            echo "::error::Expected macOS:architecture $expected_host for $BUILD_RUNNER_LABEL"
+            exit 1
+          fi
+
           best=""
-          best_major=0
-          best_minor=0
+          best_minor=-1
+          best_patch=-1
           for app in /Applications/Xcode*.app; do
-            [ -d "${app}" ] || continue
-            v=$("${app}/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | head -1 | awk '{print $2}')
-            [ -z "${v}" ] && continue
-            major=${v%%.*}
-            rest=${v#*.}
-            minor=${rest%%.*}
-            [ "${minor}" = "${v}" ] && minor=0
-            if [ "${major}" -eq 26 ]; then
-              if [ "${major}" -gt "${best_major}" ] || { [ "${major}" -eq "${best_major}" ] && [ "${minor}" -gt "${best_minor}" ]; }; then
-                best="${app}"
-                best_major="${major}"
-                best_minor="${minor}"
-              fi
+            developer="$app/Contents/Developer"
+            [[ -x "$developer/usr/bin/xcodebuild" ]] || continue
+            version="$(DEVELOPER_DIR="$developer" xcodebuild -version 2>/dev/null)" || continue
+            [[ "$version" =~ ^Xcode[[:space:]]26\.([0-9]+)(\.([0-9]+))?[[:space:]] ]] || continue
+            minor="$((10#${BASH_REMATCH[1]}))"
+            patch="$((10#${BASH_REMATCH[3]:-0}))"
+            sdk="$(DEVELOPER_DIR="$developer" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null)" || continue
+            [[ "$sdk" == 26.* ]] || continue
+            if ((minor > best_minor || (minor == best_minor && patch > best_patch))); then
+              best="$developer"
+              best_minor="$minor"
+              best_patch="$patch"
             fi
           done
-          if [ -n "${best}" ]; then
-            sudo xcode-select --switch "${best}/Contents/Developer"
-          else
-            echo "Xcode 26 was not found on this runner"
+          if [[ -z "$best" ]]; then
+            echo "::error::No installed Xcode 26 toolchain with an iOS 26 SDK on $BUILD_RUNNER_LABEL"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+
+          export DEVELOPER_DIR="$best"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          simulator_sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          if [[ "$simulator_sdk" != 26.* ]]; then
+            echo "::error::Expected an iOS 26 simulator SDK, found $simulator_sdk"
             exit 1
           fi
           xcodebuild -version
+          xcrun swift --version
+          printf 'Developer directory: %s\niPhoneOS SDK: %s\niOS Simulator SDK: %s\n' \
+            "$DEVELOPER_DIR" "$sdk" "$simulator_sdk"
+          {
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+            echo "HARBOR_SIMULATOR_SDK=$simulator_sdk"
+          } >> "$GITHUB_ENV"
 
-      - name: Verify iOS SDK for Liquid Glass
+      - name: Select compatible iPhone and iPad simulators
+        if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
         run: |
-          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "iPhoneOS SDK: ${sdk}"
-          test "${sdk%%.*}" -eq 26
+          set -o pipefail
+          xcrun simctl list devices available -j | python3 .github/scripts/select-ios-simulators.py
 
       - name: Restore Firebase configuration (optional)
         env:
@@ -194,6 +228,8 @@ jobs:
 
       - name: Run tests
         if: github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast'
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -217,7 +253,8 @@ jobs:
           echo "Playback fixture server verified for all routes (including HTTP 206 Range & redirect)"
 
           only_testing_args=()
-          for target in ${{ inputs.test_filter }}; do
+          read -r -a test_targets <<< "$TEST_FILTER"
+          for target in "${test_targets[@]}"; do
             only_testing_args+=("-only-testing:${target}")
           done
 
@@ -225,7 +262,7 @@ jobs:
           if ! xcodebuild -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/HarborCI" -workspace Harbor.xcworkspace \
             -scheme Harbor \
             -configuration Debug \
-            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+            -destination "platform=iOS Simulator,id=$IPHONE_SIMULATOR_UDID" \
             -resultBundlePath build/HarborTests.xcresult \
             ${only_testing_args[@]+"${only_testing_args[@]}"} \
             test \
@@ -234,7 +271,7 @@ jobs:
           fi
 
           # Collect sanitized Harbor playback engine logs from the simulator if available.
-          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for runtime in sorted(data["devices"], reverse=True) for d in data["devices"][runtime] if d["name"] == "iPhone 16 Pro"), ""))' || true)
+          SIM_UDID="$IPHONE_SIMULATOR_UDID"
           if [ -n "$SIM_UDID" ]; then
             xcrun simctl spawn "$SIM_UDID" log show --style compact --last 30m \
               --predicate 'subsystem == "site.harbor.ios"' 2>/dev/null \
@@ -256,7 +293,7 @@ jobs:
         if: (github.event_name != 'workflow_dispatch' || inputs.build_mode != 'fast') && inputs.test_filter == ''
         run: |
           set -o pipefail
-          IPAD_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for runtime in sorted(data["devices"], reverse=True) for d in data["devices"][runtime] if "iPad" in d["name"]), ""))')
+          IPAD_UDID="$IPAD_SIMULATOR_UDID"
           if [ -z "${IPAD_UDID}" ]; then
             echo "No available iPad simulator was found"
             exit 1
@@ -365,12 +402,19 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/Harbor.xcarchive \
             archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
       - name: Package unsigned IPA
         run: |
           APP="build/Harbor.xcarchive/Products/Applications/Harbor.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")" = "16.0"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          archs="$(xcrun lipo -archs "$APP/$executable")"
+          if [[ "$archs" != arm64 ]]; then
+            echo "::error::Expected arm64 iPhone executable, found $archs"
+            exit 1
+          fi
+          echo "IPA executable architecture: $archs"
           for language in ar en; do
             test -s "$APP/$language.lproj/Localizable.strings"
             plutil -lint "$APP/$language.lproj/Localizable.strings"

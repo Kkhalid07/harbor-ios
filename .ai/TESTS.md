@@ -1,3 +1,7 @@
+## تنويع Build Runner للبناء اليدوي
+
+اجتاز actionlint 1.7.12 سيرَي العمل، وBash فحص صياغة 16 خطوة، ونجحت 5 حالات Python لاختيار المحاكي و6 حالات Bash بمحاكاة أدوات الخادم. git diff --check ناجح. لم يُجر بناء Xcode أو تشغيل GitHub Actions.
+
 ## واجهات الإعداد السريع وإدارة تجربة الملف
 
 Tree-sitter فحص 125 ملف Swift. بقيت ملاحظات raw strings في CoreBehaviorTests.swift غير المعدل. تطابقت 528 ترجمة لكل لغة. اجتاز git diff --check وبقي iOS 16. أضيفت ProfileExperienceTests وProfileQuickSetupUITests. لم يُشغّل Xcode أو XCTest أو أي Workflow.

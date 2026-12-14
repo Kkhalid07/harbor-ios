@@ -95,3 +95,5 @@ and concurrency rules.
 - [Harbor](https://github.com/harborstremio/harbor) — design inspiration, MIT licensed
 - [Stremio](https://www.stremio.com) — open addon ecosystem (not affiliated)
 - [MobileVLCKit](https://code.videolan.org/videolan/VLCKit) — media engine
+
+See the [Build IPA runner guide](docs/BUILD_IPA.md) for manual builds and alternatives when macOS runners are queued.
