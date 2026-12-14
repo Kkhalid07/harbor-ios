@@ -115,6 +115,12 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Stamp build commit
+        run: |
+          COMMIT="$(git rev-parse --short HEAD)"
+          sed -i '' "s/static let gitCommit = \"unknown\"/static let gitCommit = \"${COMMIT}\"/" Harbor/Core/Support/HarborBuildInfo.swift
+          grep -n "gitCommit" Harbor/Core/Support/HarborBuildInfo.swift
+
       - name: Identify dependency cache environment
         id: dependency-environment
         run: |
@@ -380,3 +386,17 @@ jobs:
           name: Harbor-ipa
           path: build/Harbor-unsigned.ipa
           if-no-files-found: error
+
+      - name: App size report
+        run: |
+          bash scripts/app-size-report.sh \
+            "build/Harbor.xcarchive/Products/Applications/Harbor.app" \
+            "build/Harbor-unsigned.ipa"
+
+      - name: Upload app size report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Harbor-size-report
+          path: build/size-report.txt
+          if-no-files-found: warn
+          retention-days: 30
