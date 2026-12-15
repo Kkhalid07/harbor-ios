@@ -1,16 +1,21 @@
+import Foundation
 import SwiftUI
 
 private struct PlaybackSelection: Identifiable {
     let id = UUID()
     let request: StreamPlaybackRequest
+    let releaseName: String?
     let requestedAt: Date
     let target: StreamTarget
 }
 
 struct StreamsSheet: View {
     let target: StreamTarget
+    var returnsToDetail = false
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.harborTabActive) private var active
+    @State private var exitToDetail = false
     @StateObject private var engine = StreamEngine()
     @State private var playbackSelection: PlaybackSelection?
     @State private var reloadID = UUID()
@@ -51,14 +56,17 @@ struct StreamsSheet: View {
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.streams, screenClass: "StreamsSheet")
         }
-        .fullScreenCover(item: $playbackSelection) { selection in
+        .fullScreenCover(item: $playbackSelection, onDismiss: {
+            if exitToDetail { exitToDetail = false; dismiss() }
+        }) { selection in
             harborPlayerScreen(
                 streamURL: selection.request.url,
                 title: selection.target.title,
                 target: selection.target,
                 playbackRequestedAt: selection.requestedAt,
-                userAgent: selection.request.userAgent,
-                onReloadSources: { reloadID = UUID() }
+                userAgent: selection.request.userAgent, releaseName: selection.releaseName,
+                onReloadSources: { reloadID = UUID() },
+                onClosePlayback: { exitToDetail = returnsToDetail }
             )
         }
     }
@@ -248,7 +256,8 @@ struct StreamsSheet: View {
     }
 
     private func select(_ stream: ScoredStream) {
-        guard case .success(let request) = StreamPlaybackRequest.resolve(stream.raw) else { return }
+        guard playbackSelection == nil,
+              case .success(let request) = StreamPlaybackRequest.resolve(stream.raw) else { return }
         let url = request.url
         let requestedAt = Date()
         let attemptTarget = playbackTargetForNextAttempt()
@@ -264,6 +273,7 @@ struct StreamsSheet: View {
         AnalyticsService.shared.log(.playbackStartRequested, parameters: parameters)
         playbackSelection = PlaybackSelection(
             request: request,
+            releaseName: stream.raw.behaviorHints?.filename,
             requestedAt: requestedAt,
             target: attemptTarget
         )

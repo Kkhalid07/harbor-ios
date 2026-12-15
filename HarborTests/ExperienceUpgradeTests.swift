@@ -31,7 +31,7 @@ final class ExperienceUpgradeTests: XCTestCase {
         XCTAssertEqual(read.rate, 4)
         XCTAssertEqual(read.subtitleScale, 50)
         XCTAssertEqual(read.subtitlePosition, 0)
-        XCTAssertEqual(read.subtitleDelay, 10)
+        XCTAssertEqual(read.subtitleDelay, SubtitleCue.maximumOffset)
         XCTAssertEqual(read.preferredSubtitleLanguage, "")
     }
 
@@ -114,10 +114,68 @@ final class ExperienceUpgradeTests: XCTestCase {
         settings.speed = 99
         settings.showsLabels = true
         let restored = HarborAppearance(data: settings.data)
-        XCTAssertEqual(restored.barOpacity, 0.08)
+        XCTAssertEqual(restored.barOpacity, 0.45)
         XCTAssertEqual(restored.speed, 1.5)
         XCTAssertTrue(restored.showsLabels)
         XCTAssertNil(restored.animation(.settings, enabled: false))
+    }
+
+    func testSubtitleSyncReadsSubRipWebVTTAndASSWithoutChangingTheFile() throws {
+        let srt = Data("1\r\n00:00:03,250 --> 00:00:04,500\r\nمرحبا <i>Harbor</i>\r\n".utf8)
+        let vtt = Data("WEBVTT\n\n00:05.100 --> 00:06.900 align:start\nKeep watching\n".utf8)
+        let ass = Data("[Events]\nFormat: Layer, Start, End, Text\nDialogue: 0,0:00:07.50,0:00:09.00,{\\b1}Arabic, English\\NSecond line".utf8)
+        let subRip = try XCTUnwrap(SubtitleCue.parse(srt, format: "srt").first)
+        XCTAssertEqual(subRip.start, 3.25, accuracy: 0.001)
+        XCTAssertEqual(subRip.text, "مرحبا Harbor")
+        let web = try XCTUnwrap(SubtitleCue.parse(vtt, format: "vtt").first)
+        XCTAssertEqual(web.start, 5.1, accuracy: 0.001)
+        XCTAssertEqual(SubtitleCue.parse(ass, format: "ass").first?.text, "Arabic, English Second line")
+        XCTAssertEqual(SubtitleCue.parse(ass, format: "ssa").first?.start, 7.5)
+        XCTAssertEqual(SubtitleCue.offset(playbackPosition: 4.5, cueStart: subRip.start), 1.25)
+        XCTAssertEqual(SubtitleCue.offset(playbackPosition: 1.25, cueStart: subRip.start), -2)
+        XCTAssertNil(SubtitleCue.offset(playbackPosition: 1000, cueStart: subRip.start))
+        XCTAssertTrue(SubtitleCue.parse(srt, format: "zip").isEmpty)
+    }
+
+    func testLocalSubtitleImportChecksFormatAndKeepsOriginalBytes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("HarborImport-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("sample.srt")
+        let original = Data("1\n00:00:01,000 --> 00:00:02,000\nترجمة".utf8)
+        try original.write(to: source)
+        let cache = SubtitleFileCache(directory: root.appendingPathComponent("cache", isDirectory: true))
+        let session = SubtitleUse()
+        let local = try await cache.importFile(source, use: session)
+        XCTAssertNotEqual(local, source)
+        XCTAssertEqual(try Data(contentsOf: local), original)
+        await cache.clearUnused()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local.path))
+        session.close()
+        await cache.clearUnused()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: local.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        let invalid = root.appendingPathComponent("unsupported.txt")
+        try original.write(to: invalid)
+        do {
+            _ = try await cache.importFile(invalid, use: SubtitleUse())
+            XCTFail("Unsupported extension was imported")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadUnknown)
+        }
+    }
+
+    @MainActor
+    func testTimelineKeepsConfirmedPositionSeparateFromPendingSeek() {
+        let timeline = PlaybackTimelineState()
+        timeline.update(time: 20, duration: 120, pending: 47)
+        XCTAssertEqual(timeline.sample.confirmedTime, 20)
+        XCTAssertEqual(timeline.sample.visibleTime, 47)
+        timeline.update(time: 21, duration: 120, pending: 47)
+        XCTAssertEqual(timeline.sample.visibleTime, 47)
+        timeline.update(time: 46.9, duration: 120, pending: nil)
+        XCTAssertEqual(timeline.sample.visibleTime, 46.9)
     }
 
     @MainActor

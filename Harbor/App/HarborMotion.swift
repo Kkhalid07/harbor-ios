@@ -21,7 +21,8 @@ struct HarborAppearance: Codable, Equatable {
     var speed = 1.0
     var bounce = 0.12
     var haptics = true
-    var barOpacity = 0.22
+    var barOpacity = 0.90
+    private var darkBarVersion: Bool? = true
     var barHeight = 58.0
     var iconSize = 21.0
     var activeTint: Tint = .white
@@ -34,7 +35,12 @@ struct HarborAppearance: Codable, Equatable {
         self = (try? JSONDecoder().decode(Self.self, from: data)) ?? Self()
         speed = PlayerPreferences.bounded(speed, to: 0.65...1.5, fallback: 1)
         bounce = PlayerPreferences.bounded(bounce, to: 0...0.25, fallback: 0.12)
-        barOpacity = PlayerPreferences.bounded(barOpacity, to: 0.08...0.55, fallback: 0.22)
+        if darkBarVersion == nil {
+            // The old slider controlled glass intensity. Preserve the relative custom setting.
+            barOpacity = abs(barOpacity - 0.22) < 0.0001 ? 0.90 : 0.45 + barOpacity
+            darkBarVersion = true
+        }
+        barOpacity = PlayerPreferences.bounded(barOpacity, to: 0.45...0.97, fallback: 0.90)
         barHeight = PlayerPreferences.bounded(barHeight, to: 52...72, fallback: 58)
         iconSize = PlayerPreferences.bounded(iconSize, to: 17...25, fallback: 21)
     }
@@ -69,13 +75,14 @@ enum HarborMotion: Equatable {
 
 enum HarborMotionAnchor: Hashable {
     case tabBar, settingsBack, homeAvatar(UUID), pickerAvatar(UUID)
-    case homeViewport(UUID), pickerViewport, settingsViewport
+    case homeViewport(UUID), pickerViewport, settingsViewport, tabsViewport
 
     var viewport: Self? {
         switch self {
         case .homeAvatar(let id): return .homeViewport(id)
         case .pickerAvatar: return .pickerViewport
         case .settingsBack: return .settingsViewport
+        case .tabBar: return .tabsViewport
         default: return nil
         }
     }
@@ -160,13 +167,39 @@ struct HarborFloatingSurface: View {
             if reduceTransparency || reducedEffects {
                 shape.fill(Theme.surfaceRaised)
             } else if #available(iOS 26.0, *) {
-                shape.fill(.clear).glassEffect(.clear, in: shape).opacity(appearance.barOpacity)
+                shape.fill(Color(white: 0.11).opacity(appearance.barOpacity))
+                    .glassEffect(.clear, in: shape)
             } else {
-                shape.fill(.ultraThinMaterial).opacity(appearance.barOpacity)
+                shape.fill(.ultraThinMaterial)
+                    .overlay { shape.fill(Color(white: 0.11).opacity(appearance.barOpacity)) }
             }
         }
         .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+
+struct HarborSharedGeometry<Content: View>: View, Animatable {
+    let start: CGRect
+    let end: CGRect
+    var progress: CGFloat
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let phase = min(max(progress, 0), 1)
+        let width = start.width + (end.width - start.width) * phase
+        let height = start.height + (end.height - start.height) * phase
+        let x = start.midX + (end.midX - start.midX) * phase
+        let y = start.midY + (end.midY - start.midY) * phase
+        content(phase)
+            .frame(width: width, height: height)
+            .position(x: x, y: y)
     }
 }

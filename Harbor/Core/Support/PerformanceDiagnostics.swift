@@ -156,6 +156,11 @@ final class PerformanceDiagnostics: ObservableObject {
     private var latestNavigation: (id: String, selection: Int, layout: Int?)?
     private var homeModelInitializations = 0
     private var pageDataTimes: [String: Int] = [:]
+    private var recentInteractions: [String: Int] = [:]
+
+    func recordInteraction(_ label: String, since started: TimeInterval) {
+        recentInteractions[label] = Self.milliseconds(since: started)
+    }
 
     func recordPageData(id: String, started: TimeInterval) {
         pageDataTimes[id] = Self.milliseconds(since: started)
@@ -272,6 +277,9 @@ final class PerformanceDiagnostics: ObservableObject {
         #if DEBUG
         lines.append("Home models initialized: \(homeModelInitializations)")
         #endif
+        for label in recentInteractions.keys.sorted() {
+            if let value = recentInteractions[label] { lines.append("\(label): \(value) ms") }
+        }
         for id in pageDataTimes.keys.sorted() {
             lines.append("Page data (\(id)): \(Self.optionalMilliseconds(pageDataTimes[id]))")
         }

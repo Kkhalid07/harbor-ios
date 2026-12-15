@@ -419,7 +419,7 @@ private struct PlaybackPreferencesPage: View {
                 }
                 labeledSlider("Subtitle size", value: $prefs.subtitleScale, range: 50...200)
                 labeledSlider("Subtitle position", value: $prefs.subtitlePosition, range: 0...300)
-                labeledSlider("Subtitle delay", value: $prefs.subtitleDelay, range: -10...10)
+                labeledSlider("Subtitle delay", value: $prefs.subtitleDelay, range: -SubtitleCue.maximumOffset...SubtitleCue.maximumOffset)
                 SubtitleStyleControls(style: $prefs.subtitleStyle)
                 SubtitleStylePreview(scale: prefs.subtitleScale, position: prefs.subtitlePosition,
                                      textColor: prefs.subtitleColor, style: prefs.subtitleStyle)
@@ -479,7 +479,7 @@ private struct AppearanceSettingsPage: View {
             Toggle(HarborLocalization.text("Interface haptics"), isOn: setting(\.haptics))
             appearanceSlider("Animation speed", value: setting(\.speed), range: 0.65...1.5)
             appearanceSlider("Spring bounce", value: setting(\.bounce), range: 0...0.25)
-            appearanceSlider("Tab bar opacity", value: setting(\.barOpacity), range: 0.08...0.55)
+            appearanceSlider("Tab bar opacity", value: setting(\.barOpacity), range: 0.45...0.97)
             appearanceSlider("Tab bar height", value: setting(\.barHeight), range: 52...72)
             appearanceSlider("Tab icon size", value: setting(\.iconSize), range: 17...25)
             tintPicker("Active tab color", selection: setting(\.activeTint))

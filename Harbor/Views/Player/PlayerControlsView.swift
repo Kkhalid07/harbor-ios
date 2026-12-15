@@ -11,12 +11,12 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
     let previousVideo: MetaVideo?
     let onClose: () -> Void
     let onShowOptions: () -> Void
+    let onShowSubtitles: () -> Void
     let onChangeSource: (() -> Void)?
     let onPlayNext: () -> Void
     let onPlayPrevious: () -> Void
     let onScrubbing: (Bool) -> Void
 
-    @State private var scrubbedPosition: Double?
     @State private var showVolume = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -38,14 +38,12 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
                 }
                 .foregroundStyle(.white.opacity(0.8))
                 Spacer(minLength: 8)
-                if !customization.shows(.subtitles) {
-                    Button(action: onShowOptions) {
-                        Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(HarborLocalization.text("Playback Options"))
-                    .accessibilityIdentifier("harbor.player.options")
+                Button(action: onShowOptions) {
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(HarborLocalization.text("Playback Options"))
+                .accessibilityIdentifier("harbor.player.options")
                 Spacer().frame(width: 44)
             }
             .foregroundStyle(customization.tint)
@@ -54,7 +52,8 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
             Spacer(minLength: 0)
 
             VStack(spacing: 0) {
-                timeline
+                PlaybackProgressRow(timeline: player.timelineState, customization: customization,
+                                    onSeek: { player.seek(to: $0) }, onScrubbing: onScrubbing)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
                         group(.left).frame(maxWidth: .infinity, alignment: .leading)
@@ -83,33 +82,6 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
             .environment(\.layoutDirection, .leftToRight)
         }
         .padding(.horizontal, 12)
-    }
-
-    private var timeline: some View {
-        let elapsed = scrubbedPosition.map { $0 * player.duration } ?? player.currentTime
-        let trailing = customization.layout.showsRemaining ? "-" + Self.timeString(player.duration - elapsed) : Self.timeString(player.duration)
-        return HStack(spacing: 12) {
-            Text(Self.timeString(elapsed)).frame(minWidth: 42, alignment: .leading)
-            PlayerTimeline(
-                value: Binding(get: { scrubbedPosition ?? playbackPosition }, set: { value in
-                    if scrubbedPosition != nil { scrubbedPosition = value }
-                    else { player.seek(to: value * player.duration) }
-                }),
-                customization: customization,
-                onEditingChanged: { editing in
-                    if editing { scrubbedPosition = playbackPosition }
-                    else if let position = scrubbedPosition {
-                        scrubbedPosition = nil
-                        player.seek(to: position * player.duration)
-                    }
-                    onScrubbing(editing)
-                }
-            )
-            .disabled(player.duration <= 0)
-            Text(trailing).frame(minWidth: 48, alignment: .trailing)
-        }
-        .font(.caption.monospacedDigit().weight(.semibold))
-        .foregroundStyle(.white)
     }
 
     private var gradient: Double {
@@ -177,18 +149,9 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
                     .playerTool(tool)
             }
         case .subtitles:
-            Menu {
-                Button(action: onShowOptions) { Label(HarborLocalization.text("Playback Options"), systemImage: "slider.horizontal.3") }
-                Button { player.disableSubtitles() } label: { Label(HarborLocalization.text("Off"), systemImage: "captions.bubble") }
-                ForEach(player.subtitleTracks.filter { $0.id >= 0 }) { track in
-                    Button { player.selectEmbeddedSubtitle(track) } label: {
-                        Label(track.name, systemImage: track.id == player.selectedSubtitleTrackId && player.selectedExternalSubtitleLabel == nil
-                              ? "checkmark" : "captions.bubble")
-                    }
-                }
-            } label: { glyph(tool) } primaryAction: { onShowOptions() }
-                .playerTool(tool)
-                .accessibilityIdentifier("harbor.player.options")
+            action(tool, perform: onShowSubtitles)
+                .accessibilityIdentifier("harbor.player.subtitles")
+
         }
     }
 
@@ -206,8 +169,41 @@ struct PlayerControlsView<Engine: PlaybackEngine>: View {
 
     private func rateText(_ speed: Float) -> String { String(format: "%.2fx", speed) }
 
-    private var playbackPosition: Double {
-        player.duration > 0 ? min(max(player.currentTime / player.duration, 0), 1) : 0
+}
+
+@MainActor
+private struct PlaybackProgressRow: View {
+    @ObservedObject var timeline: PlaybackTimelineState
+    let customization: PlayerCustomization
+    let onSeek: (TimeInterval) -> Void
+    let onScrubbing: (Bool) -> Void
+    @State private var scrubbed: Double?
+
+    var body: some View {
+        let sample = timeline.sample
+        let elapsed = scrubbed.map { $0 * sample.duration } ?? sample.visibleTime
+        let trailing = customization.layout.showsRemaining ? "-" + Self.timeString(sample.duration - elapsed)
+            : Self.timeString(sample.duration)
+        let progress = sample.duration > 0 ? min(max(sample.visibleTime / sample.duration, 0), 1) : 0
+        return HStack(spacing: 12) {
+            Text(Self.timeString(elapsed)).frame(minWidth: 42, alignment: .leading)
+            PlayerTimeline(
+                value: Binding(get: { scrubbed ?? progress }, set: { value in
+                    if scrubbed != nil { scrubbed = value }
+                    else { onSeek(value * sample.duration) }
+                }), customization: customization, onEditingChanged: { editing in
+                    if editing { scrubbed = progress }
+                    else if let fraction = scrubbed {
+                        scrubbed = nil
+                        onSeek(fraction * sample.duration)
+                    }
+                    onScrubbing(editing)
+                }
+            ).disabled(sample.duration <= 0)
+            Text(trailing).frame(minWidth: 48, alignment: .trailing)
+        }
+        .font(.caption.monospacedDigit().weight(.semibold))
+        .foregroundStyle(.white)
     }
 
     private static func timeString(_ interval: TimeInterval) -> String {

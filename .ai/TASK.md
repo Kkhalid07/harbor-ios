@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Advanced UI, Player Responsiveness & Subtitle Experience
+
+قاعدة العمل `c3f0ac5` على `feature/performance-settings-overhaul`. استخدم صورة آيفون مرجعًا للشريط الداكن المثبت، وصورة المشغّل الأفقي مرجعًا للوحة الترجمة. حافظ على MobileVLCKit وiOS 16 والملفات الشخصية، وحسّن الانتقالات والتقديم ووقت ظهور الواجهة. وثّق الفحوص وادفع الالتزام دون بناء سحابي أو دمج.
+
 ## إصلاح ترجمة HarborPlaybackActivity في الأرشفة
 
 من `2ce5f7d` على `feature/performance-settings-overhaul`. أصلح أخطاء UUID المبلّغ عنها في Archive Harbor (unsigned) على Xcode 26.3، وراجع استيرادات ملفات Swift من مرحلتي المشغّل والحركة وعزل DetailViewModel وتزامن TMDBClient. احفظ وادفع الالتزام بعنوان `fix: resolve playback activity compilation failure`. يبقى تشغيل Codemagic وGitHub Actions يدويًا بيد المستخدم.

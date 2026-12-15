@@ -20,19 +20,29 @@ final class SubtitleEngine: ObservableObject {
             return
         }
         #endif
+        let started = ProcessInfo.processInfo.systemUptime
         let token = UUID()
         loadToken = token
-        loadedTarget = nil
-        subtitles = []
+        if loadedTarget != target {
+            loadedTarget = nil
+            subtitles = []
+        }
         addonNames = []
         errorMessage = nil
         isLoading = true
 
-        defer { if loadToken == token { isLoading = false } }
+        defer {
+            if loadToken == token {
+                isLoading = false
+                if !Task.isCancelled { PerformanceDiagnostics.shared.recordInteraction("Subtitle discovery", since: started) }
+            }
+        }
         let addons = await subtitleAddons(for: target)
         guard !Task.isCancelled, loadToken == token else { return }
         addonNames = addons.map(\.displayName)
         guard !addons.isEmpty else {
+            loadedTarget = target
+            subtitles = []
             return
         }
 
@@ -80,11 +90,14 @@ final class SubtitleEngine: ObservableObject {
         guard !Task.isCancelled, loadToken == token else { return }
         loadedTarget = target
         var seen = Set<String>()
-        subtitles = gathered.filter { item in
+        let results = gathered.filter { item in
             seen.insert("\(item.languageCode)|\(item.raw.url)").inserted
         }.sorted {
             ($0.languageCode, $0.addonName, $0.displayName)
                 < ($1.languageCode, $1.addonName, $1.displayName)
+        }
+        if reachableAddons > 0 || subtitles.isEmpty {
+            subtitles = results
         }
         if reachableAddons == 0 {
             errorMessage = HarborLocalization.text("Your subtitle addons are installed, but none could be reached.")

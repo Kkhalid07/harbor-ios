@@ -42,6 +42,10 @@ struct PlayerCustomizationView: View {
                 slider("Control spacing", value: $appearance.layout.spacing, range: 0...14)
                 slider("Control gradient", value: $appearance.layout.gradient, range: 0...0.65)
                 Toggle(HarborLocalization.text("Show remaining time"), isOn: $appearance.layout.showsRemaining)
+                Toggle(HarborLocalization.text("Pause while choosing subtitles"), isOn: Binding(
+                    get: { appearance.layout.pauseForSubtitles ?? false },
+                    set: { appearance.layout.pauseForSubtitles = $0 }
+                ))
                 picker("Control blur", selection: $appearance.blur)
                 VStack(alignment: .leading) {
                     Text(HarborLocalization.text("Control opacity"))

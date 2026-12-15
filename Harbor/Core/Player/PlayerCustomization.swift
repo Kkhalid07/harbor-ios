@@ -54,6 +54,7 @@ struct PlayerCustomization: Codable, Equatable {
         var visibilityMotion: VisibilityMotion = .slide
         var doubleTapAction: DoubleTap = .seek
         var showsRemaining = false
+        var pauseForSubtitles: Bool?
         var order: [Tool]? = nil
         var placements: [Tool: ToolGroup] = [:]
         var hidden: Set<Tool> = []

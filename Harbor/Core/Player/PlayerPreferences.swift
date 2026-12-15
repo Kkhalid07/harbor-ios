@@ -20,7 +20,7 @@ struct PlayerPreferences: Equatable {
             rate: Float(bounded(values["rate"] as? Double, to: 0.25...4, fallback: 1)),
             subtitleScale: bounded(values["scale"] as? Double, to: 50...200, fallback: 100),
             subtitlePosition: bounded(values["position"] as? Double, to: 0...300, fallback: 0),
-            subtitleDelay: bounded(values["delay"] as? Double, to: -10...10, fallback: 0),
+            subtitleDelay: bounded(values["delay"] as? Double, to: -SubtitleCue.maximumOffset...SubtitleCue.maximumOffset, fallback: 0),
             preferredSubtitleLanguage: (values["language"] as? String).flatMap { ["ar", "en"].contains($0) ? $0 : nil } ?? "",
             aspectRatio: (values["aspect"] as? String).flatMap(VideoAspectRatio.init(rawValue:)) ?? .original,
             subtitleColor: (values["color"] as? String).flatMap(SubtitleTextColor.init(rawValue:)) ?? .white,
@@ -75,6 +75,8 @@ struct SubtitleStyle: Equatable {
     var outline: SurfaceColor = .black
     var outlineEnabled = true
     var shadowEnabled = true
+    var bold = false
+    var outlineThickness = 4
 
     init() {}
 
@@ -84,13 +86,15 @@ struct SubtitleStyle: Equatable {
         backgroundOpacity = PlayerPreferences.bounded(values["subtitleBackgroundOpacity"] as? Double, to: 0...1, fallback: 0)
         outlineEnabled = values["subtitleOutlineEnabled"] as? Bool ?? true
         shadowEnabled = values["subtitleShadowEnabled"] as? Bool ?? true
+        bold = values["subtitleBold"] as? Bool ?? false
+        outlineThickness = min(max(values["subtitleOutlineThickness"] as? Int ?? 4, 0), 12)
     }
 
     var values: [String: Any] {
         [
             "subtitleBackground": background.rawValue, "subtitleBackgroundOpacity": backgroundOpacity,
             "subtitleOutline": outline.rawValue, "subtitleOutlineEnabled": outlineEnabled,
-            "subtitleShadowEnabled": shadowEnabled
+            "subtitleShadowEnabled": shadowEnabled, "subtitleBold": bold, "subtitleOutlineThickness": outlineThickness
         ]
     }
 
@@ -99,7 +103,8 @@ struct SubtitleStyle: Equatable {
         return [
             ":freetype-background-opacity=\(opacity)", ":freetype-background-color=\(background.rgb)",
             ":freetype-outline-opacity=\(outlineEnabled ? 255 : 0)", ":freetype-outline-color=\(outline.rgb)",
-            ":freetype-shadow-opacity=\(shadowEnabled ? 128 : 0)"
+            ":freetype-shadow-opacity=\(shadowEnabled ? 128 : 0)",
+            ":freetype-outline-thickness=\(outlineThickness)", bold ? ":freetype-bold" : ":no-freetype-bold"
         ]
     }
 }

@@ -85,6 +85,50 @@ actor SubtitleFileCache {
         }
     }
 
+    func importFile(_ source: URL, use: SubtitleUse) throws -> URL {
+        try Task.checkCancellation()
+        let format = source.pathExtension.lowercased()
+        guard source.isFileURL, SubtitleCue.formats.contains(format), use.isActive else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var data: Data?
+        var readError: Error?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
+            do {
+                let metadata = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard metadata.isRegularFile == true, let size = metadata.fileSize,
+                      (1...SubtitleCue.maximumBytes).contains(size) else {
+                    throw CocoaError(.fileReadTooLarge)
+                }
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                data = try handle.read(upToCount: SubtitleCue.maximumBytes + 1)
+            } catch {
+                readError = error
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        if let readError { throw readError }
+        try Task.checkCancellation()
+        guard let data, (1...SubtitleCue.maximumBytes).contains(data.count), use.isActive else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try makeRoom(for: data.count)
+        let local = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(format)
+        try data.write(to: local, options: .atomic)
+        do {
+            try retain(local, for: use)
+        } catch {
+            try? FileManager.default.removeItem(at: local)
+            throw error
+        }
+        return local
+    }
+
     private func retain(_ file: URL, for use: SubtitleUse?) throws {
         if let use {
             guard use.isActive else { throw CancellationError() }

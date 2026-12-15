@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Advanced UI, Player Responsiveness & Subtitle Experience
+
+نقطة الاستئناف هي الالتزام `feat: refine navigation animations, playback responsiveness and subtitle experience` على الفرع التجريبي. أعد بناء Harbor Full Build يدويًا، ثم افحص الفيديو والبدائل على iOS 16 وiOS 26. اختبر التقديم المتكرر، وفتح اللوحة مع مسار مدمج وخارجي، واستيراد ملف من Files، وتطبيق المزامنة على جملة عربية مختلطة، ونهاية الصفحات من دون تداخل الشريط. قارن النتائج في Instruments على الجهاز نفسه واحتفظ بتقرير الأداء بعد إغلاق المشغّل.
+
 ## إصلاح ترجمة HarborPlaybackActivity في الأرشفة
 
 نقطة الاستئناف هي الالتزام `fix: resolve playback activity compilation failure` على الفرع التجريبي. عند أول بناء يدوي أكّد تجاوز مرحلة Archive Harbor (unsigned) على Xcode 26.3، ثم راجع التحذيرات التي تبقى بعد الخطأ الأصلي وشغّل اختبار ملكية جلسة المشغّل. يبقى MobileVLCKit محرك الإنتاج خلف PlaybackEngine. لم يُجر بناء خارجي لهذا الإصلاح، ولا يوجد رابط تشغيل جديد.

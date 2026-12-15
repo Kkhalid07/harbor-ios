@@ -14,8 +14,11 @@ struct SubtitleStyleControls: View {
             Slider(value: $style.backgroundOpacity, in: 0...1, step: 0.05)
                 .accessibilityLabel(HarborLocalization.text("Subtitle background opacity"))
         }
+        Toggle(HarborLocalization.text("Bold subtitles"), isOn: $style.bold)
         Toggle(HarborLocalization.text("Subtitle outline"), isOn: $style.outlineEnabled)
         if style.outlineEnabled {
+            Stepper(HarborLocalization.text("Outline thickness %@",
+                                            style.outlineThickness), value: $style.outlineThickness, in: 0...12)
             Picker(HarborLocalization.text("Subtitle outline color"), selection: $style.outline) {
                 ForEach(SubtitleStyle.SurfaceColor.allCases, id: \.self) { color in
                     Text(HarborLocalization.text(color.rawValue)).tag(color)
@@ -36,10 +39,10 @@ struct SubtitleStylePreview: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(HarborLocalization.text("Subtitle preview")).font(.caption).foregroundStyle(.secondary)
             Text(HarborLocalization.text("Harbor subtitle sample"))
-                .font(.system(size: 17 * scale / 100))
+                .font(.system(size: 17 * scale / 100, weight: style.bold ? .bold : .regular))
                 .foregroundStyle(textColor == .white ? Color.white : .yellow)
                 .multilineTextAlignment(.center)
-                .shadow(color: style.outlineEnabled ? color(style.outline) : .clear, radius: 1)
+                .shadow(color: style.outlineEnabled ? color(style.outline) : .clear, radius: CGFloat(style.outlineThickness) / 4)
                 .shadow(color: style.shadowEnabled ? .black : .clear, radius: 3, x: 1, y: 2)
                 .padding(4)
                 .background(color(style.background).opacity(style.backgroundOpacity))

@@ -631,3 +631,33 @@
 "Double tap" = "النقر المزدوج";
 "Double-tap action" = "إجراء النقر المزدوج";
 "Control animation" = "حركة إظهار الأدوات";
+
+/* Live subtitle panel */
+"Sync to the line you hear" = "زامِن مع الجملة التي تسمعها";
+"Subtitle timing" = "توقيت الترجمة";
+"Subtitle tracks" = "مسارات الترجمة";
+"Embedded" = "مدمجة";
+"External" = "خارجية";
+"Forced subtitles" = "الترجمات الإجبارية";
+"SDH subtitles" = "ترجمات الصم وضعاف السمع";
+"All languages" = "كل اللغات";
+"Subtitles on" = "الترجمة مفعّلة";
+"Subtitles off" = "الترجمة متوقفة";
+"Search subtitle results" = "البحث في الترجمات";
+"Search all subtitle sources" = "إعادة البحث في كل المصادر";
+"Import subtitle file" = "استيراد ملف ترجمة";
+"Loading subtitles" = "جارٍ تحميل الترجمات";
+"Could not load this subtitle file." = "تعذّر تحميل ملف الترجمة.";
+"No subtitles match these filters." = "لا توجد ترجمات تطابق عوامل التصفية.";
+"Subtitle offset: %@ s" = "إزاحة الترجمة: %@ ث";
+"Timing adjustment step" = "خطوة ضبط التوقيت";
+"Advance subtitles" = "تقديم الترجمة";
+"Delay subtitles" = "تأخير الترجمة";
+"Reset timing" = "إعادة التوقيت إلى الصفر";
+"Choose the line heard when sync was tapped." = "اختر الجملة التي سمعتها عند الضغط على المزامنة.";
+"Find a subtitle line" = "ابحث عن جملة";
+"No timestamped lines found." = "لم يُعثر على جمل ذات توقيت متاح.";
+"Pause while choosing subtitles" = "إيقاف مؤقت أثناء اختيار الترجمة";
+"Imported" = "مستوردة";
+"Bold subtitles" = "نص ترجمة عريض";
+"Outline thickness %@" = "سمك الحدود %@";

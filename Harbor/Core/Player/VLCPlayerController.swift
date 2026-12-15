@@ -22,8 +22,9 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     @Published var state: PlaybackState = .idle
     @Published private(set) var failure: PlaybackFailure?
     @Published private(set) var trackNotice: String?
-    @Published var currentTime: TimeInterval = 0
-    @Published var duration: TimeInterval = 0
+    let timelineState = PlaybackTimelineState()
+    var currentTime: TimeInterval { timelineState.sample.confirmedTime }
+    var duration: TimeInterval { timelineState.sample.duration }
     @Published var rate: Float = 1.0
     @Published private(set) var audioTracks: [PlayerMediaTrack] = []
     @Published private(set) var subtitleTracks: [PlayerMediaTrack] = []
@@ -55,6 +56,14 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }()
     private weak var drawableView: UIView?
     private var pendingStart: PendingStart?
+    private struct SeekIntent {
+        let target: TimeInterval
+        let requestedAt: TimeInterval
+        var issuedAt: TimeInterval? = nil
+    }
+    private var seekIntent: SeekIntent?
+    private var seekTask: Task<Void, Never>?
+    private var transportIntent: (state: PlaybackState, started: TimeInterval)?
     private var currentMediaURL: URL?
     private var currentUserAgent: String?
     private var watchdog = PlaybackWatchdog(now: 0)
@@ -90,7 +99,9 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
 
     static let shared = VLCPlayerController()
 
-    var isPlaying: Bool { state == .playing || mediaPlayer.isPlaying }
+    var isPlaying: Bool {
+        state == .playing || (state == .buffering && transportIntent?.state != .paused && mediaPlayer.isPlaying)
+    }
 
     var isBuffering: Bool {
         state == .buffering && !mediaPlayer.isPlaying
@@ -274,8 +285,9 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         }
         videoSize = .zero
         chapterIndex = -1
-        currentTime = 0
-        duration = 0
+        cancelSeek()
+        transportIntent = nil
+        timelineState.update(time: 0, duration: 0, pending: nil)
         audioTracks = []
         subtitleTracks = []
         selectedAudioTrackId = -1
@@ -296,15 +308,19 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func play() {
-        watchdog.paused(at: ProcessInfo.processInfo.systemUptime)
-        mediaPlayer.play()
+        let now = ProcessInfo.processInfo.systemUptime
+        transportIntent = (.playing, now)
+        watchdog.paused(at: now)
         state = .playing
+        mediaPlayer.play()
     }
 
     func pause() {
-        watchdog.paused(at: ProcessInfo.processInfo.systemUptime)
-        mediaPlayer.pause()
+        let now = ProcessInfo.processInfo.systemUptime
+        transportIntent = (.paused, now)
+        watchdog.paused(at: now)
         state = .paused
+        mediaPlayer.pause()
     }
 
     var canRetry: Bool { retriesRemaining > 0 && currentMediaURL != nil }
@@ -325,6 +341,8 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         failure = reason
         PlaybackDiagnostics.shared.failed(reason.rawValue)
         state = .errored
+        transportIntent = nil
+        cancelSeek()
         hasVideoOutput = false
         isVideoSurfaceReady = false
         hasRenderedVideoFrame = false
@@ -344,6 +362,8 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         automaticRetryTask?.cancel()
         automaticRetryTask = nil
         pendingStart = nil
+        transportIntent = nil
+        cancelSeek()
         lastProgressAt = nil
         currentMediaURL = nil
         currentUserAgent = nil
@@ -368,14 +388,43 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func seek(to seconds: TimeInterval) {
-        guard duration > 0, seconds.isFinite else { return }
-        let clamped = max(0, min(seconds, duration - 1, Double(Int32.max) / 1000))
-        mediaPlayer.time = VLCTime(int: Int32(clamped * 1000))
-        currentTime = clamped
+        prepareSeek(seconds, coalescing: false)
     }
 
     func seek(by delta: TimeInterval) {
-        seek(to: currentTime + delta)
+        prepareSeek(timelineState.sample.visibleTime + delta, coalescing: true)
+    }
+
+    private func prepareSeek(_ seconds: TimeInterval, coalescing: Bool) {
+        guard duration > 0, seconds.isFinite, mediaPlayer.isSeekable else { return }
+        let clamped = max(0, min(seconds, duration - 1, Double(Int32.max) / 1000))
+        seekTask?.cancel()
+        seekIntent = SeekIntent(target: clamped, requestedAt: ProcessInfo.processInfo.systemUptime)
+        timelineState.update(time: currentTime, duration: duration, pending: clamped)
+        if !coalescing {
+            issueSeek()
+            return
+        }
+        let generation = mediaGeneration
+        seekTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 95_000_000)
+            guard !Task.isCancelled, let self, self.mediaGeneration == generation else { return }
+            self.issueSeek()
+        }
+    }
+
+    private func issueSeek() {
+        guard var intent = seekIntent else { return }
+        intent.issuedAt = ProcessInfo.processInfo.systemUptime
+        seekIntent = intent
+        mediaPlayer.time = VLCTime(int: Int32(intent.target * 1000))
+    }
+
+    private func cancelSeek() {
+        seekTask?.cancel()
+        seekTask = nil
+        seekIntent = nil
+        timelineState.update(time: currentTime, duration: duration, pending: nil)
     }
 
     func setRate(_ newRate: Float) {
@@ -426,15 +475,31 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         subtitleError = nil
     }
 
+    var activeExternalSubtitleFile: URL? {
+        externalSubtitleAppliedGeneration == mediaGeneration ? externalSubtitleURL : nil
+    }
+
     func selectExternalSubtitle(url: URL, label: String) {
         beginManualSubtitleSelection()
+        let ready = state == .playing || state == .paused
+        if ready, !attachSubtitle(url) { return }
         externalSubtitleURL = url
-        externalSubtitleAppliedGeneration = nil
+        externalSubtitleAppliedGeneration = ready ? mediaGeneration : nil
         selectedExternalSubtitleLabel = label
         desiredEmbeddedSubtitleName = nil
         subtitlesDisabled = false
         subtitleError = nil
-        applyDesiredAccessories()
+    }
+
+    private func attachSubtitle(_ url: URL) -> Bool {
+        let started = ProcessInfo.processInfo.systemUptime
+        guard mediaPlayer.addPlaybackSlave(url, type: .subtitle, enforce: true) == 0 else {
+            subtitleError = HarborLocalization.text("VLC could not load this subtitle file. Try another result.")
+            return false
+        }
+        mediaPlayer.currentVideoSubTitleDelay = Int(subtitleDelay * 1_000_000)
+        PerformanceDiagnostics.shared.recordInteraction("Subtitle attachment accepted", since: started)
+        return true
     }
 
     func disableSubtitles() {
@@ -450,7 +515,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func setSubtitleDelay(_ seconds: TimeInterval) {
-        let clamped = max(-10, min(seconds, 10))
+        let clamped = PlayerPreferences.bounded(seconds, to: -SubtitleCue.maximumOffset...SubtitleCue.maximumOffset, fallback: 0)
         subtitleDelay = clamped
         mediaPlayer.currentVideoSubTitleDelay = Int(clamped * 1_000_000)
         var preferences = PlayerPreferences.load(profileID: preferencesProfileID)
@@ -498,10 +563,17 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         let previousTime = currentTime
         let updatedDuration = max(TimeInterval(mediaLength) / 1000, 0)
         let updatedTime = max(TimeInterval(mediaPlayer.time.intValue) / 1000, 0)
-        if updatedDuration != duration { duration = updatedDuration }
-        if updatedTime != currentTime { currentTime = updatedTime }
-        let timeAdvanced = currentTime > previousTime + 0.02
         let now = ProcessInfo.processInfo.systemUptime
+        if let seek = seekIntent, let issued = seek.issuedAt {
+            if abs(updatedTime - seek.target) <= 0.45 {
+                PerformanceDiagnostics.shared.recordInteraction("Seek confirmation", since: seek.requestedAt)
+                seekIntent = nil
+            } else if now - issued > 1.5 {
+                seekIntent = nil
+            }
+        }
+        timelineState.update(time: updatedTime, duration: updatedDuration, pending: seekIntent?.target)
+        let timeAdvanced = updatedTime > previousTime + 0.02
         if timeAdvanced {
             lastProgressAt = Date()
             watchdog.progressed(at: now)
@@ -514,7 +586,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         }
         let recentlyAdvanced = lastProgressAt.map { Date().timeIntervalSince($0) < 1.5 } ?? false
 
-        if let pendingStart, duration > 0 {
+        if let pendingStart, duration > 0, mediaPlayer.isSeekable {
             self.pendingStart = nil
             switch pendingStart.behavior {
             case .resume:
@@ -540,6 +612,19 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
                 newState = state == .buffering ? .buffering : state
             }
         }
+        if let intent = transportIntent {
+            if mediaPlayer.state == .playing && intent.state == .playing
+                || mediaPlayer.state == .paused && intent.state == .paused {
+                PerformanceDiagnostics.shared.recordInteraction("Play/pause confirmation", since: intent.started)
+                transportIntent = nil
+            } else if now - intent.started < 0.5, newState != .ended, newState != .stopped {
+                refreshSurfaceState()
+                return
+            } else {
+                transportIntent = nil
+            }
+        }
+
         let stateChanged = state != newState
         if stateChanged {
             state = newState
@@ -632,13 +717,9 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
            externalSubtitleAppliedGeneration != mediaGeneration,
            state == .playing || state == .paused {
             externalSubtitleAppliedGeneration = mediaGeneration
-            let result = mediaPlayer.addPlaybackSlave(externalSubtitleURL, type: .subtitle, enforce: true)
-            if result != 0 {
-                subtitleError = HarborLocalization.text("VLC could not load this subtitle file. Try another result.")
+            if !attachSubtitle(externalSubtitleURL) {
                 self.externalSubtitleURL = nil
                 selectedExternalSubtitleLabel = nil
-            } else {
-                mediaPlayer.currentVideoSubTitleDelay = Int(subtitleDelay * 1_000_000)
             }
         }
     }

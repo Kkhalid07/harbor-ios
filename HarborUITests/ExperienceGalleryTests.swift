@@ -165,19 +165,26 @@ final class ExperienceGalleryTests: XCTestCase {
         surface.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45)).tap()
         guard wait(options) else { return }
         options.tap()
-        for (identifier, name) in [
-            ("harbor.player.audio.heading", "Audio"),
-            ("harbor.player.subtitles.heading", "Subtitle-Selection"),
-            ("harbor.player.appearance.heading", "Subtitle-Appearance")
-        ] {
-            let heading = element(identifier, in: app)
-            for _ in 0..<6 where !heading.isHittable { app.swipeUp() }
-            XCTAssertTrue(heading.exists, identifier)
-            capture("\(language)-\(name)", app)
-        }
-        // Dismiss the native options sheet, then the player itself.
+        let audio = element("harbor.player.audio.heading", in: app)
+        for _ in 0..<4 where !audio.isHittable { app.swipeUp() }
+        XCTAssertTrue(audio.exists)
+        capture("\(language)-Audio", app)
         guard wait(app.buttons["harbor.player.options.close"]) else { return }
         app.buttons["harbor.player.options.close"].tap()
+
+        let subtitles = app.buttons["harbor.player.subtitles"]
+        guard wait(subtitles) else { return }
+        subtitles.tap()
+        guard wait(element("harbor.player.subtitles.heading", in: app)) else { return }
+        XCTAssertTrue(app.buttons["harbor.player.subtitleSearch"].exists)
+        XCTAssertTrue(app.buttons["harbor.player.subtitleImport"].exists)
+        captureLandscape("\(language)-Subtitle-Selection", window: window)
+        app.buttons["harbor.player.subtitleTiming"].tap()
+        captureLandscape("\(language)-Subtitle-Timing", window: window)
+        app.buttons["harbor.player.subtitleAppearance"].tap()
+        guard wait(element("harbor.player.appearance.heading", in: app)) else { return }
+        captureLandscape("\(language)-Subtitle-Appearance", window: window)
+        app.buttons["harbor.player.subtitles.close"].tap()
         let close = app.buttons["harbor.player.close"]
         guard wait(close) else { return }
         close.tap()

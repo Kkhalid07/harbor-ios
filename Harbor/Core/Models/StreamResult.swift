@@ -34,6 +34,7 @@ struct StreamBehaviorHints: Codable {
     let notWebReady: Bool?
     let bingeGroup: String?
     var proxyHeaders: StreamProxyHeaders? = nil
+    var filename: String? = nil
 }
 
 struct StreamProxyHeaders: Codable {

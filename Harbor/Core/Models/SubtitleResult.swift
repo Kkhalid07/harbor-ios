@@ -31,6 +31,8 @@ struct AddonSubtitle: Identifiable, Hashable {
         SubtitleLanguages.canonicalCode(raw.lang)
     }
 
+    var selectedLabel: String { displayName + " · " + addonName }
+
     var displayName: String {
         raw.subtitleFileName ?? raw.movieReleaseName ?? raw.id ?? "Subtitle"
     }

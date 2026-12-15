@@ -7,12 +7,13 @@ import UIKit
 @MainActor
 func harborPlayerScreen(
     streamURL: URL, title: String, target: StreamTarget, playbackRequestedAt: Date = Date(),
-    userAgent: String? = nil, onReloadSources: (() -> Void)? = nil
+    userAgent: String? = nil, releaseName: String? = nil, onReloadSources: (() -> Void)? = nil,
+    onClosePlayback: (() -> Void)? = nil
 ) -> some View {
     let engine = VLCPlayerController.shared
     return PlayerScreen(streamURL: streamURL, title: title, target: target,
-                        playbackRequestedAt: playbackRequestedAt, userAgent: userAgent,
-                        onReloadSources: onReloadSources, player: engine)
+                        playbackRequestedAt: playbackRequestedAt, userAgent: userAgent, releaseName: releaseName,
+                        onReloadSources: onReloadSources, onClosePlayback: onClosePlayback, player: engine)
 }
 
 private let playbackStartupLog = Logger(subsystem: "site.harbor.ios", category: "playback-startup")
@@ -26,6 +27,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     let streamURL: URL
     let userAgent: String?
     let onReloadSources: (() -> Void)?
+    let onClosePlayback: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,6 +46,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     @State private var previousVideo: MetaVideo?
     @State private var activeTitle: String
     @State private var activeTarget: StreamTarget
+    @State private var activeReleaseName: String?
     @State private var analyticsSession: PlaybackAnalyticsSession
     @State private var showControls = true
     @State private var subtitleUse = SubtitleUse()
@@ -60,6 +63,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     @State private var showNextPrompt = false
     @State private var persistenceTask: Task<Void, Never>?
     @State private var showPlaybackOptions = false
+    @State private var showSubtitles = false
+    @State private var subtitlesAfterOptions = false
+    @State private var importedSubtitles: [ImportedPlayerSubtitle] = []
+    @State private var pausedForSubtitles = false
+    @State private var subtitlePanelStarted: TimeInterval?
 
     private let uiTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -69,7 +77,9 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         target: StreamTarget,
         playbackRequestedAt: Date = Date(),
         userAgent: String? = nil,
+        releaseName: String? = nil,
         onReloadSources: (() -> Void)? = nil,
+        onClosePlayback: (() -> Void)? = nil,
         player: Engine
     ) {
         self.player = player
@@ -77,8 +87,10 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         _sourceSelectedAt = State(initialValue: playbackRequestedAt)
         self.userAgent = userAgent
         self.onReloadSources = onReloadSources
+        self.onClosePlayback = onClosePlayback
         _activeTitle = State(initialValue: title)
         _activeTarget = State(initialValue: target)
+        _activeReleaseName = State(initialValue: releaseName)
         _analyticsSession = State(initialValue: PlaybackAnalyticsSession(
             target: target,
             requestedAt: playbackRequestedAt
@@ -107,7 +119,17 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             if ownsPlayback {
                 PlayerHostView(controller: player, onSurfaceAttached: begin)
                     .ignoresSafeArea()
-                playbackTapSurface
+            }
+
+            if !player.hasRenderedVideoFrame || !ownsPlayback {
+                openingArtwork
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
+            if ownsPlayback {
+                playbackTapSurface.accessibilityHidden(showSubtitles)
             }
 
             if ownsPlayback, player.isBuffering {
@@ -121,7 +143,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             }
 
             if ownsPlayback, showControls, !controlsLocked, player.state != .errored {
-                controlsOverlay.transition(controlTransition)
+                controlsOverlay.transition(controlTransition).accessibilityHidden(showSubtitles)
                 if let notice = player.trackNotice {
                     VStack {
                         Text(notice)
@@ -186,10 +208,25 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             }
             #endif
 
-            if showNextPrompt, let _ = nextVideo {
+            if showNextPrompt, let _ = nextVideo, !showSubtitles {
                 nextEpisodePrompt
             }
+
+            if ownsPlayback, showSubtitles {
+                Color.clear.contentShape(Rectangle()).onTapGesture { closeSubtitlePanel() }.accessibilityHidden(true)
+                PlayerSubtitlePanel(player: player, engine: subtitleEngine, imported: $importedSubtitles,
+                                    target: activeTarget, releaseName: activeReleaseName, use: subtitleUse, profileID: playbackProfileID,
+                                    onClose: closeSubtitlePanel)
+                    .id(activeTarget)
+                    .transition(controlAnimation == nil ? .identity : .offset(x: 44).combined(with: .scale(scale: 0.98, anchor: .trailing)).combined(with: .opacity))
+                    .onAppear {
+                        if let subtitlePanelStarted {
+                            PerformanceDiagnostics.shared.recordInteraction("Subtitle panel layout", since: subtitlePanelStarted)
+                        }
+                    }
+            }
         }
+        .animation(interfaceAppearance.animation(.controls, enabled: !reduceMotion), value: player.hasRenderedVideoFrame)
         .task(id: ownsPlayback ? activeTarget : nil) {
             guard ownsPlayback else { return }
             await subtitleEngine.load(target: activeTarget)
@@ -212,6 +249,9 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 return
             }
             ownsPlayback = true
+            let opened = max(0, Date().timeIntervalSince(sourceSelectedAt))
+            PerformanceDiagnostics.shared.recordInteraction("Player opening",
+                since: ProcessInfo.processInfo.systemUptime - opened)
             playbackProfileID = HarborProfiles.shared.activeID
             customization = PlayerCustomization.load(for: playbackProfileID)
             preferredSubtitleLanguage = PlayerPreferences.load(profileID: playbackProfileID).preferredSubtitleLanguage
@@ -270,12 +310,54 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 if player.isPlaying, showControls { scheduleControlsHide() }
             }
         }
-        .sheet(isPresented: $showPlaybackOptions) {
-            PlayerOptionsSheet(player: player, subtitleEngine: subtitleEngine, subtitleUse: subtitleUse,
-                               profileID: playbackProfileID, showsVolumeSlider: customization.showsVolumeSlider)
+        .sheet(isPresented: $showPlaybackOptions, onDismiss: {
+            if subtitlesAfterOptions {
+                subtitlesAfterOptions = false
+                openSubtitlePanel()
+            }
+        }) {
+            PlayerOptionsSheet(player: player, showsVolumeSlider: customization.showsVolumeSlider) {
+                subtitlesAfterOptions = true
+            }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+    }
+
+    private var openingArtwork: some View {
+        HarborArtwork(url: activeTarget.background.flatMap(URL.init(string:)),
+                      fallbackURLs: [activeTarget.poster.flatMap(URL.init(string:))].compactMap { $0 }, pointLimit: 640) { phase in
+            GeometryReader { proxy in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                        .overlay(.black.opacity(0.30))
+                } else {
+                    LinearGradient(colors: [Color(white: 0.14), .black], startPoint: .top, endPoint: .bottom)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func openSubtitlePanel() {
+        guard !showSubtitles else { return }
+        controlsHideTask?.cancel()
+        subtitlePanelStarted = ProcessInfo.processInfo.systemUptime
+        if customization.layout.pauseForSubtitles == true, player.isPlaying {
+            pausedForSubtitles = true
+            player.pause()
+        }
+        withAnimation(controlAnimation) { showSubtitles = true }
+    }
+
+    private func closeSubtitlePanel() {
+        withAnimation(controlAnimation) { showSubtitles = false }
+        preferredSubtitleLanguage = PlayerPreferences.load(profileID: playbackProfileID).preferredSubtitleLanguage
+        if pausedForSubtitles && player.state == .paused && scenePhase == .active && !audioInterrupted { player.play() }
+        pausedForSubtitles = false
+        scheduleControlsHide()
     }
 
     private func handleAudioInterruption(_ notification: Notification) {
@@ -391,7 +473,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
               player.subtitleSelectionRevision == revision else { return }
         player.selectExternalSubtitle(
             url: file,
-            label: "\(SubtitleLanguages.displayName(for: trigger.language)) · \(candidate.addonName)"
+            label: candidate.selectedLabel
         )
     }
 
@@ -562,7 +644,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         let delay = UInt64(customization.hideAfter) * 1_000_000_000
         controlsHideTask = Task {
             try? await Task.sleep(nanoseconds: delay)
-            guard !Task.isCancelled, !controlsLocked, !showPlaybackOptions, player.isPlaying else { return }
+            guard !Task.isCancelled, !controlsLocked, !showPlaybackOptions, !showSubtitles, player.isPlaying else { return }
             withAnimation(controlAnimation) {
                 showControls = false
             }
@@ -648,8 +730,10 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 previousVideo = nil
                 let oldSubtitleUse = subtitleUse
                 subtitleUse = SubtitleUse()
+                importedSubtitles = []
                 activeTitle = next.displayTitle
                 activeTarget = nextTarget
+                activeReleaseName = best.raw.behaviorHints?.filename
                 analyticsSession = PlaybackAnalyticsSession(
                     target: nextTarget,
                     requestedAt: requestedAt
@@ -692,11 +776,12 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             episode: activeTarget.episodeCoordinates,
             nextVideo: nextVideo,
             previousVideo: previousVideo,
-            onClose: { dismiss() },
+            onClose: { onClosePlayback?(); dismiss() },
             onShowOptions: {
                 controlsHideTask?.cancel()
                 showPlaybackOptions = true
             },
+            onShowSubtitles: openSubtitlePanel,
             onChangeSource: onReloadSources == nil ? nil : { dismiss() },
             onPlayNext: playNext,
             onPlayPrevious: { if let previousVideo { playEpisode(previousVideo) } },
@@ -730,7 +815,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
                 }
                 .buttonStyle(HarborSecondaryButtonStyle())
             }
-            Button(HarborLocalization.text("Close")) { dismiss() }
+            Button(HarborLocalization.text("Close")) { onClosePlayback?(); dismiss() }
                 .buttonStyle(HarborPrimaryButtonStyle())
         }
         .padding(24)

@@ -631,3 +631,33 @@
 "Double tap" = "Double tap";
 "Double-tap action" = "Double-tap action";
 "Control animation" = "Control animation";
+
+/* Live subtitle panel */
+"Sync to the line you hear" = "Sync to the line you hear";
+"Subtitle timing" = "Subtitle timing";
+"Subtitle tracks" = "Subtitle tracks";
+"Embedded" = "Embedded";
+"External" = "External";
+"Forced subtitles" = "Forced subtitles";
+"SDH subtitles" = "SDH subtitles";
+"All languages" = "All languages";
+"Subtitles on" = "Subtitles on";
+"Subtitles off" = "Subtitles off";
+"Search subtitle results" = "Search subtitle results";
+"Search all subtitle sources" = "Search all subtitle sources";
+"Import subtitle file" = "Import subtitle file";
+"Loading subtitles" = "Loading subtitles";
+"Could not load this subtitle file." = "Could not load this subtitle file.";
+"No subtitles match these filters." = "No subtitles match these filters.";
+"Subtitle offset: %@ s" = "Subtitle offset: %@ s";
+"Timing adjustment step" = "Timing adjustment step";
+"Advance subtitles" = "Advance subtitles";
+"Delay subtitles" = "Delay subtitles";
+"Reset timing" = "Reset timing";
+"Choose the line heard when sync was tapped." = "Choose the line heard when sync was tapped.";
+"Find a subtitle line" = "Find a subtitle line";
+"No timestamped lines found." = "No timestamped lines found.";
+"Pause while choosing subtitles" = "Pause while choosing subtitles";
+"Imported" = "Imported";
+"Bold subtitles" = "Bold subtitles";
+"Outline thickness %@" = "Outline thickness %@";

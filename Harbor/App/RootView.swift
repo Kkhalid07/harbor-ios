@@ -92,6 +92,7 @@ struct RootView: View {
     @State private var flight: Flight?
     @State private var destination: CGRect?
     @State private var progress: CGFloat = 0
+    @State private var transitionStarted: TimeInterval?
 
     // Geometry samples can arrive while a scroll view moves. Only flight state
     // is observable, so these samples don't invalidate the tab shell.
@@ -130,6 +131,7 @@ struct RootView: View {
                         .environment(\.harborCatalogRegion, profiles.activeCatalogRegion)
                         .id(profiles.activeID)
                         .harborMotionAnchor(.homeViewport(profiles.activeID))
+                        .harborMotionAnchor(.tabsViewport)
                         .allowsHitTesting(settingsEntry == nil && !showPicker && flight == nil)
                         .accessibilityHidden(settingsEntry != nil || showPicker || flight != nil)
                 }
@@ -246,7 +248,9 @@ struct RootView: View {
         stage(.chooserOut, from: .pickerAvatar(id), to: .homeAvatar(id), avatar: profile)
         welcomeReady = false
         selection = .home
+        let activation = ProcessInfo.processInfo.systemUptime
         auth.switchProfile(to: id)
+        PerformanceDiagnostics.shared.recordInteraction("Profile activation", since: activation)
         selectedForSession = true
         if flight == nil { finish(.chooserOut) }
         appearance.feedback()
@@ -257,6 +261,7 @@ struct RootView: View {
         guard canMove, let start = measurements.frames[from], isUsable(start) else { return }
         progress = 0
         destination = nil
+        transitionStarted = ProcessInfo.processInfo.systemUptime
         flight = Flight(direction: direction, start: start, end: to, avatar: avatar)
     }
 
@@ -282,6 +287,11 @@ struct RootView: View {
 
     private func finish(_ direction: Direction, id: UUID? = nil) {
         if let id, flight?.id != id { return }
+        if destination != nil, let transitionStarted {
+            let label = direction.isSettings ? (direction == .settingsIn ? "Settings opening" : "Settings closing") : "Profile transition"
+            PerformanceDiagnostics.shared.recordInteraction(label, since: transitionStarted)
+        }
+        transitionStarted = nil
         switch direction {
         case .settingsOut: settingsEntry = nil
         case .chooserOut: quickPicker = false; welcomeReady = true
@@ -294,28 +304,45 @@ struct RootView: View {
     }
 
     private func sharedElement(_ flight: Flight) -> some View {
-        let frame = progress == 0 ? flight.start : (destination ?? flight.start)
-        return Group {
+        HarborSharedGeometry(start: flight.start, end: destination ?? flight.start, progress: progress) { phase in
             if let avatar = flight.avatar {
                 HarborAvatarFace(profile: avatar)
+                    .scaleEffect(1 + sin(.pi * phase) * 0.07)
             } else {
-                HarborFloatingSurface(radius: progress == 0 && flight.direction == .settingsIn
-                                      || progress == 1 && flight.direction == .settingsOut ? 27 : 24)
+                let opening = flight.direction == .settingsIn ? phase : 1 - phase
+                HarborFloatingSurface(radius: 27 - opening * 3)
                     .overlay {
                         Image(systemName: "chevron.backward")
                             .font(.system(size: 17, weight: .semibold))
-                            .opacity(flight.direction == .settingsIn ? Double(progress) : 1 - Double(progress))
+                            .opacity(Double(opening))
+                    }
+                    .overlay {
+                        if opening < 0.45 {
+                            HStack(spacing: 0) {
+                                ForEach(flightTabs) { tab in
+                                    Image(systemName: tab == selection ? tab.icons.selected : tab.icons.normal)
+                                        .font(.system(size: appearance.iconSize, weight: .medium))
+                                        .foregroundStyle(tab == selection ? appearance.activeTint.color : appearance.inactiveTint.color)
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .padding(.horizontal, 5)
+                            .opacity(Double(1 - opening / 0.45))
+                        }
                     }
             }
         }
-        .frame(width: frame.width, height: frame.height)
-        .position(x: frame.midX, y: frame.midY)
         .modifier(HarborMotionCompletion(progress: progress) {
             if #available(iOS 17.0, *) { return }
             finish(flight.direction, id: flight.id)
         })
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var flightTabs: [HarborTab] {
+        let kinds = profiles.active.enabledKinds
+        return kinds.contains(.cinema) || kinds == [.anime] ? HarborTab.allCases : [.home, .discover, .library, .settings]
     }
 
     private var skipsPickerForExistingTestFixtures: Bool {
@@ -463,6 +490,7 @@ private struct HarborTabs: View {
     private var tabContent: some View {
         HStack(spacing: 0) {
             if isPad { sidebar }
+            VStack(spacing: 0) {
             ZStack {
                 ForEach(visibleTabs.filter { $0 != .settings }) { tab in
                     if opened.contains(tab) || tab == selectedTab {
@@ -484,16 +512,11 @@ private struct HarborTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showFloatingBar {
-                    Color.clear.frame(height: barHeight + 10).allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
                 if showFloatingBar {
                     floatingBar
                         .harborMotionAnchor(.tabBar)
                         .padding(.horizontal, 12)
+                        .padding(.top, 4)
                         .padding(.bottom, 4)
                         .opacity(barHidden ? 0 : 1)
                         .allowsHitTesting(!obscured)

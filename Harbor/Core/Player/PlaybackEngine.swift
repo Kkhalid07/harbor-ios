@@ -11,6 +11,23 @@ struct PlayerMediaTrack: Identifiable, Equatable, Hashable {
     let name: String
 }
 
+@MainActor
+final class PlaybackTimelineState: ObservableObject {
+    struct Sample: Equatable {
+        var confirmedTime: TimeInterval = 0
+        var duration: TimeInterval = 0
+        var pendingTime: TimeInterval?
+        var visibleTime: TimeInterval { pendingTime ?? confirmedTime }
+    }
+
+    @Published private(set) var sample = Sample()
+
+    func update(time: TimeInterval, duration: TimeInterval, pending: TimeInterval?) {
+        let next = Sample(confirmedTime: time, duration: duration, pendingTime: pending)
+        if next != sample { sample = next }
+    }
+}
+
 /// Player UI and playback analytics consume this contract rather than a decoder's types.
 @MainActor
 protocol PlaybackEngine: ObservableObject {
@@ -18,6 +35,7 @@ protocol PlaybackEngine: ObservableObject {
     var state: PlaybackState { get }
     var failure: PlaybackFailure? { get }
     var trackNotice: String? { get }
+    var timelineState: PlaybackTimelineState { get }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
     var rate: Float { get }
@@ -26,6 +44,7 @@ protocol PlaybackEngine: ObservableObject {
     var selectedAudioTrackId: Int32 { get }
     var selectedSubtitleTrackId: Int32 { get }
     var selectedExternalSubtitleLabel: String? { get }
+    var activeExternalSubtitleFile: URL? { get }
     var videoSize: CGSize { get }
     var chapterIndex: Int32 { get }
     var hasVideoOutput: Bool { get }

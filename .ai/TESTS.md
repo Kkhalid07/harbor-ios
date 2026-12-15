@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Advanced UI, Player Responsiveness & Subtitle Experience
+
+اجتاز التحليل النحوي 23 ملف Swift، وتطابقت 651 ترجمة في كل لغة، و`git diff --check`، واجتاز كلا مساري GitHub Actions فحص actionlint وثلاثة سكربتات فحص Bash. جرد 146 دالة XCTest بعد إضافة اختبارات تفسير الجمل، والاستيراد المقيد، وخط الوقت المتفائل، مع تحديث معرض الواجهة. قرأ FFprobe على Windows توقيت عينات SRT وVTT وASS وSSA مستقلاً. لم تتوفر ترجمة Swift أو Xcode أو تشغيل XCTest على Windows. لم يتغير سير البناء ولم يُشغّل أي بناء سحابي.
+
 ## إصلاح ترجمة HarborPlaybackActivity في الأرشفة
 
 تحليل 27 ملف Swift من مرحلتي المشغّل والحركة والإصلاح نحويًا، ومطابقة 623 مفتاحًا لكل لغة، وجرد 143 اختبارًا، وفحص تطابق منطق ملف ملكية التشغيل قبل وبعد إضافة Foundation. توسع اختبار XCTest القائم ليغطي تكرار البدء لنفس المالك ورفض الإنهاء المتأخر من المالك السابق. اجتاز `git diff --check` وactionlint لكلا مساري GitHub Actions و`bash -n` لثلاثة سكربتات. بقي شرط iOS 26 للشريط الزجاجي وشرط iOS 17 لإكمال الحركة مع بديل iOS 16. لم يتوفر `swiftc` أو `xcodebuild` في Windows، لذلك لم يُنفذ فحص أنواع Swift أو XCTest أو أرشفة iOS محليًا.

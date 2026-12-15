@@ -60,7 +60,7 @@ struct DetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationDestination(for: StreamTarget.self) { target in
-            StreamsSheet(target: target)
+            StreamsSheet(target: target, returnsToDetail: true)
         }
         .task(id: active) { if active { await viewModel.load() } }
         .onAppear {
