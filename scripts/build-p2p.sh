@@ -32,7 +32,7 @@ build_arch() {
     *) echo "Unsupported architecture $arch for $sdk" >&2; exit 2 ;;
   esac
   product="$cache/$key/$sdk-$arch"
-  if (cd "$product" && test -s checksums && shasum -a 256 -c checksums >/dev/null 2>&1); then return 0; fi
+  if test -d "$product" && (cd "$product" && test -s checksums && shasum -a 256 -c checksums >/dev/null 2>&1); then return 0; fi
   mkdir -p "$product"
   work="$(mktemp -d "${TEMP_DIR:-${TMPDIR:-/tmp}}/harbor-p2p.XXXXXXXX")"
   native="$SRCROOT/Native/P2P"
@@ -67,6 +67,7 @@ PY
   if (( jobs > 4 )); then jobs=4; fi
   (cd openssl && perl Configure "$ssl_target" "$min" no-shared no-tests no-module no-apps no-asm \
      "--prefix=$work/deps" && make -s -j"$jobs" build_libs)
+  test -s openssl/libssl.a && test -s openssl/libcrypto.a
   cmake -S "$native" -B obj -G "Unix Makefiles" -DCMAKE_SYSTEM_NAME=iOS \
     -DCMAKE_OSX_SYSROOT="$(xcrun --sdk "$sdk" --show-sdk-path)" -DCMAKE_OSX_ARCHITECTURES="$arch" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \

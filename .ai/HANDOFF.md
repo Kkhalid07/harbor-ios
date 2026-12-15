@@ -2,7 +2,9 @@
 
 ## Harbor Native P2P
 
-Resume from the commit titled `feat: add native P2P torrent streaming engine` on `feature/performance-settings-overhaul` (parent `eb8fce6`). The worktree should be clean; normal push to the experimental branch only was performed, with no manual workflow run and no merge to `main`.
+Resume after the native P2P archive failure fix on `feature/performance-settings-overhaul` (base P2P commit `6f5d1e9`). The worktree should be clean; normal push to the experimental branch only was performed, with no manual workflow run and no merge to `main`.
+
+The user's unsigned archive log failed in the `Build verified native P2P library` script phase: `Native/P2P/CMakeLists.txt` checked `TARGET OpenSSL::SSL` in the parent scope, while libtorrent's `find_package(OpenSSL)` imported target is only visible in the `torrent` subdirectory. The CMake file now runs `find_package(OpenSSL REQUIRED)` in the parent before `add_subdirectory`; the build script also asserts `libssl.a`/`libcrypto.a` after OpenSSL `build_libs` and avoids the non-fatal cache `cd` error. Re-run the manual unsigned archive/build; if it fails again, send the new log.
 
 Next action is manual verification on macOS/Xcode 26 and an iPhone or simulator:
 
