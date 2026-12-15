@@ -10,7 +10,7 @@ enum StreamPlaybackIssue: Error, Equatable {
     var title: String {
         switch self {
         case .missingDirectURL: return HarborLocalization.text("This source has no direct video link.")
-        case .torrentEngineRequired: return HarborLocalization.text("This torrent needs a P2P engine. Harbor currently plays direct video links.")
+        case .torrentEngineRequired: return HarborLocalization.text("Enable the P2P engine in Settings to play torrents.")
         case .unsupportedSource: return HarborLocalization.text("This source requires a different player or app.")
         case .invalidURL: return HarborLocalization.text("The source returned an invalid video link.")
         case .unsupportedHeaders: return HarborLocalization.text("This source requires request headers Harbor cannot send safely.")
@@ -34,7 +34,7 @@ struct StreamPlaybackRequest: Equatable {
             }
             return .failure(.missingDirectURL)
         }
-        if raw.lowercased().hasPrefix("magnet:") {
+        if raw.lowercased().hasPrefix("magnet:") || URL(string: raw)?.pathExtension.lowercased() == "torrent" {
             return .failure(TorrentSource.resolve(stream) == nil ? .invalidURL : .torrentEngineRequired)
         }
         guard !raw.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),

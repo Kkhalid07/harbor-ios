@@ -23,7 +23,7 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
 }
 
 private enum SettingsPage: String, Hashable {
-    case stremio, player, playerCustomization, subtitles, addons, metadata, content, debrid, library, storage, privacy, diagnostics, about
+    case stremio, player, playerCustomization, subtitles, addons, metadata, content, debrid, p2p, library, storage, privacy, diagnostics, about
 
     var label: (title: String, icon: String) {
         switch self {
@@ -34,6 +34,7 @@ private enum SettingsPage: String, Hashable {
         case .addons: return ("Addons", "puzzlepiece.extension")
         case .metadata: return ("Metadata providers", "film.stack")
         case .content: return ("Content preferences", "slider.horizontal.3")
+        case .p2p: return ("P2P Engine", "network")
         case .debrid: return ("Streaming & Debrid", "wand.and.stars")
         case .library: return ("Library", "books.vertical")
         case .storage: return ("Performance and storage", "internaldrive")
@@ -158,6 +159,7 @@ struct SettingsView: View {
                 pageLink(.player)
                 pageLink(.playerCustomization)
                 pageLink(.debrid)
+                pageLink(.p2p)
             }
         case .languages:
             SettingsList {
@@ -233,6 +235,7 @@ struct SettingsView: View {
             ProfileExperienceSettings(profile: profiles.active, section: .content)
                 .id(profiles.activeID)
         case .debrid: DebridSetupView()
+        case .p2p: P2PSettingsView(profile: profiles.activeID).id(profiles.activeID)
         case .library: LibrarySettingsPage()
         case .storage: SettingsStoragePage()
         case .privacy: PrivacySettingsPage()

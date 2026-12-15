@@ -1,5 +1,11 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Native P2P
+
+Use libtorrent 2.0.16 from verified source with Boost, OpenSSL, try_signal and a pinned CA bundle. Preserve peers between piece windows, serve verified pieces to VLC on loopback, and close the session after viewing.
+
+The bridge builds one static archive per platform/architecture and caches checksummed output under `~/.cache/harbor/p2p`; device builds use arm64, simulator builds follow `ARCHS` for arm64/x86_64 and combine slices with `lipo` when multiple architectures are requested. Pinned source commits and the Boost archive hash are checked before compiling, and certifi 2026.2.25 roots are added only to libtorrent's outbound TLS context because OpenSSL has no iOS trust store. P2P is disabled per profile by default and requires confirmation to enable. The app keeps one torrent active, serves only `127.0.0.1` range requests for the selected video, and stops on background, exit, profile/session change, network/thermal interruption, or disabling P2P for the active profile. HTTPS torrent descriptors reject credentials and redirects, and native piece indexes are bounded to the int-based window/read API.
+
 ## الحركة واستقرار التشغيل وتنظيف الإعدادات
 
 حساب المواضع وعرض العنصر المتحرك في طبقة واحدة بإحداثيات فعلية يمنع تطبيق اتجاه القراءة مرتين. تُقاس الوجهة بعد تركيبها ويُلغى الانتقال المتعارض بمعرّفه. حُلّ حجز صف معتم للشريط بمساحة آمنة شفافة وطبقة مستقلة. يؤخذ موضع التشغيل ثم يُرسل Stop قبل الإغلاق ويُبطل جيل الطلبات القديم. تأكيد المحرك لا يقيس صمت السماعة. تُحذف حقول المعالج في السجلات المعروفة فقط. تتبع اللغة الواجهة عند غياب التفضيل، والمظهر عام مستقل عن الملف والمشغّل.

@@ -130,6 +130,11 @@ jobs:
           path: ~/.cache/harbor/xcodegen-2.49.0
           key: ${{ steps.xcodegen-cache.outputs.cache-primary-key }}
 
+      - name: Cache native P2P archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/harbor/p2p
+          key: p2p-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-p2p.sh', 'Native/P2P/**') }}
       - name: Generate Xcode project
         run: bash .github/scripts/ios-ci.sh generate-project
 

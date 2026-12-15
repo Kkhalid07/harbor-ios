@@ -1,5 +1,11 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Native P2P
+
+Windows binding 2.0.15 loopback only, two local peers with project fixtures. First attempt timed out after the window finished and disconnected the peer. After adjusting close_redundant_connections and min_reconnect_time, verified MP4 magnet and MKV file reads at first, last, then second piece before completion. This does not test the iOS 2.0.16 bridge or VLC.
+
+Static verification for the iOS 2.0.16 stage: `git diff --check` clean; 692 localization keys in each language with all new P2P keys present; libtorrent 2.0.16, try_signal, Boost 1.87 and OpenSSL 3.5.9 APIs/symbols checked against pinned fetched headers, including OpenSSL `build_libs` producing `libssl.a`/`libcrypto.a` in its source build root; `bash -n` passed for `scripts/build-p2p.sh` and `.github/scripts/ios-ci.sh` using Git Bash; workflow triggers inspected and unchanged. These are Windows static checks only. Swift type-checking, XCTest, native iOS compilation, simulator/device runs, VLC playback, and archive/IPA output remain unverified.
+
 ## الحركة واستقرار التشغيل وتنظيف الإعدادات
 
 على Windows اجتاز 45 ملف Swift معدلًا الفحص النحوي. تطابق 633 مفتاحًا فريدًا لكل لغة. جُردت 148 دالة اختبار، مع استبدال حالات المعالج بخطوات التنقل والترحيل وإضافة حالتين. نجح git diff --check وفحص مسارات المعالج المحذوفة وترتيب الاستدعاءات والحواجز في المصدر وملفات YAML وactionlint وفحص bash -n لثلاثة سكربتات. هذه فحوص محلية فقط. لم يتوفر swiftc أو Xcode، ولم تُشغّل XCTest أو المحاكيات أو الأرشفة أو اختبارات الصوت والقياسات على جهاز. لا تشغيل سحابي.

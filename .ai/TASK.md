@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Native P2P
+
+Native P2P Torrent Streaming Engine on feature/performance-settings-overhaul from eb8fce6. Opt-in local engine with Swift bridge, streaming, settings, diagnostics and tests. No cloud builds or main merge.
+
 ## الحركة واستقرار التشغيل وتنظيف الإعدادات
 
 مرحلة الحركة واستقرار التشغيل وتنظيف الإعدادات على الفرع feature/performance-settings-overhaul انطلاقًا من bb0cfec. المطلوب توحيد القياس والانتقالات، إزالة المساحة المعتمة خلف الشريط، تقديم أوامر VLC على الإغلاق، حذف الإعداد السريع، إضافة لغة المحتوى والمظهر، والحفاظ على ضبط المزودين والاختبارات وiOS 16. الرفع العادي فقط، والبناء اليدوي للمستخدم.

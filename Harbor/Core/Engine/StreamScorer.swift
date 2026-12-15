@@ -3,7 +3,8 @@ import Foundation
 /// Trust + score + rank — a focused port of Harbor's harbor-core pipeline.
 enum StreamScorer {
     static func score(raw: RawStream, id: Int) -> ScoredStream? {
-        let parsed = TitleParser.parse(title: raw.title, description: raw.description)
+        let labels = [raw.name, raw.description].compactMap { $0 }.joined(separator: " ")
+        let parsed = TitleParser.parse(title: raw.title, description: labels)
 
         // Hard trust rejections.
         if parsed.isJunk { return nil }
@@ -44,9 +45,8 @@ enum StreamScorer {
         if case .success = StreamPlaybackRequest.resolve(raw) {
             playable = true
             score += 150
-        } else if let hash = raw.infoHash, !hash.isEmpty {
-            // Debrid-resolvable only when the addon returned a URL; bare hashes
-            // are listed but not directly playable on iOS.
+        } else if TorrentSource.resolve(raw) != nil {
+            // A separate consent-gated resolver prepares these. Never pass magnets to VLC.
             playable = false
             score += 20
         }
@@ -74,7 +74,8 @@ enum StreamScorer {
             raw: withAddonName(raw),
             parsed: parsed,
             score: score,
-            playable: playable
+            playable: playable,
+            route: StreamRoute.classify(raw)
         )
     }
 

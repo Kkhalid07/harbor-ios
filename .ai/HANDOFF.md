@@ -1,5 +1,18 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## Harbor Native P2P
+
+Resume from the commit titled `feat: add native P2P torrent streaming engine` on `feature/performance-settings-overhaul` (parent `eb8fce6`). The worktree should be clean; normal push to the experimental branch only was performed, with no manual workflow run and no merge to `main`.
+
+Next action is manual verification on macOS/Xcode 26 and an iPhone or simulator:
+
+1. Regenerate the project if needed (`bash .github/scripts/ios-ci.sh generate-project`), then build and run Harbor. The first native build downloads the pinned sources over HTTPS and compiles them; verify the build log checksums and the produced `build/P2P/iphoneos/libHarborP2P.a` (or `iphonesimulator` path), the embedded `P2PNotices.txt`, and static linkage with no libtorrent/OpenSSL dylibs.
+2. Run `TorrentSourceTests` on a simulator and confirm all cases pass (Magnet/InfoHash/hybrid routing, byte ranges, file selection, loopback HTTP contract, opt-in defaults and bounded prefetch, loopback listener, native metadata and cache cleanup).
+3. On iPhone, enable P2P per profile through the consent alert, then test a legal magnet, an HTTPS `.torrent` link, and a Files-picked `.torrent`; verify the local network prompt, file/episode selection, VLC playback and seeking, stats/settings/diagnostics, cache clearing, and stopping on backgrounding, profile change, network loss, thermal critical state, and turning P2P off mid-playback. Confirm diagnostics contain no source URLs, signed links, or credentials.
+4. The user may manually trigger Build IPA or Harbor Full Build to validate the archive/package checks for static linkage and `P2PNotices.txt`; do not run workflows manually or merge into `main`.
+
+Open risks: native iOS compilation of libtorrent/Boost/OpenSSL and actual VLC streaming are unverified; HTTPS torrent descriptor redirects are intentionally rejected; multi-architecture simulator builds compile each slice separately and need additional disk/time; the first cache populates only after a successful native build.
+
 ## الحركة واستقرار التشغيل وتنظيف الإعدادات
 
 نقطة الاستئناف هي الالتزام «fix: overhaul animations, improve playback stability and simplify settings» بعد bb0cfec. راجع git log -1 وgit status. لا تُعد إنشاء معالج الإعداد السريع. الخطوة التالية للمستخدم هي بناء Full يدوي على Xcode 26.3 ثم فحص حركة الصورة واتجاه الرجوع باللغتين، وآخر عنصر بكل تبويب، والمظهر بعد إعادة الفتح، واستقلال لغة المحتوى. اختبر Pause والإغلاق وتبديل المصدر والدوران والمقاطعات وإعادة الفتح مع سماعات الجهاز وBluetooth. قارن زمن الأمر بحالة VLC وبالصوت المسموع. لا يوجد رابط تشغيل لهذه الدفعة.

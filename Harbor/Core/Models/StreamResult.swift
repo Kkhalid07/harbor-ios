@@ -28,6 +28,7 @@ struct RawStream: Codable {
     var ytId: String? = nil
     var externalUrl: String? = nil
     var playerFrameUrl: String? = nil
+    var name: String? = nil
 }
 
 struct StreamBehaviorHints: Codable {
@@ -35,6 +36,24 @@ struct StreamBehaviorHints: Codable {
     let bingeGroup: String?
     var proxyHeaders: StreamProxyHeaders? = nil
     var filename: String? = nil
+    var cached: Bool? = nil
+    var videoSize: Int64? = nil
+    var language: String? = nil
+}
+
+extension StreamBehaviorHints {
+    // Optional nonstandard hints vary by addon. Never lose a direct URL because a
+    // provider used an unexpected type for a display-only field.
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        notWebReady = try fields.decodeIfPresent(Bool.self, forKey: .notWebReady)
+        bingeGroup = try fields.decodeIfPresent(String.self, forKey: .bingeGroup)
+        proxyHeaders = try fields.decodeIfPresent(StreamProxyHeaders.self, forKey: .proxyHeaders)
+        filename = try fields.decodeIfPresent(String.self, forKey: .filename)
+        cached = try? fields.decode(Bool.self, forKey: .cached)
+        videoSize = try? fields.decode(Int64.self, forKey: .videoSize)
+        language = try? fields.decode(String.self, forKey: .language)
+    }
 }
 
 struct StreamProxyHeaders: Codable {
@@ -98,6 +117,7 @@ struct ScoredStream: Identifiable {
     let parsed: ParsedStream
     let score: Int
     let playable: Bool
+    let route: StreamRoute
 
     var tierLabel: String { parsed.resolution.label }
 }

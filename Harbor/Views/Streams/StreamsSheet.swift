@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct PlaybackSelection: Identifiable {
     let id = UUID()
@@ -10,8 +11,27 @@ private struct PlaybackSelection: Identifiable {
 }
 
 struct StreamsSheet: View {
-    let target: StreamTarget
-    var returnsToDetail = false
+    private let initial: StreamTarget
+    let returnsToDetail: Bool
+    @State private var episode: StreamTarget?
+    @State private var following: StreamTarget?
+    private var target: StreamTarget { episode ?? initial }
+    @State private var filter = StreamRoute.all
+    @State private var attempt: UUID?
+    @State private var torrentTask: Task<Void, Never>?
+    @State private var lastTorrent: TorrentSource?
+    @State private var fileHint: String?
+    @State private var failure: P2PFailure?
+    @State private var importing = false
+    @State private var enteringMagnet = false
+    @State private var magnet = ""
+    @State private var mayAutoSelect = true
+    @State private var preferences = P2PPreferences()
+
+    init(target: StreamTarget, returnsToDetail: Bool = false) {
+        initial = target
+        self.returnsToDetail = returnsToDetail
+    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.harborTabActive) private var active
@@ -35,7 +55,10 @@ struct StreamsSheet: View {
             streamHeader
                 .accessibilityIdentifier("harbor.streams.header")
 
-            Group {
+            if attempt != nil || failure != nil {
+                P2PPreparationView(error: failure, retry: retryTorrent, cancel: cancelTorrent)
+            } else {
+                sourceControls
                 if engine.isLoading && engine.streams.isEmpty {
                     loadingState
                 } else if displayedStreams.isEmpty {
@@ -51,24 +74,64 @@ struct StreamsSheet: View {
         .harborNavigationChrome()
         .task(id: active ? reloadID : nil) {
             guard active else { return }
+            preferences = P2PPreferences.load(HarborProfiles.shared.activeID)
             await engine.load(target: target)
+            guard !Task.isCancelled, mayAutoSelect, preferences.enabled, preferences.automatic,
+                  attempt == nil, playbackSelection == nil, !importing, !enteringMagnet,
+                  let source = displayedStreams.first(where: { $0.route == .p2p }),
+                  preferences.prefer || !displayedStreams.contains(where: \.playable) else { return }
+            select(source)
         }
         .onAppear {
             AnalyticsService.shared.setCurrentScreen(.streams, screenClass: "StreamsSheet")
         }
-        .fullScreenCover(item: $playbackSelection, onDismiss: {
-            if exitToDetail { exitToDetail = false; dismiss() }
-        }) { selection in
-            harborPlayerScreen(
-                streamURL: selection.request.url,
-                title: selection.target.title,
-                target: selection.target,
-                playbackRequestedAt: selection.requestedAt,
-                userAgent: selection.request.userAgent, releaseName: selection.releaseName,
-                onReloadSources: { reloadID = UUID() },
-                onClosePlayback: { exitToDetail = returnsToDetail }
-            )
+        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "torrent") ?? .data]) { result in
+            if case .success(let url) = result { startTorrent(TorrentSource(magnet: url, fileIndex: nil), filename: nil) }
         }
+        .alert(HarborLocalization.text("Magnet or info hash"), isPresented: $enteringMagnet) {
+            TextField("magnet:", text: $magnet).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button(HarborLocalization.text("Cancel"), role: .cancel) { magnet = "" }
+            Button(HarborLocalization.text("Open")) { openMagnet() }
+        }
+        .onDisappear {
+            if playbackSelection == nil && attempt != nil { cancelTorrent() }
+        }
+        .onChange(of: active) { active in
+            if !active && attempt != nil { cancelTorrent() }
+        }
+        .fullScreenCover(item: $playbackSelection, onDismiss: finishedPlayback) { selection in
+            playbackView(selection)
+        }
+    }
+
+    private func finishedPlayback() {
+        if let id = attempt {
+            P2PEngine.shared.stop(id)
+            failure = P2PEngine.shared.lastFailure
+            attempt = nil
+        }
+        if let following {
+            episode = following
+            self.following = nil
+            failure = nil
+            filter = .all
+            selectedAddonId = nil
+            mayAutoSelect = true
+            reloadID = UUID()
+        } else if exitToDetail { exitToDetail = false; dismiss() }
+    }
+
+    private func playbackView(_ selection: PlaybackSelection) -> some View {
+        harborPlayerScreen(
+            streamURL: selection.request.url,
+            title: selection.target.title,
+            target: selection.target,
+            playbackRequestedAt: selection.requestedAt,
+            userAgent: selection.request.userAgent, releaseName: selection.releaseName,
+            onReloadSources: { reloadID = UUID() },
+            onClosePlayback: { exitToDetail = returnsToDetail }
+        )
+        .environment(\.harborEpisodeSources, { following = $0 })
     }
 
     private var subtitle: String {
@@ -80,8 +143,88 @@ struct StreamsSheet: View {
     }
 
     private var displayedStreams: [ScoredStream] {
-        guard let selectedAddonId else { return engine.streams }
-        return engine.streams.filter { $0.raw.addonId == selectedAddonId }
+        let matches = engine.streams.filter {
+            filter.accepts($0.route) && (selectedAddonId == nil || $0.raw.addonId == selectedAddonId)
+        }
+        if preferences.enabled && preferences.prefer && filter == .all {
+            return matches.filter { $0.route == .p2p } + matches.filter { $0.route != .p2p }
+        }
+        return matches
+    }
+
+    private var sourceControls: some View {
+        HStack {
+            Picker(HarborLocalization.text("All sources"), selection: $filter) {
+                ForEach([StreamRoute.all, .direct, .debrid, .p2p], id: \.self) { route in
+                    Text(HarborLocalization.text(route.rawValue)).tag(route)
+                }
+            }
+            .pickerStyle(.segmented)
+            if preferences.enabled {
+                Menu {
+                    Button(HarborLocalization.text("Open torrent file")) { mayAutoSelect = false; importing = true }
+                    Button(HarborLocalization.text("Magnet or info hash")) { mayAutoSelect = false; enteringMagnet = true }
+                } label: {
+                    Image(systemName: "plus.circle").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(HarborLocalization.text("Open torrent file"))
+            }
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func openMagnet() {
+        let text = magnet.trimmingCharacters(in: .whitespacesAndNewlines)
+        magnet = ""
+        let uri = text.lowercased().hasPrefix("magnet:")
+        let raw = RawStream(title: nil, description: nil, url: uri ? text : nil, infoHash: uri ? nil : text,
+                            fileIdx: nil, behaviorHints: nil, sources: nil, addonName: nil)
+        guard let source = TorrentSource.resolve(raw) else { lastTorrent = nil; failure = .invalid; return }
+        startTorrent(source, filename: nil)
+    }
+
+    private func retryTorrent() {
+        if let lastTorrent { startTorrent(lastTorrent, filename: fileHint) }
+        else { cancelTorrent(); enteringMagnet = true }
+    }
+
+    private func cancelTorrent() {
+        torrentTask?.cancel()
+        torrentTask = nil
+        if let attempt { P2PEngine.shared.stop(attempt) }
+        attempt = nil
+        failure = nil
+        lastTorrent = nil
+        fileHint = nil
+        mayAutoSelect = false
+    }
+
+    private func startTorrent(_ torrent: TorrentSource, filename: String?) {
+        guard preferences.enabled, attempt == nil, playbackSelection == nil else { return }
+        let selected = playbackTargetForNextAttempt()
+        let id = selected.playbackSessionId
+        attempt = id
+        mayAutoSelect = false
+        lastTorrent = torrent
+        fileHint = filename
+        failure = nil
+        let date = Date()
+        torrentTask = Task { @MainActor in
+            do {
+                try Task.checkCancellation()
+                let (url, name) = try await P2PEngine.shared.prepare(torrent, target: selected, filename: filename)
+                guard !Task.isCancelled, attempt == id, P2PEngine.shared.owner == id else {
+                    P2PEngine.shared.stop(id)
+                    return
+                }
+                playbackSelection = PlaybackSelection(request: StreamPlaybackRequest(url: url, userAgent: nil),
+                    releaseName: name, requestedAt: date, target: selected)
+            } catch {
+                guard !Task.isCancelled, attempt == id else { return }
+                attempt = nil
+                failure = error as? P2PFailure ?? .engine
+            }
+        }
     }
 
     private var selectedAddonName: String {
@@ -215,6 +358,7 @@ struct StreamsSheet: View {
     }
 
     private var filteredEmptyTitle: String {
+        if filter != .all { return HarborLocalization.text("No matching sources") }
         if selectedAddonId != nil, engine.streams.isEmpty == false, displayedStreams.isEmpty {
             return HarborLocalization.text("No streams from %@", selectedAddonName)
         }
@@ -222,6 +366,7 @@ struct StreamsSheet: View {
     }
 
     private var filteredEmptyMessage: String {
+        if filter != .all { return HarborLocalization.text("Choose All addons or another installed streaming addon.") }
         if selectedAddonId != nil, engine.streams.isEmpty == false, displayedStreams.isEmpty {
             return HarborLocalization.text("Choose All addons or another installed streaming addon.")
         }
@@ -235,10 +380,10 @@ struct StreamsSheet: View {
                     Button {
                         select(scored)
                     } label: {
-                        StreamRow(scored: scored, tierColor: tierColors[scored.tierLabel] ?? Color(white: 0.3))
+                        StreamRow(scored: scored, p2pEnabled: preferences.enabled, tierColor: tierColors[scored.tierLabel] ?? Color(white: 0.3))
                     }
                     .buttonStyle(.plain)
-                    .disabled(!scored.playable)
+                    .disabled(!scored.playable && !(scored.route == .p2p && preferences.enabled))
                 }
 
                 if engine.isLoading {
@@ -256,6 +401,11 @@ struct StreamsSheet: View {
     }
 
     private func select(_ stream: ScoredStream) {
+        mayAutoSelect = false
+        if let torrent = TorrentSource.resolve(stream.raw) {
+            startTorrent(torrent, filename: stream.raw.behaviorHints?.filename)
+            return
+        }
         guard playbackSelection == nil,
               case .success(let request) = StreamPlaybackRequest.resolve(stream.raw) else { return }
         let url = request.url
@@ -298,4 +448,42 @@ struct StreamsSheet: View {
         )
     }
 
+}
+
+private struct P2PPreparationView: View {
+    let error: P2PFailure?
+    let retry: () -> Void
+    let cancel: () -> Void
+    @ObservedObject private var engine = P2PEngine.shared
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if let error {
+                    Text(HarborLocalization.text(error.rawValue))
+                    Button(HarborLocalization.text("Retry"), action: retry)
+                        .buttonStyle(HarborPrimaryButtonStyle())
+                } else {
+                    if engine.files.isEmpty { ProgressView() }
+                    P2PStatsView()
+                }
+                Button(HarborLocalization.text(error == nil ? "Cancel" : "Change source"), action: cancel)
+                    .buttonStyle(HarborSecondaryButtonStyle())
+                if error == nil {
+                    LazyVStack {
+                        ForEach(engine.files) { video in
+                            Button { engine.select(video) } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(video.name).lineLimit(3)
+                                    Text(ByteCountFormatter.string(fromByteCount: video.size, countStyle: .file))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                    }
+                }
+            }.padding()
+        }
+    }
 }

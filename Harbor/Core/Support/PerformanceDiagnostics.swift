@@ -334,6 +334,7 @@ final class PerformanceDiagnostics: NSObject, ObservableObject {
             ? "Image cache: \(images.items) items, \(Self.bytes(UInt64(images.bytes))) (approximate)"
             : "Image cache: empty")
         lines.append("Image requests in flight: \(images.inFlight)")
+        lines.append(P2PEngine.shared.report)
         return lines.joined(separator: "\n")
     }
 

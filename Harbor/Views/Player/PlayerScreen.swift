@@ -4,6 +4,17 @@ import OSLog
 import SwiftUI
 import UIKit
 
+private struct HarborEpisodeSources: EnvironmentKey {
+    static let defaultValue: ((StreamTarget) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var harborEpisodeSources: ((StreamTarget) -> Void)? {
+        get { self[HarborEpisodeSources.self] }
+        set { self[HarborEpisodeSources.self] = newValue }
+    }
+}
+
 @MainActor
 func harborPlayerScreen(
     streamURL: URL, title: String, target: StreamTarget, playbackRequestedAt: Date = Date(),
@@ -32,6 +43,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     let onClosePlayback: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.harborEpisodeSources) private var episodeSources
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.harborAppearance) private var interfaceAppearance
     @Environment(\.scenePhase) private var scenePhase
@@ -262,6 +274,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         .onChange(of: player.hasRenderedVideoFrame) { rendered in
             guard ownsPlayback, rendered, let startupClock else { return }
             self.startupClock = nil
+            P2PEngine.shared.firstFrame(activeTarget.playbackSessionId)
             let playerMs = Int((ProcessInfo.processInfo.systemUptime - startupClock) * 1_000)
             let selectionMs = max(0, Int(Date().timeIntervalSince(sourceSelectedAt) * 1_000))
             PlaybackDiagnostics.shared.set("Selection to first frame (ms)", selectionMs)
@@ -287,6 +300,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
             handleAudioInterruption(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: P2PEngine.interrupted)) { event in
+            if ownsPlayback, let id = event.object as? UUID, id == activeTarget.playbackSessionId {
+                closePlayer(returnToDetail: false)
+            }
         }
         .onReceive(uiTimer) { _ in
             tick()
@@ -393,6 +411,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         closing = true
         ownsPlayback = false
         player.stop()
+        P2PEngine.shared.stop(activeTarget.playbackSessionId)
         controlsHideTask?.cancel()
         nextPlaybackTask?.cancel()
         resumeAfterInterruption = false
@@ -509,6 +528,9 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             return
         }
         player.poll()
+        if P2PEngine.shared.owner == activeTarget.playbackSessionId {
+            P2PEngine.shared.transport(activeTarget.playbackSessionId, paused: player.state == .paused || player.state == .errored, duration: player.duration)
+        }
         PlaybackDiagnostics.shared.sample(droppedVideoFrames: player.droppedVideoFrames,
                                           videoWidth: Int(player.videoSize.width), videoHeight: Int(player.videoSize.height))
         analyticsSession.update(
@@ -546,6 +568,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
 
     private func handlePlaybackState(_ state: PlaybackState) {
         guard ownsPlayback else { return }
+        if state == .ended {
+            P2PEngine.shared.stop(activeTarget.playbackSessionId)
+        } else {
+            P2PEngine.shared.transport(activeTarget.playbackSessionId, paused: state == .paused || state == .errored, duration: player.duration)
+        }
         PlaybackDiagnostics.shared.observe(state: state)
         analyticsSession.update(
             state: state,
@@ -696,6 +723,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             analyticsEpisodeNumber: next.episode
         )
 
+        if P2PEngine.shared.owner == activeTarget.playbackSessionId, let episodeSources {
+            episodeSources(nextTarget)
+            closePlayer(returnToDetail: false)
+            return
+        }
         let nextParameters = AnalyticsService.shared.mediaParameters(
             mediaType: nextTarget.type,
             mediaId: nextTarget.metaId,
@@ -711,6 +743,13 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             let streams = StreamEngine()
             await streams.load(target: nextTarget)
             guard !Task.isCancelled, ownsPlayback, AuthStore.shared.generation == playbackGeneration else { return }
+            let prefs = P2PPreferences.load(playbackProfileID)
+            if prefs.enabled, let episodeSources, streams.streams.contains(where: { $0.route == .p2p }),
+               (prefs.automatic && prefs.prefer || !streams.streams.contains(where: \.playable)) {
+                episodeSources(nextTarget)
+                closePlayer(returnToDetail: false)
+                return
+            }
             guard let best = streams.streams.first(where: \.playable) else {
                 await recoverNextEpisodeSelection(
                     category: .noStreams,

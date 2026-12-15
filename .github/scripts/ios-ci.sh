@@ -215,6 +215,12 @@ if os.path.exists(manifest):
       exit 1
     fi
     echo "IPA executable architecture: $archs"
+    test -s "$APP/P2PNotices.txt"
+    xcrun otool -L "$APP/$executable" > build/linked-libraries.txt
+    if grep -E 'lib(torrent|crypto|ssl|HarborP2P).*dylib' build/linked-libraries.txt; then
+      echo "::error::Expected static native dependencies"; exit 1
+    fi
+    LC_ALL=C grep -aq 'HarborP2P/2.0.16' "$APP/$executable"
     for language in ar en; do
       test -s "$APP/$language.lproj/Localizable.strings"
       plutil -lint "$APP/$language.lproj/Localizable.strings"
@@ -223,6 +229,10 @@ if os.path.exists(manifest):
     cp -R "build/Harbor.xcarchive/Products/Applications/Harbor.app" build/Payload/
     cd build
     zip -qry Harbor-unsigned.ipa Payload
+    unzip -tq Harbor-unsigned.ipa
+    unzip -Z1 Harbor-unsigned.ipa > ipa-contents.txt
+    grep -Fxq "Payload/Harbor.app/P2PNotices.txt" ipa-contents.txt
+    grep -Fxq "Payload/Harbor.app/$executable" ipa-contents.txt
     ;;
 
   size-report)

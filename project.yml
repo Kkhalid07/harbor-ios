@@ -47,6 +47,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: "Harbor can discover nearby peers when local P2P discovery is enabled."
         UIBackgroundModes:
           - audio
         NSAppTransportSecurity:
@@ -64,7 +65,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: site.harbor.ios
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        OTHER_LDFLAGS: "$(inherited) -ObjC"
+        SWIFT_OBJC_BRIDGING_HEADER: Native/P2P/HarborP2P.h
+        LIBRARY_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/build/P2P/$(PLATFORM_NAME)"'
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lHarborP2P -lc++ -framework SystemConfiguration -framework CoreFoundation -framework Security"
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     dependencies:
       - package: Firebase
@@ -73,6 +76,13 @@ targets:
         product: FirebaseCrashlytics
       - package: Firebase
         product: FirebasePerformance
+    preBuildScripts:
+      - name: Build verified native P2P library
+        basedOnDependencyAnalysis: false
+        script: bash "$SRCROOT/scripts/build-p2p.sh"
+        outputFiles:
+          - "$(SRCROOT)/build/P2P/$(PLATFORM_NAME)/libHarborP2P.a"
+          - "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/P2PNotices.txt"
     postBuildScripts:
       - name: Upload Crashlytics Symbols
         basedOnDependencyAnalysis: false

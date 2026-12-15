@@ -3,6 +3,9 @@ workflows:
     name: Harbor Fast Build
     instance_type: mac_mini_m2
     max_build_duration: 45
+    cache: &native-cache
+      cache_paths:
+        - $HOME/.cache/harbor/p2p
     environment: &harbor-environment
       xcode: "26.3"
     scripts:
@@ -63,6 +66,7 @@ workflows:
     name: Harbor Full Build
     instance_type: mac_mini_m2
     max_build_duration: 90
+    cache: *native-cache
     environment: *harbor-environment
     scripts:
       - *verify-toolchain

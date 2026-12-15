@@ -16,6 +16,7 @@ struct PlayerOptionsSheet<Engine: PlaybackEngine>: View {
             Form {
                 playbackSection.listRowBackground(Theme.surface)
                 audioSection.listRowBackground(Theme.surface)
+                P2PPlaybackInfo().listRowBackground(Theme.surface)
                 Button(HarborLocalization.text("Subtitles")) {
                     openSubtitles()
                     dismiss()
