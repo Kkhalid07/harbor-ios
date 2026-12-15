@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct HarborMediaBrowser: View {
@@ -7,6 +8,7 @@ struct HarborMediaBrowser: View {
     var animeOnly = false
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var settings = TMDBSettingsStore.shared
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @Environment(\.harborTabActive) private var active
     @State private var selectedRail: String?
@@ -139,7 +141,7 @@ struct HarborMediaBrowser: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MetaNavigation.self) { DetailView(nav: $0) }
-            .task(id: [String(active), settings.apiKey, region]) {
+            .task(id: [String(active), settings.apiKey, region, contentLanguage]) {
                 guard active else { return }
                 let started = ProcessInfo.processInfo.systemUptime
                 async let browse: Void = catalog.loadIfNeeded()

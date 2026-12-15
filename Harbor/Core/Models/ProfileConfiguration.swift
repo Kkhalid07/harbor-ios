@@ -4,46 +4,30 @@ struct ProfileConfiguration: Codable, Equatable {
     static let currentSchemaVersion = 2
     static let defaultCatalogRegion = "US"
 
-    enum SetupState: String, Codable {
-        case existingProfile
-        case pending
-        case incomplete
-        case completed
-        case skipped
-    }
+    enum ContentLanguage: String, Codable, CaseIterable {
+        case arabic = "ar"
+        case english = "en"
 
-    static let currentSetupVersion = 1
+        var title: String {
+            let key = self == .arabic ? "Arabic" : "English"
+            return HarborLocalization.text(key) + " · " + rawValue.uppercased()
+        }
 
-    // Nil on records created before the welcome notice was introduced.
-    enum WelcomeNotice: String, Codable {
-        case pending, shown
-    }
-
-    var welcomeNotice: WelcomeNotice?
-
-    mutating func recordSetup(_ state: SetupState) {
-        // Leaving a reopened wizard never downgrades a previously completed setup.
-        guard setupState != .completed || state == .completed else { return }
-        setupState = state
-        setupVersion = Self.currentSetupVersion
+        var tmdbLanguage: String { self == .arabic ? "ar-SA" : "en-US" }
     }
 
     let schemaVersion: Int
     let profileID: UUID
     var catalogRegion: String
-    var setupState: SetupState
-    var setupVersion: Int?
+    var contentLanguage: ContentLanguage?
     var providers: ProfileProviderPreferences
 
-    init(profileID: UUID, catalogRegion: String, setupState: SetupState,
-         providers: ProfileProviderPreferences = .defaults(for: .cinema),
-         welcomeNotice: WelcomeNotice? = nil) {
+    init(profileID: UUID, catalogRegion: String,
+         providers: ProfileProviderPreferences = .defaults(for: .cinema)) {
         schemaVersion = Self.currentSchemaVersion
         self.profileID = profileID
         self.catalogRegion = catalogRegion
-        self.setupState = setupState
         self.providers = providers
-        self.welcomeNotice = welcomeNotice
     }
 
     static func supports(_ profile: HarborProfile) -> Bool {

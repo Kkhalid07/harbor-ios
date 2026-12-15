@@ -14,6 +14,8 @@ func harborPlayerScreen(
     return PlayerScreen(streamURL: streamURL, title: title, target: target,
                         playbackRequestedAt: playbackRequestedAt, userAgent: userAgent, releaseName: releaseName,
                         onReloadSources: onReloadSources, onClosePlayback: onClosePlayback, player: engine)
+        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
 }
 
 private let playbackStartupLog = Logger(subsystem: "site.harbor.ios", category: "playback-startup")
@@ -39,6 +41,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     @State private var customization = PlayerCustomization.defaults
     @State private var preferredSubtitleLanguage = ""
     @State private var ownsPlayback = false
+    @State private var closing = false
     @State private var playbackOwner = UUID()
     @State private var resumeAfterBackground = false
     @State private var resumeAfterInterruption = false
@@ -208,7 +211,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             }
             #endif
 
-            if showNextPrompt, let _ = nextVideo, !showSubtitles {
+            if ownsPlayback, showNextPrompt, let _ = nextVideo, !showSubtitles {
                 nextEpisodePrompt
             }
 
@@ -237,14 +240,14 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         }
         .task(id: automaticSubtitleTrigger) { await preferSubtitleIfAvailable() }
         .background {
-            HarborVideoOrientation(active: ownsPlayback && player.state != .errored && customization.orientation == .landscape)
+            HarborVideoOrientation(active: (ownsPlayback || closing) && player.state != .errored && customization.orientation == .landscape)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            guard HarborPlaybackActivity.shared.begin(owner: playbackOwner) else {
+            guard !closing, HarborPlaybackActivity.shared.begin(owner: playbackOwner) else {
                 dismiss()
                 return
             }
@@ -257,7 +260,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             preferredSubtitleLanguage = PlayerPreferences.load(profileID: playbackProfileID).preferredSubtitleLanguage
         }
         .onChange(of: player.hasRenderedVideoFrame) { rendered in
-            guard rendered, let startupClock else { return }
+            guard ownsPlayback, rendered, let startupClock else { return }
             self.startupClock = nil
             let playerMs = Int((ProcessInfo.processInfo.systemUptime - startupClock) * 1_000)
             let selectionMs = max(0, Int(Date().timeIntervalSince(sourceSelectedAt) * 1_000))
@@ -267,29 +270,16 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             playbackStartupLog.info("First visible frame: selection=\(selectionMs, privacy: .public) ms, player=\(playerMs, privacy: .public) ms")
         }
         .onDisappear {
-            guard ownsPlayback else { return }
-            ownsPlayback = false
-            controlsHideTask?.cancel()
-            nextPlaybackTask?.cancel()
-            persistProgress(force: true)
-            analyticsSession.stop(
-                reason: playbackStopReason,
-                currentTime: player.currentTime,
-                duration: player.duration
-            )
-            player.stop()
-            PlaybackDiagnostics.shared.endPlayback(playerClosed: true)
-            subtitleUse.close()
-            PerformanceDiagnostics.shared.recordPlaybackClosedMemory()
-            HarborPlaybackActivity.shared.end(owner: playbackOwner)
+            endPlayback()
+            if closing { PerformanceDiagnostics.shared.recordPlaybackClosedMemory() }
         }
         .onChange(of: scenePhase) { phase in
             guard ownsPlayback else { return }
             if phase == .background {
-                persistProgress(force: true)
-                PlaybackDiagnostics.shared.observe(state: .paused)
                 resumeAfterBackground = player.state == .playing || player.state == .buffering
                 if resumeAfterBackground { player.pause() }
+                persistProgress(force: true)
+                PlaybackDiagnostics.shared.observe(state: .paused)
             } else if phase == .active, resumeAfterBackground, !audioInterrupted {
                 resumeAfterBackground = false
                 if player.state == .paused { player.play() }
@@ -305,13 +295,13 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             handlePlaybackState(state)
         }
         .onChange(of: showPlaybackOptions) { isShowing in
-            if !isShowing {
+            if ownsPlayback, !isShowing {
                 preferredSubtitleLanguage = PlayerPreferences.load(profileID: playbackProfileID).preferredSubtitleLanguage
                 if player.isPlaying, showControls { scheduleControlsHide() }
             }
         }
         .sheet(isPresented: $showPlaybackOptions, onDismiss: {
-            if subtitlesAfterOptions {
+            if ownsPlayback, subtitlesAfterOptions {
                 subtitlesAfterOptions = false
                 openSubtitlePanel()
             }
@@ -342,7 +332,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     }
 
     private func openSubtitlePanel() {
-        guard !showSubtitles else { return }
+        guard ownsPlayback, !showSubtitles else { return }
         controlsHideTask?.cancel()
         subtitlePanelStarted = ProcessInfo.processInfo.systemUptime
         if customization.layout.pauseForSubtitles == true, player.isPlaying {
@@ -353,6 +343,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     }
 
     private func closeSubtitlePanel() {
+        guard ownsPlayback else { return }
         withAnimation(controlAnimation) { showSubtitles = false }
         preferredSubtitleLanguage = PlayerPreferences.load(profileID: playbackProfileID).preferredSubtitleLanguage
         if pausedForSubtitles && player.state == .paused && scenePhase == .active && !audioInterrupted { player.play() }
@@ -385,6 +376,36 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
     }
 
     // MARK: - Lifecycle
+
+    private func closePlayer(returnToDetail: Bool) {
+        guard !closing else { return }
+        endPlayback()
+        if returnToDetail { onClosePlayback?() }
+        dismiss()
+    }
+
+    private func endPlayback() {
+        let activity = HarborPlaybackActivity.shared
+        guard ownsPlayback, activity.owns(playbackOwner) else { return }
+        let reason = playbackStopReason
+        let position = player.currentTime
+        let duration = player.duration
+        closing = true
+        ownsPlayback = false
+        player.stop()
+        controlsHideTask?.cancel()
+        nextPlaybackTask?.cancel()
+        resumeAfterInterruption = false
+        resumeAfterBackground = false
+        pausedForSubtitles = false
+        subtitleUse.close()
+        if reason != .failed {
+            persistProgress(force: true, finalPosition: position, finalDuration: duration)
+        }
+        analyticsSession.stop(reason: reason, currentTime: position, duration: duration)
+        PlaybackDiagnostics.shared.endPlayback(playerClosed: true)
+        activity.end(owner: playbackOwner)
+    }
 
     private func begin() {
         guard ownsPlayback, !resumeApplied else { return }
@@ -428,11 +449,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         let meta = try? await AddonClient.shared.metaDetail(
             base: candidateTarget.base, type: "series", id: candidateTarget.metaId
         )
+        guard ownsPlayback, !Task.isCancelled, candidateTarget == activeTarget else { return }
         let videos = (meta?.videos ?? []).sorted {
             ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0)
         }
-        guard let currentIndex = videos.firstIndex(where: { $0.id == currentVideoId }),
-              !Task.isCancelled, candidateTarget == activeTarget else { return }
+        guard let currentIndex = videos.firstIndex(where: { $0.id == currentVideoId }) else { return }
         nextVideo = videos.indices.contains(currentIndex + 1) ? videos[currentIndex + 1] : nil
         previousVideo = currentIndex > 0 ? videos[currentIndex - 1] : nil
     }
@@ -469,7 +490,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         guard subtitleEngine.loadedTarget == trigger.target,
               let candidate = subtitleEngine.options(for: trigger.language).first,
               let file = try? await subtitleEngine.cachedFile(for: candidate, use: subtitleUse),
-              !Task.isCancelled, activeTarget == trigger.target,
+              !Task.isCancelled, ownsPlayback, activeTarget == trigger.target,
               player.subtitleSelectionRevision == revision else { return }
         player.selectExternalSubtitle(
             url: file,
@@ -484,7 +505,7 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         // active. The background transition already persists progress once.
         guard ownsPlayback, resumeApplied, scenePhase == .active else { return }
         guard AuthStore.shared.generation == playbackGeneration else {
-            dismiss()
+            closePlayer(returnToDetail: false)
             return
         }
         player.poll()
@@ -552,16 +573,16 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         }
     }
 
-    private func persistProgress(force: Bool) {
+    private func persistProgress(force: Bool, finalPosition: TimeInterval? = nil, finalDuration: TimeInterval? = nil) {
         guard !activeTarget.isLive, AuthStore.shared.generation == playbackGeneration else { return }
-        guard player.duration > 5, player.state != .errored else { return }
+        let duration = finalDuration ?? player.duration
+        let offset = finalPosition ?? player.currentTime
+        guard duration > 5, player.state != .errored else { return }
         guard !markedWatched else { return }
-        guard force || player.currentTime > 5 else { return }
+        guard force || offset > 5 else { return }
         guard let authKey = playbackAuthKey, authKey == AuthStore.shared.authKey else { return }
-        let offset = player.currentTime
         guard force || lastProgressQueued.map({ abs(offset - $0) >= 1 }) != false else { return }
         lastProgressQueued = offset
-        let duration = player.duration
         let progressTarget = activeTarget
         let generation = playbackGeneration
         let previous = persistenceTask
@@ -589,8 +610,9 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             customization: customization,
             accessibilityLabel: HarborLocalization.text("Toggle playback controls"),
             onToggleControls: { toggleControls() },
-            onDoubleTapPlayback: { player.togglePlayPause() },
+            onDoubleTapPlayback: { if ownsPlayback { player.togglePlayPause() } },
             onSeekBy: { delta in
+                guard ownsPlayback else { return }
                 player.seek(by: delta)
                 if customization.haptics { UISelectionFeedbackGenerator().selectionChanged() }
                 if showControls { scheduleControlsHide() }
@@ -640,11 +662,11 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
         #if DEBUG
         if activeTarget.metaId == HarborFixture.id { return }
         #endif
-        guard customization.hideAfter > 0 else { return }
+        guard ownsPlayback, customization.hideAfter > 0 else { return }
         let delay = UInt64(customization.hideAfter) * 1_000_000_000
         controlsHideTask = Task {
             try? await Task.sleep(nanoseconds: delay)
-            guard !Task.isCancelled, !controlsLocked, !showPlaybackOptions, !showSubtitles, player.isPlaying else { return }
+            guard !Task.isCancelled, ownsPlayback, !controlsLocked, !showPlaybackOptions, !showSubtitles, player.isPlaying else { return }
             withAnimation(controlAnimation) {
                 showControls = false
             }
@@ -776,13 +798,13 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             episode: activeTarget.episodeCoordinates,
             nextVideo: nextVideo,
             previousVideo: previousVideo,
-            onClose: { onClosePlayback?(); dismiss() },
+            onClose: { closePlayer(returnToDetail: true) },
             onShowOptions: {
                 controlsHideTask?.cancel()
                 showPlaybackOptions = true
             },
             onShowSubtitles: openSubtitlePanel,
-            onChangeSource: onReloadSources == nil ? nil : { dismiss() },
+            onChangeSource: onReloadSources == nil ? nil : { closePlayer(returnToDetail: false) },
             onPlayNext: playNext,
             onPlayPrevious: { if let previousVideo { playEpisode(previousVideo) } },
             onScrubbing: { editing in
@@ -810,12 +832,12 @@ private struct PlayerScreen<Engine: PlaybackEngine>: View {
             }
             if let onReloadSources {
                 Button(HarborLocalization.text("Refresh sources")) {
+                    closePlayer(returnToDetail: false)
                     onReloadSources()
-                    dismiss()
                 }
                 .buttonStyle(HarborSecondaryButtonStyle())
             }
-            Button(HarborLocalization.text("Close")) { onClosePlayback?(); dismiss() }
+            Button(HarborLocalization.text("Close")) { closePlayer(returnToDetail: true) }
                 .buttonStyle(HarborPrimaryButtonStyle())
         }
         .padding(24)

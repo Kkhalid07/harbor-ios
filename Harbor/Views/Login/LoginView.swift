@@ -106,7 +106,7 @@ struct LoginView: View {
             Button(action: submit) {
                 HStack {
                     if isBusy {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(Theme.onAccent)
                     } else {
                         Image(systemName: "arrow.forward.to.line")
                     }

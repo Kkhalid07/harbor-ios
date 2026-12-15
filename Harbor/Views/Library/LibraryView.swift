@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct LibraryView: View {
@@ -178,7 +179,7 @@ struct LibraryView: View {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
                         Capsule().fill(.white.opacity(0.22))
-                        Capsule().fill(Theme.accent)
+                        Capsule().fill(.white)
                             .frame(width: geometry.size.width * item.progressRatio)
                     }
                 }

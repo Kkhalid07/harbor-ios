@@ -29,6 +29,8 @@ struct HarborApp: App {
 
     @AppStorage(HarborLanguage.preferenceKey) private var language: HarborLanguage = .system
 
+    @AppStorage(HarborColorMode.key) private var colorMode: HarborColorMode = .dark
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HarborAppearance.key) private var appearanceData = Data()
 
     var body: some Scene {
@@ -44,14 +46,15 @@ struct HarborApp: App {
                 RootView()
                 #endif
             }
-                .environment(\.harborAppearance, HarborAppearance(data: appearanceData))
                 .environment(\.locale, language.locale)
                 .environment(\.layoutDirection, language.layoutDirection)
                 .background(HarborKeyboardDismissal().allowsHitTesting(false))
                 .modifier(HarborLaunchOverlay())
+                .environment(\.harborAppearance, HarborAppearance(data: appearanceData))
                 .harborFont(.body)
                 .environment(\.harborArabicFonts, HarborTypography.arabicFonts(for: language.resolved()))
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(colorMode.scheme)
+                .animation(HarborAppearance(data: appearanceData).animation(.button, enabled: !reduceMotion), value: colorMode)
                 .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { notification in
                     if let scene = notification.object as? UIWindowScene {
                         HarborOrientation.requestCurrentPolicy(in: scene)

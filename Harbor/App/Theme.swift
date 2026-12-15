@@ -1,16 +1,50 @@
 import Foundation
 import SwiftUI
+import UIKit
+
+enum HarborColorMode: String, CaseIterable {
+    static let key = "harbor.interface.colorMode"
+    case dark, light, system
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .dark: return HarborLocalization.text("Dark appearance")
+        case .light: return HarborLocalization.text("Light appearance")
+        case .system: return HarborLocalization.text("System appearance")
+        }
+    }
+}
 
 enum Theme {
-    static let background = Color.black
-    static let surface = Color(red: 0.075, green: 0.078, blue: 0.082)
-    static let surfaceRaised = Color(red: 0.12, green: 0.123, blue: 0.13)
-    static let surfaceSelected = Color(red: 0.16, green: 0.163, blue: 0.17)
-    static let accent = Color.white
-    static let accentSoft = Color(white: 0.18)
-    static let border = Color.white.opacity(0.09)
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.58)
+    private static func adaptive(dark: UIColor, light: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    static let background = adaptive(dark: .black, light: .white)
+    static let surface = adaptive(dark: UIColor(red: 0.075, green: 0.078, blue: 0.082, alpha: 1),
+                                  light: UIColor(white: 0.955, alpha: 1))
+    static let surfaceRaised = adaptive(dark: UIColor(red: 0.12, green: 0.123, blue: 0.13, alpha: 1),
+                                        light: UIColor(white: 0.91, alpha: 1))
+    static let surfaceSelected = adaptive(dark: UIColor(red: 0.16, green: 0.163, blue: 0.17, alpha: 1),
+                                          light: UIColor(white: 0.86, alpha: 1))
+    static let textPrimary = Color(uiColor: .label)
+    static let textSecondary = adaptive(dark: .white.withAlphaComponent(0.58), light: .black.withAlphaComponent(0.65))
+    static let accent = textPrimary
+    static let onAccent = background
+    static let accentSoft = adaptive(dark: UIColor(white: 0.18, alpha: 1), light: UIColor(white: 0.87, alpha: 1))
+    static let border = textPrimary.opacity(0.09)
+    static let barSurface = adaptive(dark: UIColor(white: 0.11, alpha: 1), light: UIColor(white: 0.96, alpha: 1))
+    static let tabInactive = adaptive(dark: UIColor(white: 0.66, alpha: 1), light: UIColor(white: 0.4, alpha: 1))
+    static let tabCyan = adaptive(dark: .systemCyan, light: .systemTeal)
+    static let tabAmber = adaptive(dark: .systemOrange, light: UIColor(red: 0.67, green: 0.31, blue: 0, alpha: 1))
 
     static let cardRadius: CGFloat = 14
     static let pillRadius: CGFloat = 18

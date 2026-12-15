@@ -42,7 +42,7 @@ struct AdaptiveMediaRail: View {
             Text("\(rank)")
                 .font(.system(size: horizontalSizeClass == .regular ? 144 : 108, weight: .black, design: .rounded))
                 .foregroundColor(Theme.background)
-                .shadow(color: .white.opacity(0.5), radius: 1.2)
+                .shadow(color: Theme.textPrimary.opacity(0.5), radius: 1.2)
                 .frame(width: numberWidth, alignment: .leading)
                 .offset(y: 5)
 

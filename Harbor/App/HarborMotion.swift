@@ -8,10 +8,10 @@ struct HarborAppearance: Codable, Equatable {
 
         var color: Color {
             switch self {
-            case .white: return .white
-            case .gray: return Color(white: 0.66)
-            case .cyan: return .cyan
-            case .amber: return .orange
+            case .white: return Theme.textPrimary
+            case .gray: return Theme.tabInactive
+            case .cyan: return Theme.tabCyan
+            case .amber: return Theme.tabAmber
             }
         }
     }
@@ -50,7 +50,7 @@ struct HarborAppearance: Codable, Equatable {
     func animation(_ moment: HarborMotion, enabled: Bool) -> Animation? {
         guard animates, enabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return nil }
         if moment == .settings || moment == .profile {
-            return .spring(response: moment.duration / speed, dampingFraction: 1 - bounce)
+            return .timingCurve(0.22, 0.72 + bounce, 0.26, 1, duration: moment.duration / speed)
         }
         return .easeInOut(duration: moment.duration / speed)
     }
@@ -65,10 +65,11 @@ enum HarborMotion: Equatable {
 
     var duration: Double {
         switch self {
-        case .button: return 0.15
-        case .tab, .controls: return 0.25
-        case .settings: return 0.5
-        case .profile: return 0.55
+        case .button: return 0.12
+        case .tab: return 0.22
+        case .controls: return 0.20
+        case .settings: return 0.38
+        case .profile: return 0.42
         }
     }
 }
@@ -88,9 +89,18 @@ enum HarborMotionAnchor: Hashable {
     }
 }
 
+// Resolve all anchors in one physical coordinate space. The overlay owns mirroring.
+struct HarborMotionBounds: PreferenceKey {
+    static let defaultValue: [HarborMotionAnchor: Anchor<CGRect>] = [:]
+
+    static func reduce(value: inout [HarborMotionAnchor: Anchor<CGRect>],
+                       nextValue: () -> [HarborMotionAnchor: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { current, _ in current })
+    }
+}
+
 struct HarborMotionFrames: PreferenceKey {
     static let defaultValue: [HarborMotionAnchor: CGRect] = [:]
-    static let coordinateSpace = "harbor.shared.transition"
 
     static func reduce(value: inout [HarborMotionAnchor: CGRect], nextValue: () -> [HarborMotionAnchor: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
@@ -117,15 +127,7 @@ struct HarborMotionCompletion: AnimatableModifier {
 
 extension View {
     func harborMotionAnchor(_ anchor: HarborMotionAnchor) -> some View {
-        background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: HarborMotionFrames.self, value: [
-                    anchor: geometry.frame(in: .named(HarborMotionFrames.coordinateSpace))
-                ])
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        anchorPreference(key: HarborMotionBounds.self, value: .bounds) { [anchor: $0] }
     }
 }
 
@@ -167,14 +169,14 @@ struct HarborFloatingSurface: View {
             if reduceTransparency || reducedEffects {
                 shape.fill(Theme.surfaceRaised)
             } else if #available(iOS 26.0, *) {
-                shape.fill(Color(white: 0.11).opacity(appearance.barOpacity))
+                shape.fill(Theme.barSurface.opacity(appearance.barOpacity))
                     .glassEffect(.clear, in: shape)
             } else {
                 shape.fill(.ultraThinMaterial)
-                    .overlay { shape.fill(Color(white: 0.11).opacity(appearance.barOpacity)) }
+                    .overlay { shape.fill(Theme.barSurface.opacity(appearance.barOpacity)) }
             }
         }
-        .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+        .overlay { shape.strokeBorder(Theme.textPrimary.opacity(0.12), lineWidth: 1) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

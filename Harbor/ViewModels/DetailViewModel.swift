@@ -95,7 +95,7 @@ final class DetailViewModel: ObservableObject {
                 id: navigation.meta.id
             )
             fullMeta = addonMeta
-            if HarborLanguage.stored().resolved() == .arabic, tmdbSettings.hasAPIKey,
+            if HarborProfiles.shared.activeContentLanguage == HarborLanguage.arabic.tmdbLanguage, tmdbSettings.hasAPIKey,
                navigation.meta.id.hasPrefix("tt"), !Task.isCancelled {
                 let localized = try? await tmdbClient.detailMeta(
                     apiKey: tmdbSettings.apiKey,

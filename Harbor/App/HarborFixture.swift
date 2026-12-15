@@ -1,4 +1,5 @@
 #if DEBUG
+import Foundation
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -180,7 +181,7 @@ struct HarborFixtureView: View {
     var body: some View {
         switch route {
         case "splash":
-            HarborLaunchArtwork(revealed: true)
+            HarborLaunchArtwork()
         case "movie", "series":
             NavigationStack { DetailView(nav: MetaNavigation(meta: HarborFixture.meta(series: route == "series"), base: nil)) }
         case "streams":

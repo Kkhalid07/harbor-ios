@@ -1,13 +1,15 @@
+import Foundation
 import XCTest
 
-final class ProfileQuickSetupUITests: XCTestCase {
-    func testNewCinemaAndArabicAnimeProfilesUseDifferentSetup() {
+final class ProfileNavigationUITests: XCTestCase {
+    func testNewProfilesOpenHomeAndExposeManualPreferences() {
         let cinema = launch(language: "en")
         createProfile(in: cinema, name: "Cinema")
-        let ready = cinema.alerts["Your profile is ready!"]
-        guard ready.waitForExistence(timeout: 8) else { XCTFail("Cinema welcome notice missing"); return }
-        XCTAssertFalse(cinema.staticTexts["harbor.quickSetup.cinema"].exists)
-        ready.buttons["Go to Settings"].tap()
+        XCTAssertTrue(cinema.buttons["harbor.tab.home"].waitForExistence(timeout: 8))
+        XCTAssertEqual(cinema.alerts.count, 0)
+        cinema.buttons["harbor.tab.settings"].tap()
+        cinema.buttons["harbor.settings.category.sources"].tap()
+        cinema.buttons["harbor.settings.metadataProviders"].tap()
         let cinemaProvider = cinema.descendants(matching: .any)["harbor.provider.card.cinemeta"].firstMatch
         XCTAssertTrue(cinemaProvider.waitForExistence(timeout: 8))
         XCTAssertFalse(cinema.buttons["harbor.tab.settings"].exists)
@@ -17,12 +19,8 @@ final class ProfileQuickSetupUITests: XCTestCase {
         defer { anime.terminate() }
         let name = "أنمي Harbor"
         createProfile(in: anime, name: name, contentKind: "الأنمي")
-        let welcome = anime.alerts["مرحبًا بك في عالم الأنمي"]
-        guard welcome.waitForExistence(timeout: 8) else { XCTFail("Arabic anime welcome notice missing"); return }
-        welcome.buttons["لاحقًا"].tap()
         XCTAssertTrue(anime.buttons["harbor.tab.home"].waitForExistence(timeout: 8))
-        XCTAssertFalse(anime.staticTexts["harbor.quickSetup.anime"].exists)
-
+        XCTAssertEqual(anime.alerts.count, 0)
         anime.terminate()
         anime.launchArguments.append("-HarborTestProfilePicker")
         anime.launch()
@@ -33,38 +31,34 @@ final class ProfileQuickSetupUITests: XCTestCase {
         tile.tap()
         let settings = anime.buttons["harbor.tab.settings"]
         guard settings.waitForExistence(timeout: 8), settings.isHittable else {
-            XCTFail("Welcome notice should not block the next launch")
+            XCTFail("Settings should be available after selecting a profile")
             return
         }
-        XCTAssertFalse(welcome.exists)
+        XCTAssertEqual(anime.alerts.count, 0)
         settings.tap()
         let sources = anime.buttons["harbor.settings.category.sources"]
         guard sources.waitForExistence(timeout: 5) else { XCTFail("Sources category missing"); return }
         sources.tap()
         anime.buttons["harbor.settings.section.content"].tap()
-        let manualSetup = anime.buttons["harbor.profileExperience.openSetup"]
-        guard manualSetup.waitForExistence(timeout: 6) else { XCTFail("Manual setup missing"); return }
-        manualSetup.tap()
-        let heading = anime.staticTexts["harbor.quickSetup.anime"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 8))
-        XCTAssertEqual(heading.label, "إعداد ملف الأنمي")
-        anime.buttons["harbor.quickSetup.custom"].tap()
+        let language = anime.descendants(matching: .any)["harbor.settings.contentLanguage"].firstMatch
+        XCTAssertTrue(language.waitForExistence(timeout: 6))
+        language.tap()
+        anime.buttons["العربية · AR"].firstMatch.tap()
+        XCTAssertEqual(language.value as? String, "AR")
+        anime.navigationBars.buttons.element(boundBy: 0).tap()
+        anime.buttons["harbor.settings.metadataProviders"].tap()
         XCTAssertTrue(anime.descendants(matching: .any)["harbor.provider.card.tmdb"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(anime.descendants(matching: .any)["harbor.provider.card.cinemeta"].exists)
         XCTAssertFalse(anime.descendants(matching: .any)["harbor.provider.card.anilist"].exists)
-        anime.buttons["harbor.quickSetup.later"].tap()
-        XCTAssertTrue(manualSetup.waitForExistence(timeout: 6))
-        XCTAssertFalse(heading.exists)
     }
 
-    func testReadingProfileDoesNotPresentSetup() {
+    func testReadingProfileOpensDirectly() {
         let app = launch(language: "en")
         defer { app.terminate() }
         createProfile(in: app, name: "Reading", contentKind: "Manga and books")
         XCTAssertTrue(app.buttons["harbor.tab.home"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.staticTexts["harbor.profiles.title"].exists)
-        XCTAssertFalse(app.alerts["Your profile is ready!"].exists)
-        XCTAssertFalse(app.buttons["harbor.quickSetup.recommended"].exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testReturningFromBackgroundKeepsTabAndColdLaunchShowsProfilePicker() {
@@ -108,7 +102,6 @@ final class ProfileQuickSetupUITests: XCTestCase {
         let delete = app.buttons["Delete profile"].firstMatch
         guard edit.waitForExistence(timeout: 6) else { XCTFail("Edit action missing"); return }
         XCTAssertTrue(delete.exists)
-        XCTAssertFalse(app.buttons["Open quick setup"].exists)
         edit.tap()
         let name = app.textFields["harbor.profiles.name"]
         guard name.waitForExistence(timeout: 5) else { XCTFail("Editor missing"); return }

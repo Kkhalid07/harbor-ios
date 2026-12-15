@@ -48,12 +48,6 @@ private enum SettingsPage: String, Hashable {
     }
 }
 
-enum HarborSettingsEntry: String, Identifiable {
-    case index, metadata
-
-    var id: Self { self }
-}
-
 private enum SettingsRoute: Hashable {
     case category(SettingsCategory)
     case page(SettingsPage)
@@ -67,11 +61,11 @@ struct SettingsView: View {
     let onClose: () -> Void
     let onProfileCreated: (UUID) -> Void
 
-    init(entry: HarborSettingsEntry, hidesBack: Bool, onClose: @escaping () -> Void, onProfileCreated: @escaping (UUID) -> Void) {
+    init(hidesBack: Bool, onClose: @escaping () -> Void, onProfileCreated: @escaping (UUID) -> Void) {
         self.hidesBack = hidesBack
         self.onClose = onClose
         self.onProfileCreated = onProfileCreated
-        _path = State(initialValue: entry == .metadata ? [.category(.sources), .page(.metadata)] : [])
+        _path = State(initialValue: [])
     }
 
     private func localized(_ key: String) -> String {
@@ -371,7 +365,7 @@ private struct SettingsList<Content: View>: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
-        .background(Color.black)
+        .background(Theme.background)
     }
 }
 
@@ -456,6 +450,8 @@ private struct PlaybackPreferencesPage: View {
 }
 
 private struct AppearanceSettingsPage: View {
+    @AppStorage(HarborColorMode.key) private var colorMode: HarborColorMode = .dark
+    @Environment(\.colorScheme) private var currentScheme
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
     @AppStorage(HarborAppearance.key) private var appearanceData = Data()
@@ -472,6 +468,7 @@ private struct AppearanceSettingsPage: View {
 
     var body: some View {
         SettingsList {
+            colorModeControls
             Toggle(HarborLocalization.text("Reduce visual effects"), isOn: $reducedEffects)
             Toggle(HarborLocalization.text("Animate streaming cards"), isOn: $animateCards)
                 .disabled(reducedEffects)
@@ -498,8 +495,29 @@ private struct AppearanceSettingsPage: View {
             }
             .background { HarborFloatingSurface(radius: 27).environment(\.harborAppearance, appearance) }
             .accessibilityHidden(true)
-            Button(HarborLocalization.text("Reset interface appearance")) { appearanceData = HarborAppearance().data }
+            Button(HarborLocalization.text("Reset interface appearance")) {
+                appearanceData = HarborAppearance().data
+                colorMode = .dark
+            }
         }
+    }
+
+    @ViewBuilder
+    private var colorModeControls: some View {
+        Picker(HarborLocalization.text("Appearance"), selection: $colorMode) {
+            ForEach(HarborColorMode.allCases, id: \.self) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        .accessibilityIdentifier("harbor.settings.colorMode")
+        Button {
+            colorMode = currentScheme == .dark ? .light : .dark
+        } label: {
+            let dark = currentScheme == .dark
+            Label(HarborLocalization.text(dark ? "Switch to light mode" : "Switch to dark mode"),
+                  systemImage: dark ? "sun.max" : "moon")
+        }
+        .accessibilityIdentifier("harbor.settings.toggleColorMode")
     }
 
     private func appearanceSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

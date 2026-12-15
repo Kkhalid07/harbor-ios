@@ -33,7 +33,7 @@ final class TMDBCatalogStore: ObservableObject {
             if !animeTitles.isEmpty { animeTitles = [] }
             return
         }
-        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
+        let signature = "\(apiKey)|\(region)|\(HarborProfiles.shared.activeContentLanguage)"
         guard force || animeSignature != signature else { return }
         let token = UUID()
         animeRequestID = token
@@ -70,7 +70,7 @@ final class TMDBCatalogStore: ObservableObject {
     }
 
     func loadHome(apiKey: String, region: String, force: Bool = false) async {
-        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
+        let signature = "\(apiKey)|\(region)|\(HarborProfiles.shared.activeContentLanguage)"
         guard !apiKey.isEmpty else {
             homeRequestID = UUID()
             weeklyCandidates = []
@@ -111,7 +111,7 @@ final class TMDBCatalogStore: ObservableObject {
     }
 
     func loadDiscovery(apiKey: String, region: String, force: Bool = false) async {
-        let signature = "\(apiKey)|\(region)|\(HarborLanguage.stored().tmdbLanguage)"
+        let signature = "\(apiKey)|\(region)|\(HarborProfiles.shared.activeContentLanguage)"
         guard !apiKey.isEmpty else {
             discoveryRequestID = UUID()
             shelves = []
@@ -178,6 +178,8 @@ final class TMDBCatalogStore: ObservableObject {
         shelves = []
         isLoadingHome = false
         isLoadingDiscovery = false
+        weeklyCandidates = []
+        lastWeeklyUpdate = nil
         homeSignature = nil
         discoverySignature = nil
         errorMessage = nil

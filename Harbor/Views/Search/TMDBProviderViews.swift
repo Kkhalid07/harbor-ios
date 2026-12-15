@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct TMDBStreamingProvidersRow: View {
@@ -15,7 +16,7 @@ struct TMDBStreamingProvidersRow: View {
     @State private var visibleProviders = Set<String>()
 
     private var animatedProvider: String? {
-        guard rowVisible else { return nil }
+        guard rowVisible, mayLoadArtwork else { return nil }
         return providers.first { visibleProviders.contains($0.id) }?.id
     }
 
@@ -93,12 +94,13 @@ private struct TMDBProviderCard: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @AppStorage("harbor.appearance.animateProviderCards") private var animateCards = true
+    @Environment(\.harborAppearance) private var appearance
     @State private var illuminated = false
 
     private var accent: Color { Color(harborHex: provider.tintHex) }
     private var mayAnimate: Bool {
         animatesLight && active && !reduceMotion && !reduceTransparency && !lowPower
-            && !reducedEffects && animateCards
+            && !reducedEffects && animateCards && appearance.animates
     }
 
     var body: some View {
@@ -192,7 +194,7 @@ struct TMDBGenreRow: View {
         let width: CGFloat = horizontalSizeClass == .regular ? 220 : 168
         return ZStack(alignment: .bottomLeading) {
             LinearGradient(
-                colors: [Color(harborHex: genre.tintHex), Color(harborHex: genre.tintHex).opacity(0.38), Theme.surface],
+                colors: [Color(harborHex: genre.tintHex), Color(harborHex: genre.tintHex).opacity(0.38), Color(white: 0.08)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -13,6 +14,7 @@ struct HomeView: View {
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
     @ObservedObject private var playback = HarborPlaybackActivity.shared
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var featuredIndex = 0
@@ -38,6 +40,7 @@ struct HomeView: View {
     @Environment(\.harborTabReselect) private var tabReselect
 
     @State private var content = HomeContent()
+    @State private var suggestionsLanguage: String?
     @State private var contentRevision = 0
 
     private struct ProjectionKey: Equatable {
@@ -156,7 +159,7 @@ struct HomeView: View {
                     await LibraryStore.shared.refresh(authKey: authKey, force: true)
                 }
             }
-            .task(id: [String(active && !playback.isPlaying), tmdbSettings.apiKey, region]) {
+            .task(id: [String(active && !playback.isPlaying), tmdbSettings.apiKey, region, contentLanguage]) {
                 guard active, !playback.isPlaying else { return }
                 await loadMetadata(apiKey: tmdbSettings.apiKey, region: region)
             }
@@ -173,6 +176,12 @@ struct HomeView: View {
                 }
             }
             .task(id: suggestionRequestKey) {
+                if suggestionsLanguage != contentLanguage {
+                    suggestionsLanguage = contentLanguage
+                    lastSuggestionFetch = nil
+                    similarTitles = []
+                    contentRevision &+= 1
+                }
                 guard active, !playback.isPlaying, tmdbSettings.hasAPIKey else { return }
                 await refreshSuggestions()
                 while !Task.isCancelled {
@@ -290,13 +299,13 @@ struct HomeView: View {
     private var suggestionRequestKey: String {
         // Library revision changes only when the local library actually mutates,
         // so the hourly recommendation loop is not restarted on every render.
-        [String(active), String(tmdbSettings.hasAPIKey), suggestionRefresh.uuidString, String(library.revision), String(playback.isPlaying)]
+        [contentLanguage, String(active), String(tmdbSettings.hasAPIKey), suggestionRefresh.uuidString, String(library.revision), String(playback.isPlaying)]
             .joined(separator: "|")
     }
 
     private func refreshSuggestions() async {
         let generation = AuthStore.shared.generation
-        let cacheKey = HarborProfiles.scoped("harbor.similar.v1." + (AuthStore.shared.user?.id ?? "unverified"))
+        let cacheKey = HarborProfiles.scoped("harbor.similar.v2." + contentLanguage + "." + (AuthStore.shared.user?.id ?? "unverified"))
         if similarTitles.isEmpty, let data = UserDefaults.standard.data(forKey: cacheKey),
            let snapshot = try? JSONDecoder().decode([Meta].self, from: data) {
             similarTitles = snapshot
@@ -385,7 +394,7 @@ struct HomeView: View {
                 HStack(spacing: 6) {
                     ForEach(featured.indices, id: \.self) { index in
                         Capsule()
-                            .fill(index == featuredIndex ? Color.white : Color.white.opacity(0.3))
+                            .fill(index == featuredIndex ? Theme.textPrimary : Theme.textPrimary.opacity(0.3))
                             .frame(width: index == featuredIndex ? 24 : 7, height: 4)
                             .animation(allowsAnimation ? .easeInOut(duration: 0.2) : nil, value: featuredIndex)
                     }
@@ -431,7 +440,7 @@ struct HomeView: View {
                     if let description = meta.description, !description.isEmpty {
                         Text(description)
                             .font(.caption)
-                            .foregroundStyle(Theme.textSecondary)
+                            .foregroundStyle(Color.white.opacity(0.72))
                             .lineLimit(2)
                     }
 
@@ -464,6 +473,7 @@ struct HomeView: View {
                     .padding(.top, 2)
                 }
                 .foregroundStyle(.white)
+                .environment(\.colorScheme, .dark)
                 .padding(usesExpandedMetrics ? 24 : 14)
             }
             .clipShape(RoundedRectangle(cornerRadius: 22))

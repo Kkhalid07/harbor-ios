@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct TMDBKeyPrompt: View {
@@ -160,7 +161,7 @@ struct TMDBSetupView: View {
                 verificationTask = Task { await verifyAndSave() }
             } label: {
                 if settings.connectionState == .checking {
-                    ProgressView().tint(.black)
+                    ProgressView().tint(Theme.onAccent)
                 } else {
                     Label(HarborLocalization.text("Verify & Save"), systemImage: "checkmark")
                 }

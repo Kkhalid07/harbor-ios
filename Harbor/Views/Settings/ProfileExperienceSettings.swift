@@ -6,9 +6,7 @@ struct ProfileExperienceSettings: View {
 
     let section: Section
     @ObservedObject private var profiles = HarborProfiles.shared
-    @AppStorage("harbor.profileExperience.appearance") private var appearance: ProfileExperienceAppearance = .system
     @StateObject private var model: ProfileExperienceModel
-    @State private var wizardPresented = false
 
     init(profile: HarborProfile, section: Section) {
         self.section = section
@@ -22,9 +20,9 @@ struct ProfileExperienceSettings: View {
                     .harborFont(.title)
                     .accessibilityAddTraits(.isHeader)
                 if section == .providers {
-                    ProfileProviderCards(model: model, allowsDeletion: true)
+                    ProfileProviderCards(model: model)
                     if !model.edits.isEmpty {
-                        Button(HarborLocalization.text("Save provider changes")) { model.save(completeSetup: false) }
+                        Button(HarborLocalization.text("Save provider changes")) { model.save() }
                             .buttonStyle(.borderedProminent)
                             .disabled(!model.canSave)
                             .accessibilityIdentifier("harbor.provider.save")
@@ -35,7 +33,6 @@ struct ProfileExperienceSettings: View {
                     }
                 } else {
                     contentSettings
-                    setupSettings
                 }
                 if model.storageError { ProfileStorageError() }
             }
@@ -45,18 +42,10 @@ struct ProfileExperienceSettings: View {
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
-        .modifier(ProfileExperienceColorScheme(appearance: appearance))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { ProfileAppearanceMenu(appearance: $appearance) }
-        }
         .onAppear { model.refreshSaved() }
         .onDisappear { model.cancelVerification() }
         .onChange(of: profiles.activeProfileGeneration) { _ in
             model.cancelVerification()
-            wizardPresented = false
-        }
-        .sheet(isPresented: $wizardPresented, onDismiss: { model.refreshSaved() }) {
-            ProfileQuickSetupView(profile: model.profile)
         }
         .confirmationDialog(HarborLocalization.text("Delete this saved credential?"),
                             isPresented: Binding(get: { model.deletion != nil },
@@ -77,10 +66,19 @@ struct ProfileExperienceSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(HarborLocalization.text("Content preferences")).harborFont(.headline)
             ProfileCatalogRegionPicker(region: Binding(
-                get: { model.region }, set: { model.setRegion($0, immediate: true) }
+                get: { model.region }, set: { model.setRegion($0) }
             ))
-            Text(HarborLocalization.text("Content language follows the app language where supported."))
-                .harborFont(.footnote).foregroundStyle(.secondary)
+            Picker(HarborLocalization.text("Content language"), selection: Binding<ProfileConfiguration.ContentLanguage?>(
+                get: { model.configuration?.contentLanguage },
+                set: { model.setContentLanguage($0) }
+            )) {
+                Text(HarborLocalization.text("Follow app language")).tag(ProfileConfiguration.ContentLanguage?.none)
+                ForEach(ProfileConfiguration.ContentLanguage.allCases, id: \.self) { language in
+                    Text(language.title).tag(Optional(language))
+                }
+            }
+            .accessibilityIdentifier("harbor.settings.contentLanguage")
+            .accessibilityValue(model.configuration?.contentLanguage?.rawValue.uppercased() ?? HarborLocalization.text("Follow app language"))
             let ratings = model.providers.filter { $0.capabilities.contains(.ratings) }.map(\.name)
             if !ratings.isEmpty {
                 LabeledContent(HarborLocalization.text("Available rating sources")) {
@@ -92,31 +90,26 @@ struct ProfileExperienceSettings: View {
         .padding(14)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
+}
 
-    private var setupSettings: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let state = model.configuration?.setupState {
-                Text(HarborLocalization.text(stateTitle(state))).harborFont(.footnote).foregroundStyle(.secondary)
-            }
-            Button {
-                model.cancelVerification()
-                wizardPresented = true
-            } label: {
-                Label(HarborLocalization.text(model.configuration?.setupState == .incomplete ? "Resume setup" : "Open quick setup"),
-                      systemImage: "wand.and.stars")
-            }
-            .buttonStyle(.bordered)
-            .disabled(!model.edits.isEmpty)
-            .accessibilityIdentifier("harbor.profileExperience.openSetup")
+@MainActor
+struct ProfileCatalogRegionPicker: View {
+    @Binding var region: String
+
+    var body: some View {
+        Picker(HarborLocalization.text("Catalog Region"), selection: $region) {
+            if !ProfileExperienceModel.regions.contains(region) { Text(region).tag(region) }
+            ForEach(ProfileExperienceModel.regions, id: \.self) { Text($0).tag($0) }
         }
+        .accessibilityIdentifier("harbor.settings.catalogRegion")
+        .accessibilityValue(region)
     }
+}
 
-    private func stateTitle(_ state: ProfileConfiguration.SetupState) -> String {
-        switch state {
-        case .existingProfile, .pending: return "Profile setup is pending"
-        case .incomplete: return "Profile setup is incomplete"
-        case .skipped: return "Profile setup was deferred"
-        case .completed: return "Profile setup is complete"
-        }
+struct ProfileStorageError: View {
+    var body: some View {
+        Label(HarborLocalization.text("Could not save or read these profile settings."),
+              systemImage: "exclamationmark.circle")
+            .foregroundStyle(.red)
     }
 }

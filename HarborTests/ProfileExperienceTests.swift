@@ -1,72 +1,66 @@
+import Foundation
 import Combine
 import XCTest
 @testable import Harbor
 
 final class ProfileExperienceTests: XCTestCase {
     @MainActor
-    func testWelcomeNoticeIsIndependentOfManualSetupAndOnlyForNewSupportedProfiles() throws {
-        try withProfiles { profiles, defaults, _ in
-            XCTAssertNil(profiles.takeWelcomeNotice(for: HarborProfile.primaryID))
-            for kind in HarborContentKind.allCases {
-                let profile = try XCTUnwrap(profiles.save(name: kind.rawValue, symbol: "person", palette: 0, kind: kind))
-                XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
-                profiles.select(profile.id)
-                if kind == .cinema || kind == .anime {
-                    XCTAssertEqual(profiles.takeWelcomeNotice(for: profile.id), kind)
-                    XCTAssertEqual(profiles.configuration(for: profile.id)?.welcomeNotice, .shown)
-                    XCTAssertEqual(profiles.configuration(for: profile.id)?.setupState, .pending)
-                    XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
-                    XCTAssertNil(HarborProfiles(storage: defaults).takeWelcomeNotice(for: profile.id))
-                } else {
-                    XCTAssertNil(profiles.takeWelcomeNotice(for: profile.id))
-                }
-            }
-        }
-        XCTAssertEqual(ProviderRegistry.available(for: .cinema).map(\.id), [.cinemeta, .tmdb])
-        XCTAssertEqual(ProviderRegistry.available(for: .anime).map(\.id), [.tmdb])
-    }
-
-    @MainActor
-    func testPreexistingPendingSetupDoesNotOptIntoWelcomeNotice() throws {
-        try withProfiles { profiles, defaults, _ in
-            let existing = HarborProfile(id: UUID(), name: "Existing", symbol: "person", palette: 0, contentKind: .anime)
-            defaults.set(try JSONEncoder().encode(profiles.profiles + [existing]), forKey: "harbor.profiles.records")
-            let oldConfiguration = ProfileConfiguration(profileID: existing.id, catalogRegion: "US", setupState: .pending)
-            defaults.set(try JSONEncoder().encode(oldConfiguration), forKey: ProfileConfigurationStore.storageKey(for: existing.id))
-            let reopened = HarborProfiles(storage: defaults)
-            reopened.select(existing.id)
-            XCTAssertNil(reopened.takeWelcomeNotice(for: existing.id))
-            XCTAssertEqual(reopened.configuration(for: existing.id)?.setupState, .pending)
-        }
-    }
-
-    @MainActor
-    func testDraftDoesNotWriteSecretsOrRegionAndCanResumeAfterRelaunch() throws {
-        try withProfiles { profiles, defaults, keychain in
+    func testContentLanguageIsIndependentAndRestoredForEachProfile() throws {
+        try withProfiles { profiles, defaults, keys in
             let anime = try XCTUnwrap(profiles.save(name: "Anime", symbol: "sparkles", palette: 1, kind: .anime))
-            let model = ProfileExperienceModel(profile: anime, profiles: profiles, storage: keychain.adapter)
-            XCTAssertEqual(model.configuration?.setupState, .pending)
-            model.recordSetup(.incomplete)
-            model.setRegion("JP", immediate: false)
-            model.edit(.new("unit-only-unsaved"), for: .tmdb)
-            XCTAssertFalse(model.save(completeSetup: true))
-            model.cancelVerification()
-            XCTAssertTrue(keychain.values.isEmpty)
-            XCTAssertEqual(profiles.configuration(for: anime.id)?.catalogRegion, "US")
-
+            let primary = profiles.activeID
+            let model = ProfileExperienceModel(profile: anime, profiles: profiles, storage: keys.adapter)
+            model.setContentLanguage(.arabic)
+            model.setRegion("JP")
+            XCTAssertNil(profiles.configuration(for: primary)?.contentLanguage)
+            profiles.select(anime.id)
+            XCTAssertEqual(profiles.activeContentLanguage, "ar-SA")
             let reopened = HarborProfiles(storage: defaults)
-            let resumed = ProfileExperienceModel(profile: anime, profiles: reopened, storage: keychain.adapter)
-            XCTAssertEqual(resumed.configuration?.setupState, .incomplete)
-            XCTAssertTrue(resumed.edits.isEmpty)
-            resumed.recordSetup(.skipped)
-            XCTAssertEqual(reopened.configuration(for: anime.id)?.setupState, .skipped)
-            resumed.setRegion("JP", immediate: false)
-            XCTAssertTrue(resumed.save(completeSetup: true))
-            resumed.recordSetup(.incomplete)
-            let final = HarborProfiles(storage: defaults).configuration(for: anime.id)
-            XCTAssertEqual(final?.catalogRegion, "JP")
-            XCTAssertEqual(final?.setupState, .completed)
-            XCTAssertEqual(final?.setupVersion, ProfileConfiguration.currentSetupVersion)
+            XCTAssertEqual(reopened.configuration(for: anime.id)?.contentLanguage?.rawValue, "ar")
+            XCTAssertEqual(reopened.activeContentLanguage, "ar-SA")
+            XCTAssertEqual(reopened.activeCatalogRegion, "JP")
+            reopened.select(primary)
+            XCTAssertEqual(reopened.activeContentLanguage, HarborLanguage.stored().tmdbLanguage)
+            XCTAssertEqual(ProviderRegistry.available(for: .cinema).map(\.id), [.cinemeta, .tmdb])
+            XCTAssertEqual(ProviderRegistry.available(for: .anime).map(\.id), [.tmdb])
+        }
+    }
+
+    @MainActor
+    func testLegacyProfileKeepsProvidersAndRegionAfterObsoleteFieldsAreRemoved() throws {
+        try withProfiles { profiles, defaults, _ in
+            let id = profiles.activeID
+            let key = ProfileConfigurationStore.storageKey(for: id)
+            var previous = try XCTUnwrap(profiles.configuration(for: id))
+            previous.catalogRegion = "JP"
+            previous.providers.disabled.insert(.tmdb)
+            let data = try JSONEncoder().encode(previous)
+            var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            legacy["setupState"] = "completed"
+            legacy["setupVersion"] = 1
+            legacy["welcomeNotice"] = "pending"
+            defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+            let reopened = HarborProfiles(storage: defaults)
+            XCTAssertEqual(reopened.configuration(for: id), previous)
+            let saved = try XCTUnwrap(defaults.data(forKey: key))
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+            XCTAssertNil(fields["setupState"])
+            XCTAssertNil(fields["setupVersion"])
+            XCTAssertNil(fields["welcomeNotice"])
+        }
+    }
+
+    @MainActor
+    func testUnsavedCredentialDoesNotSurviveRelaunch() throws {
+        try withProfiles { profiles, defaults, keys in
+            let profile = profiles.active
+            let model = ProfileExperienceModel(profile: profile, profiles: profiles, storage: keys.adapter)
+            model.edit(.new("unit-only-unsaved"), for: .tmdb)
+            XCTAssertFalse(model.save())
+            XCTAssertTrue(keys.values.isEmpty)
+            let reopened = HarborProfiles(storage: defaults)
+            let restored = ProfileExperienceModel(profile: profile, profiles: reopened, storage: keys.adapter)
+            XCTAssertTrue(restored.edits.isEmpty)
         }
     }
 
@@ -82,7 +76,7 @@ final class ProfileExperienceTests: XCTestCase {
             XCTAssertEqual(model.saved[.tmdb]?.map(\.id), [reference])
             model.edit(.saved(reference), for: .tmdb)
             XCTAssertNil(profiles.configuration(for: other.id)?.providers.credentialReferences[.tmdb])
-            XCTAssertTrue(model.save(completeSetup: true))
+            XCTAssertTrue(model.save())
             XCTAssertEqual(Set(credentials.linkedProfiles(for: reference).map(\.id)), [main, other.id])
             XCTAssertThrowsError(try credentials.delete(reference, confirming: [other.id]))
             XCTAssertEqual(try credentials.storedSecret(for: reference), "unit-only-shared")
@@ -113,7 +107,7 @@ final class ProfileExperienceTests: XCTestCase {
         await verifier.finish()
         XCTAssertNotEqual(model.status(for: .tmdb), .connected)
         XCTAssertFalse(model.canContinue)
-        XCTAssertFalse(model.save(completeSetup: true))
+        XCTAssertFalse(model.save())
         XCTAssertTrue(local.values.isEmpty)
     }
 
@@ -139,7 +133,7 @@ final class ProfileExperienceTests: XCTestCase {
         let result = await XCTWaiter.fulfillment(of: [verificationFinished], timeout: 5)
         XCTAssertEqual(result, .completed)
         XCTAssertEqual(model.status(for: .tmdb), .failed(.invalidCredential))
-        XCTAssertFalse(model.save(completeSetup: false))
+        XCTAssertFalse(model.save())
         XCTAssertTrue(local.values.isEmpty)
     }
 

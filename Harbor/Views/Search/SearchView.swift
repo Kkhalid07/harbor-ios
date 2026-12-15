@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct SearchView: View {
@@ -6,6 +7,7 @@ struct SearchView: View {
     @StateObject private var browseModel = HomeViewModel()
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
     @ObservedObject private var tmdbCatalog = TMDBCatalogStore.shared
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @Environment(\.harborTabActive) private var active
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -78,7 +80,7 @@ struct SearchView: View {
             .onChange(of: active) { visible in
                 if visible { viewModel.resume() } else { viewModel.suspend() }
             }
-            .task(id: [String(active), tmdbSettings.apiKey, region]) {
+            .task(id: [String(active), tmdbSettings.apiKey, region, contentLanguage]) {
                 guard active else { return }
                 if tmdbSettings.hasAPIKey {
                     await tmdbCatalog.loadDiscovery(apiKey: tmdbSettings.apiKey, region: region)
@@ -237,7 +239,7 @@ struct SearchView: View {
                     Text(HarborLocalization.text("FEATURED DISCOVERY"))
                         .font(.system(size: 9, weight: .heavy))
                         .tracking(2)
-                        .foregroundColor(Theme.accent)
+                        .foregroundColor(.white)
                     Text(meta.name)
                         .font(.system(size: 25, weight: .bold, design: .serif))
                         .foregroundColor(.white)

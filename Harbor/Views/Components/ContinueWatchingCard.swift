@@ -55,12 +55,12 @@ struct ContinueWatchingCard: View {
             )
 
             ProgressView(value: min(max(ratio, 0), 1))
-                .tint(.white)
+                .tint(Theme.textPrimary)
                 .environment(\.layoutDirection, .leftToRight)
                 .accessibilityHidden(true)
             Text(item.name)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)
         }
         .frame(width: width)
@@ -75,7 +75,7 @@ struct ContinueWatchingCard: View {
             )
             Image(systemName: "film.stack")
                 .font(.system(size: 30, weight: .light))
-                .foregroundColor(.white.opacity(0.35))
+                .foregroundColor(Theme.textSecondary)
         }
     }
 }

@@ -1,7 +1,8 @@
+import Foundation
 import SwiftUI
 
 struct HarborLaunchArtwork: View {
-    let revealed: Bool
+    var reveal: CGFloat = 1
 
     var body: some View {
         ZStack {
@@ -12,13 +13,12 @@ struct HarborLaunchArtwork: View {
                     .renderingMode(.template)
                     .scaledToFit()
                     .frame(width: 96, height: 96)
-                    .scaleEffect(revealed ? 1 : 0.86)
-                    .opacity(revealed ? 1 : 0.35)
-                    .shadow(color: .white.opacity(revealed ? 0.17 : 0), radius: 18)
-                    .offset(y: revealed ? 0 : 14)
+                    .scaleEffect(0.86 + 0.14 * reveal)
+                    .opacity(0.35 + 0.65 * Double(reveal))
+                    .offset(y: 14 * (1 - reveal))
                 Text("Harbor")
                     .font(.system(.largeTitle, design: .serif).weight(.bold))
-                    .opacity(revealed ? 1 : 0)
+                    .opacity(Double(reveal))
             }
             .foregroundStyle(.white)
             .accessibilityElement(children: .ignore)
@@ -28,38 +28,47 @@ struct HarborLaunchArtwork: View {
     }
 }
 
+private struct HarborLaunchAnimation: View, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        if progress < 1 {
+            let remaining = max(0, 1 - progress / 0.63)
+            let reveal = 1 - remaining * remaining
+            HarborLaunchArtwork(reveal: reveal)
+                .opacity(Double(min(1, (1 - progress) / 0.24)))
+        }
+    }
+}
+
 struct HarborLaunchOverlay: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var visible = true
-    @State private var revealed = false
+    @Environment(\.harborAppearance) private var appearance
+    @State private var progress: CGFloat = 0
     @State private var didStart = false
 
     func body(content: Content) -> some View {
         content.overlay {
-            if visible, allowsMotion, !isUITest {
-                HarborLaunchArtwork(revealed: revealed)
+            if allowsMotion, !isUITest {
+                HarborLaunchAnimation(progress: progress)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                    .transition(.opacity)
             }
         }
         .task {
             guard !didStart else { return }
             didStart = true
-            guard !isUITest else { visible = false; return }
-            if allowsMotion { withAnimation(.easeOut(duration: 0.72)) { revealed = true } }
-            if allowsMotion {
-                try? await Task.sleep(nanoseconds: 880_000_000)
-                guard !Task.isCancelled else { visible = false; return }
-                withAnimation(.easeInOut(duration: 0.27)) { visible = false }
-            } else {
-                visible = false
-            }
+            guard allowsMotion, !isUITest else { progress = 1; return }
+            withAnimation(.linear(duration: 1.15 / appearance.speed)) { progress = 1 }
         }
     }
 
     private var allowsMotion: Bool {
-        !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        appearance.animates && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     private var isUITest: Bool {

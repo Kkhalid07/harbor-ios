@@ -88,6 +88,7 @@ struct HarborAvatarFace: View {
     var body: some View {
         let kind = profile.contentKind ?? .cinema
         ProfileAvatar(link: profile.avatarLink, symbol: profile.symbol == "person.fill" ? kind.profileIcon : profile.symbol)
+            .foregroundStyle(.white)
             .background(profile.tileColor, in: Circle())
             .clipShape(Circle())
             .overlay { Circle().strokeBorder(.white.opacity(0.19), lineWidth: 1) }
@@ -142,7 +143,6 @@ struct HarborProfilesSheet: View {
 
                             LazyVGrid(columns: columns, alignment: .center, spacing: 24) {
                                 ForEach(profiles.profiles) { profile in
-                                    let index = profiles.profiles.firstIndex(where: { $0.id == profile.id }) ?? 0
                                     Button {
                                         if managesProfiles {
                                             edit(profile)
@@ -173,9 +173,8 @@ struct HarborProfilesSheet: View {
                                         }
                                     }
                                     .id(profile.id)
-                                    .opacity(entered ? 1 : 0.01)
-                                    .offset(y: entered ? 0 : 12)
-                                    .animation(appearance.animation(.tab, enabled: !reduceMotion)?.delay(Double(index) * 0.04), value: entered)
+                                    .opacity(entered || onRootClose != nil ? 1 : 0.01)
+                                    .animation(appearance.animation(.tab, enabled: !reduceMotion && onRootClose == nil), value: entered)
                                 }
                                 if profiles.canCreateProfile {
                                     Button {
@@ -215,8 +214,8 @@ struct HarborProfilesSheet: View {
                     }
                     .scrollDisabled(pendingSelection != nil)
                     .scrollIndicators(.hidden)
-                    .background(Color.black)
-                    .foregroundStyle(.white)
+                    .background(Theme.background)
+                    .foregroundStyle(Theme.textPrimary)
                 }
             }
             .navigationTitle(HarborLocalization.text("Profiles"))
@@ -296,14 +295,14 @@ struct HarborProfilesSheet: View {
         return VStack(spacing: 7) {
             HarborAvatarFace(profile: profile)
                 .frame(width: diameter, height: diameter)
-                .overlay { Circle().strokeBorder(selected ? Color.white : Theme.border, lineWidth: selected ? 2 : 1) }
+                .overlay { Circle().strokeBorder(selected ? Theme.textPrimary : Theme.border, lineWidth: selected ? 2 : 1) }
                 .overlay(alignment: .bottomTrailing) {
                     if managesProfiles || selected {
                         Image(systemName: managesProfiles ? "pencil" : "checkmark")
                             .font(.caption.weight(.bold))
                             .frame(width: 28, height: 28)
                             .background(selected ? Theme.accent : Theme.surfaceRaised, in: Circle())
-                            .foregroundStyle(selected ? .black : .white)
+                            .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
                     }
                 }
                 .harborMotionAnchor(.pickerAvatar(profile.id))

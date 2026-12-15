@@ -76,12 +76,16 @@ final class HarborProfiles: ObservableObject {
     private struct ActiveSelection {
         let id: UUID
         let region: String
+        let language: ProfileConfiguration.ContentLanguage?
         var generation = UUID()
     }
 
     @Published private var activeSelection: ActiveSelection
     var activeID: UUID { activeSelection.id }
     var activeCatalogRegion: String { activeSelection.region }
+    var activeContentLanguage: String {
+        activeSelection.language?.tmdbLanguage ?? HarborLanguage.stored().tmdbLanguage
+    }
     var activeProfileGeneration: UUID { activeSelection.generation }
 
     init(storage: UserDefaults = .standard, restoreSelection: Bool = true) {
@@ -99,9 +103,10 @@ final class HarborProfiles: ObservableObject {
         profiles = records
         let chosen = Self.storedID(in: storage)
         let resolved = restoreSelection && records.contains { $0.id == chosen } ? chosen : HarborProfile.primaryID
-        activeSelection = ActiveSelection(
-            id: resolved, region: configurationStore.catalogRegion(for: records.first { $0.id == resolved } ?? primary)
-        )
+        let selected = records.first { $0.id == resolved } ?? primary
+        let config = configurationStore.configuration(for: selected)
+        activeSelection = ActiveSelection(id: resolved, region: config?.catalogRegion ?? configurationStore.catalogRegion(for: selected),
+                                          language: config?.contentLanguage)
         if resolved != chosen { storage.removeObject(forKey: Self.selectionKey) }
     }
 
@@ -186,10 +191,10 @@ final class HarborProfiles: ObservableObject {
         } else {
             guard creationReservations.contains(profile.id) || canCreateProfile else { return nil }
             creationReservations.remove(profile.id)
-            _ = configurationStore.configuration(for: profile, initialSetupState: .pending)
+            _ = configurationStore.configuration(for: profile)
             profiles.append(profile)
         }
-        if profile.id == activeID { updateActiveCatalogRegion(for: profile) }
+        if profile.id == activeID { updateActivePreferences(for: profile) }
         persist()
         return profile
     }
@@ -203,15 +208,8 @@ final class HarborProfiles: ObservableObject {
     func updateConfiguration(for id: UUID, _ change: (inout ProfileConfiguration) -> Void) -> Bool {
         guard let profile = profiles.first(where: { $0.id == id }),
               configurationStore.update(for: profile, change) else { return false }
-        if id == activeID { updateActiveCatalogRegion(for: profile) }
+        if id == activeID { updateActivePreferences(for: profile) }
         return true
-    }
-
-    func takeWelcomeNotice(for id: UUID) -> HarborContentKind? {
-        guard activeID == id, let profile = profiles.first(where: { $0.id == id }),
-              configuration(for: id)?.welcomeNotice == .pending,
-              updateConfiguration(for: id, { $0.welcomeNotice = .shown }) else { return nil }
-        return profile.contentKind ?? .cinema
     }
 
     func retainedConfiguration(for id: UUID) -> ProfileConfiguration? {
@@ -231,19 +229,23 @@ final class HarborProfiles: ObservableObject {
     func setCatalogRegion(_ region: String, for id: UUID) {
         guard let profile = profiles.first(where: { $0.id == id }) else { return }
         configurationStore.setCatalogRegion(region, for: profile)
-        if id == activeID { updateActiveCatalogRegion(for: profile) }
+        if id == activeID { updateActivePreferences(for: profile) }
     }
 
     func select(_ id: UUID) {
         guard activeID != id, let profile = profiles.first(where: { $0.id == id }) else { return }
         storage.set(id.uuidString, forKey: Self.selectionKey)
-        activeSelection = ActiveSelection(id: id, region: configurationStore.catalogRegion(for: profile))
+        let config = configurationStore.configuration(for: profile)
+        activeSelection = ActiveSelection(id: id, region: config?.catalogRegion ?? configurationStore.catalogRegion(for: profile),
+                                          language: config?.contentLanguage)
     }
 
-    private func updateActiveCatalogRegion(for profile: HarborProfile) {
-        let region = configurationStore.catalogRegion(for: profile)
-        if activeCatalogRegion != region {
-            activeSelection = ActiveSelection(id: profile.id, region: region, generation: activeSelection.generation)
+    private func updateActivePreferences(for profile: HarborProfile) {
+        let config = configurationStore.configuration(for: profile)
+        let region = config?.catalogRegion ?? configurationStore.catalogRegion(for: profile)
+        if activeCatalogRegion != region || activeSelection.language != config?.contentLanguage {
+            activeSelection = ActiveSelection(id: profile.id, region: region, language: config?.contentLanguage,
+                                              generation: activeSelection.generation)
         }
     }
 

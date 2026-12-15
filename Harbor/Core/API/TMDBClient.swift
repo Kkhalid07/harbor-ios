@@ -80,7 +80,7 @@ final class TMDBClient: Sendable {
         region: String
     ) async throws -> [Meta] {
         let effectiveRegion = Self.normalizedRegion(region)
-        let language = HarborLanguage.stored().tmdbLanguage
+        let language = await HarborProfiles.shared.activeContentLanguage
         let path: String
         var parameters = ["page": "1"]
         let kind: TMDBMediaKind?
@@ -122,7 +122,7 @@ final class TMDBClient: Sendable {
         let titles = try await catalog(
             path: "discover/movie", apiKey: apiKey,
             parameters: parameters,
-            language: "en-US", kind: .movie
+            language: await HarborProfiles.shared.activeContentLanguage, kind: .movie
         )
         return titles.prefix(8).compactMap { $0.background.flatMap(URL.init(string:)) }.first
     }
@@ -135,7 +135,7 @@ final class TMDBClient: Sendable {
         animeOnly: Bool = false
     ) async throws -> TMDBServiceCatalog {
         let effectiveRegion = Self.normalizedRegion(region)
-        let language = HarborLanguage.stored().tmdbLanguage
+        let language = await HarborProfiles.shared.activeContentLanguage
         let providerIDs = provider.providerIDs.map(String.init).joined(separator: "|")
         var common = [
             "page": String(page),
@@ -206,7 +206,7 @@ final class TMDBClient: Sendable {
 
 
     func similarTitles(apiKey: String, meta: Meta) async throws -> [Meta] {
-        let language = HarborLanguage.stored().tmdbLanguage
+        let language = await HarborProfiles.shared.activeContentLanguage
         var reference = TMDBReference(metaID: meta.id)
         if reference == nil, meta.id.range(of: "^tt[0-9]+$", options: .regularExpression) != nil {
             let matches: TMDBExternalMatch = try await request(
@@ -225,7 +225,7 @@ final class TMDBClient: Sendable {
     }
 
     func detailMeta(apiKey: String, meta: Meta) async throws -> Meta {
-        let language = HarborLanguage.stored().tmdbLanguage
+        let language = await HarborProfiles.shared.activeContentLanguage
         let reference: TMDBReference
         let isTMDBSource: Bool
         if let directReference = TMDBReference(metaID: meta.id) {

@@ -502,6 +502,7 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
             loadSubtitle(id: row.id) {
                 let url = try await engine.cachedFile(for: item, use: use)
                 try Task.checkCancellation()
+                guard use.isActive else { return }
                 player.selectExternalSubtitle(url: url, label: item.selectedLabel)
                 if player.activeExternalSubtitleFile == url { recordSuccessfulChoice(item.selectedLabel) }
             }
@@ -512,6 +513,7 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
         loadSubtitle(id: "import") {
             let url = try await SubtitleFileCache.shared.importFile(source, use: use)
             try Task.checkCancellation()
+            guard use.isActive else { return }
             let item = ImportedPlayerSubtitle(file: url, name: source.lastPathComponent)
             imported.append(item)
             language = nil
@@ -529,6 +531,7 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
         let revision = loadRevision
         let started = ProcessInfo.processInfo.systemUptime
         download = Task {
+            guard !Task.isCancelled, use.isActive, loadRevision == revision else { return }
             defer { if loadRevision == revision { loadingID = nil; download = nil } }
             do {
                 try await load()
@@ -568,7 +571,7 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
                 group.addTask { try SubtitleCue.read(from: file) }
                 return try await group.next() ?? []
             }
-            guard !Task.isCancelled, player.activeExternalSubtitleFile == file else { return }
+            guard !Task.isCancelled, use.isActive, player.activeExternalSubtitleFile == file else { return }
             cues = parsed ?? []
             readingCues = false
         }

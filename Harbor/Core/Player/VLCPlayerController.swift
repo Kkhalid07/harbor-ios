@@ -74,6 +74,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     private var appliedSubtitleStyle = SubtitleStyle.defaults
     private static let diagnostics = Logger(subsystem: "site.harbor.ios", category: "playback")
     private var mediaGeneration = UUID()
+    private var pendingStop: TimeInterval?
     private var externalSubtitleURL: URL?
     private var externalSubtitleAppliedGeneration: UUID?
     private var desiredAudioTrackName: String?
@@ -268,6 +269,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         if subtitleColor != .white {
             media.addOption(":freetype-color=\(subtitleColor.rgb)")
         }
+        pendingStop = nil
         currentMediaURL = url
         mediaGeneration = UUID()
         externalSubtitleAppliedGeneration = nil
@@ -308,19 +310,23 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func play() {
+        guard currentMediaURL != nil, state != .errored, state != .ended else { return }
         let now = ProcessInfo.processInfo.systemUptime
         transportIntent = (.playing, now)
+        mediaPlayer.play()
+        PerformanceDiagnostics.shared.recordInteraction("Play command call", since: now)
         watchdog.paused(at: now)
         state = .playing
-        mediaPlayer.play()
     }
 
     func pause() {
+        guard currentMediaURL != nil, state != .errored, state != .ended else { return }
         let now = ProcessInfo.processInfo.systemUptime
         transportIntent = (.paused, now)
+        mediaPlayer.pause()
+        PerformanceDiagnostics.shared.recordInteraction("Pause command call", since: now)
         watchdog.paused(at: now)
         state = .paused
-        mediaPlayer.pause()
     }
 
     var canRetry: Bool { retriesRemaining > 0 && currentMediaURL != nil }
@@ -349,9 +355,10 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         mediaPlayer.stop()
         if reason.canRetryAutomatically, !didAutoRetry, currentMediaURL?.isFileURL == false {
             didAutoRetry = true
+            let generation = mediaGeneration
             automaticRetryTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled, let self,
+                guard !Task.isCancelled, let self, self.mediaGeneration == generation,
                       UIApplication.shared.applicationState == .active else { return }
                 self.retry()
             }
@@ -359,13 +366,25 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func stop() {
+        let hadMedia = currentMediaURL != nil
+        currentMediaURL = nil
+        mediaGeneration = UUID()
+        subtitleSelectionRevision = UUID()
+        allowsAutomaticSubtitle = false
+        pauseAfterReload = false
+        if hadMedia {
+            let started = ProcessInfo.processInfo.systemUptime
+            pendingStop = started
+            mediaPlayer.stop()
+            PerformanceDiagnostics.shared.recordInteraction("Stop command call", since: started)
+            confirmStopIfReady()
+        }
         automaticRetryTask?.cancel()
         automaticRetryTask = nil
         pendingStart = nil
         transportIntent = nil
         cancelSeek()
         lastProgressAt = nil
-        currentMediaURL = nil
         currentUserAgent = nil
         failure = nil
         trackNotice = nil
@@ -375,10 +394,15 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         hasVideoOutput = false
         isVideoSurfaceReady = false
         hasRenderedVideoFrame = false
-        mediaPlayer.stop()
         mediaPlayer.media = nil
         mediaPlayer.drawable = nil
         state = .stopped
+    }
+
+    private func confirmStopIfReady() {
+        guard let started = pendingStop, currentMediaURL == nil, mediaPlayer.state == .stopped else { return }
+        pendingStop = nil
+        PerformanceDiagnostics.shared.recordInteraction("VLC stopped state observed", since: started)
     }
 
     func moveChapter(forward: Bool) {
@@ -396,7 +420,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     private func prepareSeek(_ seconds: TimeInterval, coalescing: Bool) {
-        guard duration > 0, seconds.isFinite, mediaPlayer.isSeekable else { return }
+        guard currentMediaURL != nil, duration > 0, seconds.isFinite, mediaPlayer.isSeekable else { return }
         let clamped = max(0, min(seconds, duration - 1, Double(Int32.max) / 1000))
         seekTask?.cancel()
         seekIntent = SeekIntent(target: clamped, requestedAt: ProcessInfo.processInfo.systemUptime)
@@ -458,19 +482,25 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func selectAudioTrack(_ track: PlayerMediaTrack) {
+        guard currentMediaURL != nil else { return }
         desiredAudioTrackName = track.name
+        let started = ProcessInfo.processInfo.systemUptime
         mediaPlayer.currentAudioTrackIndex = track.id
+        PerformanceDiagnostics.shared.recordInteraction("Audio track command call", since: started)
         selectedAudioTrackId = track.id
     }
 
     func selectEmbeddedSubtitle(_ track: PlayerMediaTrack) {
+        guard currentMediaURL != nil else { return }
         beginManualSubtitleSelection()
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
         selectedExternalSubtitleLabel = nil
         desiredEmbeddedSubtitleName = track.name
         subtitlesDisabled = false
+        let started = ProcessInfo.processInfo.systemUptime
         mediaPlayer.currentVideoSubTitleIndex = track.id
+        PerformanceDiagnostics.shared.recordInteraction("Embedded subtitle command call", since: started)
         selectedSubtitleTrackId = track.id
         subtitleError = nil
     }
@@ -480,6 +510,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func selectExternalSubtitle(url: URL, label: String) {
+        guard currentMediaURL != nil else { return }
         beginManualSubtitleSelection()
         let ready = state == .playing || state == .paused
         if ready, !attachSubtitle(url) { return }
@@ -503,6 +534,7 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     func disableSubtitles() {
+        guard currentMediaURL != nil else { return }
         beginManualSubtitleSelection()
         externalSubtitleURL = nil
         externalSubtitleAppliedGeneration = nil
@@ -554,7 +586,11 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
     }
 
     private func refreshFromPlayer() {
-        guard currentMediaURL != nil, state != .errored else { return }
+        guard currentMediaURL != nil else {
+            confirmStopIfReady()
+            return
+        }
+        guard state != .errored else { return }
         if mediaPlayer.state == .error {
             fail(.unavailable)
             return
@@ -615,7 +651,8 @@ final class VLCPlayerController: NSObject, PlaybackEngine {
         if let intent = transportIntent {
             if mediaPlayer.state == .playing && intent.state == .playing
                 || mediaPlayer.state == .paused && intent.state == .paused {
-                PerformanceDiagnostics.shared.recordInteraction("Play/pause confirmation", since: intent.started)
+                let label = intent.state == .paused ? "VLC paused state observed" : "VLC playing state observed"
+                PerformanceDiagnostics.shared.recordInteraction(label, since: intent.started)
                 transportIntent = nil
             } else if now - intent.started < 0.5, newState != .ended, newState != .stopped {
                 refreshSurfaceState()

@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import Harbor
 
@@ -18,11 +19,9 @@ final class ProfileConfigurationTests: XCTestCase {
             let profiles = HarborProfiles(storage: storage)
             XCTAssertEqual(profiles.activeID, HarborProfile.primaryID)
             XCTAssertEqual(profiles.activeCatalogRegion, "SA")
-            XCTAssertEqual(profiles.configuration(for: profiles.activeID)?.setupState, .existingProfile)
             profiles.select(anime.id)
             XCTAssertEqual(profiles.activeCatalogRegion, "JP")
             XCTAssertEqual(profiles.configuration(for: anime.id)?.profileID, anime.id)
-            XCTAssertEqual(profiles.configuration(for: anime.id)?.setupState, .existingProfile)
 
             XCTAssertEqual(storage.data(forKey: "harbor.profiles.records"), records)
             XCTAssertEqual(storage.string(forKey: "harbor.region"), "SA")
@@ -38,7 +37,6 @@ final class ProfileConfigurationTests: XCTestCase {
             profiles.setCatalogRegion("CA", for: HarborProfile.primaryID)
             let anime = try XCTUnwrap(profiles.save(name: "Anime", symbol: "sparkles", palette: 2, kind: .anime))
             XCTAssertEqual(profiles.configuration(for: anime.id)?.catalogRegion, "US")
-            XCTAssertEqual(profiles.configuration(for: anime.id)?.setupState, .pending)
             XCTAssertEqual(profiles.activeCatalogRegion, "CA")
 
             profiles.setCatalogRegion("JP", for: anime.id)
@@ -49,7 +47,6 @@ final class ProfileConfigurationTests: XCTestCase {
             let reopened = HarborProfiles(storage: storage)
             XCTAssertEqual(reopened.activeID, anime.id)
             XCTAssertEqual(reopened.activeCatalogRegion, "JP")
-            XCTAssertEqual(reopened.configuration(for: anime.id)?.setupState, .pending)
             reopened.select(HarborProfile.primaryID)
             XCTAssertEqual(reopened.activeCatalogRegion, "CA")
         }
@@ -82,13 +79,13 @@ final class ProfileConfigurationTests: XCTestCase {
             let legacy = HarborProfiles.scoped("harbor.region", for: profile.id)
             storage.set("JP", forKey: legacy)
             let key = ProfileConfigurationStore.storageKey(for: profile.id)
-            let matching = ProfileConfiguration(profileID: profile.id, catalogRegion: "FR", setupState: .pending)
+            let matching = ProfileConfiguration(profileID: profile.id, catalogRegion: "FR")
             let encoded = try JSONEncoder().encode(matching)
             var future = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
             future["schemaVersion"] = ProfileConfiguration.currentSchemaVersion + 1
             let futureData = try JSONSerialization.data(withJSONObject: future)
             let foreignData = try JSONEncoder().encode(
-                ProfileConfiguration(profileID: UUID(), catalogRegion: "FR", setupState: .pending)
+                ProfileConfiguration(profileID: UUID(), catalogRegion: "FR")
             )
 
             for unreadable in [Data("unreadable".utf8), futureData, foreignData] {

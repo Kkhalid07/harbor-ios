@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 final class PerformanceNavigationUITests: XCTestCase {
@@ -33,6 +34,28 @@ final class PerformanceNavigationUITests: XCTestCase {
         attachment.name = "Navigation visibility (includes XCTest input and accessibility observation)"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testSwitchingColorModeKeepsAppearancePageAndNavigation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HarborUITestSignedIn", "-HarborNavigationData", "-harbor.language", "en"]
+        app.launch()
+        defer { app.terminate() }
+        let settings = navigationButton("settings", app: app)
+        guard settings.waitForExistence(timeout: 12) else { XCTFail("Settings unavailable"); return }
+        settings.tap()
+        openCategory("appearance", app: app)
+        let toggle = app.buttons["harbor.settings.toggleColorMode"].firstMatch
+        guard toggle.waitForExistence(timeout: 5) else { XCTFail("Appearance toggle missing"); return }
+        let original = toggle.label
+        toggle.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", original), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        XCTAssertTrue(toggle.isHittable)
+        toggle.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", original), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+        XCTAssertTrue(app.navigationBars.firstMatch.buttons.firstMatch.isHittable)
     }
 
     func testSettingsReturnControlRestoresHomeAndTabBar() {

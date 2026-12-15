@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct PosterCard: View {
@@ -150,7 +151,7 @@ struct TopTenRailRow: View {
                                 Text("\(index + 1)")
                                     .font(.system(size: horizontalSizeClass == .regular ? 144 : 116, weight: .black, design: .rounded))
                                     .foregroundColor(Theme.background)
-                                    .shadow(color: .white.opacity(0.38), radius: 1.2)
+                                    .shadow(color: Theme.textPrimary.opacity(0.38), radius: 1.2)
                                     .frame(width: horizontalSizeClass == .regular ? 104 : 82, alignment: .leading)
                                     .offset(x: 2, y: 4)
 

@@ -24,6 +24,8 @@ final class HarborPlaybackActivity: ObservableObject {
         return true
     }
 
+    func owns(_ id: UUID) -> Bool { owner == id }
+
     func end(owner: UUID) {
         guard self.owner == owner else { return }
         self.owner = nil

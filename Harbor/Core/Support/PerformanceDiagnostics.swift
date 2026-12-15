@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -16,7 +17,7 @@ struct HarborImageCacheState: Equatable {
 /// and reads network/image counters that are already maintained elsewhere.
 /// Nothing here records URLs, credentials, stream links, or search terms.
 @MainActor
-final class PerformanceDiagnostics: ObservableObject {
+final class PerformanceDiagnostics: NSObject, ObservableObject {
     static let shared = PerformanceDiagnostics()
 
     @Published private(set) var profileOpenMilliseconds: Int?
@@ -40,7 +41,7 @@ final class PerformanceDiagnostics: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var activated = false
 
-    private init() {}
+    private override init() { super.init() }
 
     // MARK: - Lifecycle
 
@@ -60,7 +61,10 @@ final class PerformanceDiagnostics: ObservableObject {
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.stopHangWatchdog() }
+            Task { @MainActor in
+                self?.stopHangWatchdog()
+                if let id = self?.transitionID { self?.endTransition(id: id) }
+            }
         })
         observers.append(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification,
@@ -156,6 +160,46 @@ final class PerformanceDiagnostics: ObservableObject {
     private var latestNavigation: (id: String, selection: Int, layout: Int?)?
     private var homeModelInitializations = 0
     private var pageDataTimes: [String: Int] = [:]
+    // Sample only during shared transitions. A late display-link callback is a
+    // scheduling gap, not proof of a dropped GPU frame or a measured FPS rate.
+    private var transitionID: UUID?
+    private var transitionStart: TimeInterval?
+    private var displayLink: CADisplayLink?
+    private var expectedTick: CFTimeInterval?
+    private var lateIntervals = 0
+    private var maximumGap = 0
+
+    func beginTransition(id: UUID) {
+        displayLink?.invalidate()
+        transitionID = id
+        transitionStart = ProcessInfo.processInfo.systemUptime
+        expectedTick = nil
+        let link = CADisplayLink(target: self, selector: #selector(sampleTransition(_:)))
+        displayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func sampleTransition(_ link: CADisplayLink) {
+        guard link === displayLink else { return }
+        defer { expectedTick = link.targetTimestamp }
+        guard let expectedTick else { return }
+        let gap = link.timestamp - expectedTick
+        let interval = link.targetTimestamp - link.timestamp
+        guard interval > 0, gap > interval * 0.5 else { return }
+        lateIntervals += 1
+        maximumGap = max(maximumGap, Int((gap * 1_000).rounded()))
+    }
+
+    func endTransition(id: UUID) {
+        guard transitionID == id else { return }
+        displayLink?.invalidate()
+        displayLink = nil
+        transitionID = nil
+        if let transitionStart { recordInteraction("Last shared animation", since: transitionStart) }
+        transitionStart = nil
+        expectedTick = nil
+    }
+
     private var recentInteractions: [String: Int] = [:]
 
     func recordInteraction(_ label: String, since started: TimeInterval) {
@@ -261,6 +305,9 @@ final class PerformanceDiagnostics: ObservableObject {
             "Memory now: \(Self.bytes(footprintBytes))",
             "Session peak memory: \(Self.bytes(peakFootprintBytes))",
             "Available memory: \(availableBytes > 0 ? Self.bytes(availableBytes) : "unknown")",
+            "Active playback sessions: \(HarborPlaybackActivity.shared.isPlaying ? 1 : 0)",
+            "Audio output stop latency: unavailable",
+            "Shared animation late display-link intervals: \(lateIntervals), largest gap: \(maximumGap) ms",
             "Memory warnings: \(memoryWarnings)",
             "Main-thread stalls: \(hangEvents)\(longestHangMilliseconds > 0 ? " (longest \(longestHangMilliseconds) ms)" : "")",
             "Network active: \(network.active)",

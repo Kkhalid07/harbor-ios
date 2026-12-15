@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct DebridSetupView: View {
@@ -59,7 +60,7 @@ struct DebridSetupView: View {
                 } label: {
                     HStack {
                         if isInstalling {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Theme.onAccent)
                         } else {
                             Image(systemName: "wand.and.stars")
                         }
@@ -70,7 +71,7 @@ struct DebridSetupView: View {
                 }
                 .disabled(isInstalling || manager.isLoading)
                 .listRowBackground(Theme.accent)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.onAccent)
             }
         }
         .listStyle(.insetGrouped)

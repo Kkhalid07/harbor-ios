@@ -1,3 +1,4 @@
+import Foundation
 import UIKit
 import XCTest
 
@@ -94,6 +95,9 @@ final class PlaybackFixtureTests: XCTestCase {
         reopen.tap()
         let reopened = XCTNSPredicateExpectation(predicate: isPlaying, object: transport)
         XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 8), .completed)
+        app.buttons["harbor.player.close"].tap()
+        XCTAssertTrue(reopen.waitForExistence(timeout: 6))
+        XCTAssertFalse(transport.exists)
     }
 
     private func sampleGreenPatch(in screenshot: XCUIScreenshot) throws -> (rendered: Bool, pixel: [UInt8]) {

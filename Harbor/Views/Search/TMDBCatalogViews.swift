@@ -6,6 +6,7 @@ struct TMDBCollectionView: View {
     @StateObject private var viewModel = TMDBCollectionViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @Environment(\.harborTabActive) private var active
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -30,7 +31,7 @@ struct TMDBCollectionView: View {
         .background(Theme.background)
         .navigationTitle(HarborLocalization.text(definition.title))
         .harborNavigationChrome()
-        .task(id: [String(active), settings.apiKey, region]) {
+        .task(id: [String(active), settings.apiKey, region, contentLanguage]) {
             guard active else { return }
             await viewModel.load(
                 definition: definition,
@@ -82,6 +83,7 @@ struct TMDBServiceView: View {
     @StateObject private var viewModel = TMDBServiceViewModel()
     @ObservedObject private var settings = TMDBSettingsStore.shared
     @Environment(\.harborTabActive) private var active
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @State private var scope: Scope = .all
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -98,7 +100,7 @@ struct TMDBServiceView: View {
         .background(Theme.background)
         .navigationTitle(provider.name)
         .harborNavigationChrome()
-        .task(id: [String(active), settings.apiKey, region, String(animeOnly)]) {
+        .task(id: [String(active), settings.apiKey, region, contentLanguage, String(animeOnly)]) {
             guard active else { return }
             await viewModel.load(
                 provider: provider,
@@ -180,10 +182,10 @@ struct TMDBServiceView: View {
                 Text(HarborLocalization.text("POPULAR ON"))
                     .font(.system(size: 10, weight: .heavy))
                     .tracking(2.2)
-                    .foregroundColor(.white.opacity(0.65))
+                    .foregroundColor(Theme.textPrimary.opacity(0.65))
                 Text(provider.name)
                     .font(.system(size: horizontalSizeClass == .regular ? 46 : 34, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
                 Text(HarborLocalization.text(
                     animeOnly
                         ? "Anime available on %@ right now in %@, ranked by TMDB popularity."
@@ -191,10 +193,10 @@ struct TMDBServiceView: View {
                     provider.name, region
                 ))
                     .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.72))
+                    .foregroundColor(Theme.textPrimary.opacity(0.72))
                 Text(HarborLocalization.text("Streaming availability data by JustWatch"))
                     .font(.caption2)
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(Theme.textPrimary.opacity(0.5))
             }
             .padding(22)
         }

@@ -1,13 +1,13 @@
+import Foundation
 import SwiftUI
 
 @MainActor
 struct ProfileProviderCards: View {
     @ObservedObject var model: ProfileExperienceModel
-    var allowsDeletion: Bool
 
     var body: some View {
         ForEach(model.providers, id: \.id) { provider in
-            ProfileProviderCard(model: model, provider: provider, allowsDeletion: allowsDeletion)
+            ProfileProviderCard(model: model, provider: provider)
         }
     }
 }
@@ -16,7 +16,6 @@ struct ProfileProviderCards: View {
 private struct ProfileProviderCard: View {
     @ObservedObject var model: ProfileExperienceModel
     let provider: ProviderDefinition
-    let allowsDeletion: Bool
     @State private var expanded = false
     @State private var keyDraft = ""
     @State private var revealsKey = false
@@ -119,14 +118,12 @@ private struct ProfileProviderCard: View {
                 }
                 .accessibilityIdentifier("harbor.provider.saved.\(provider.id.rawValue)")
 
-                if allowsDeletion {
-                    Menu {
-                        ForEach(saved) { entry in
-                            Button(credentialTitle(entry), role: .destructive) { model.proposeDeletion(entry) }
-                        }
-                    } label: {
-                        Label(HarborLocalization.text("Delete saved credential"), systemImage: "trash")
+                Menu {
+                    ForEach(saved) { entry in
+                        Button(credentialTitle(entry), role: .destructive) { model.proposeDeletion(entry) }
                     }
+                } label: {
+                    Label(HarborLocalization.text("Delete saved credential"), systemImage: "trash")
                 }
 
                 if case .saved(let reference) = model.edits[provider.id],
@@ -144,7 +141,7 @@ private struct ProfileProviderCard: View {
                 }
             }
             if case .new = model.edits[provider.id], keyDraft.isEmpty {
-                Text(HarborLocalization.text("New key in this setup draft.")).font(.footnote)
+                Text(HarborLocalization.text("New key awaiting verification.")).font(.footnote)
             }
             if case .detach = model.edits[provider.id] {
                 Text(HarborLocalization.text("The credential will be unlinked when you save.")).font(.footnote)

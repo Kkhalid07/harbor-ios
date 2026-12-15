@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -47,6 +48,7 @@ struct ProfileCatalogView: View {
     @State private var query = ""
     @ObservedObject private var tmdb = TMDBCatalogStore.shared
     @ObservedObject private var tmdbSettings = TMDBSettingsStore.shared
+    @Environment(\.harborContentLanguage) private var contentLanguage
     @Environment(\.harborCatalogRegion) private var region
     @State private var entries: [Entry] = []
     @State private var displayed: [Entry] = []
@@ -106,7 +108,7 @@ struct ProfileCatalogView: View {
             .modifier(HarborTabScrollTop())
             .onChange(of: tabReselect) { _ in if !path.isEmpty { path = NavigationPath() } }
             .scrollContentBackground(.hidden)
-            .background(Color.black)
+            .background(Theme.background)
             .navigationTitle(HarborLocalization.text(mode == .library ? "Library" : "Discover"))
             .scrollDismissesKeyboard(.interactively)
             .navigationDestination(for: Entry.self) { destination(for: $0) }
@@ -117,7 +119,7 @@ struct ProfileCatalogView: View {
                 guard active else { return }
                 await updateProjection()
             }
-            .task(id: [String(active), tmdbSettings.apiKey, region]) {
+            .task(id: [String(active), tmdbSettings.apiKey, region, contentLanguage]) {
                 if active, mode != .library, kinds.contains(.anime) {
                     await tmdb.loadAnime(apiKey: tmdbSettings.apiKey, region: region)
                 }
@@ -315,7 +317,7 @@ private struct ProfileReaderView: View {
             }
             .padding()
         }
-        .background(Color.black)
+        .background(Theme.background)
         .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
         .navigationTitle(meta.name)
         .toolbar {

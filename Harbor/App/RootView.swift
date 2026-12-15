@@ -64,6 +64,17 @@ extension EnvironmentValues {
     }
 }
 
+private struct HarborContentLanguageKey: EnvironmentKey {
+    static let defaultValue = "en-US"
+}
+
+extension EnvironmentValues {
+    var harborContentLanguage: String {
+        get { self[HarborContentLanguageKey.self] }
+        set { self[HarborContentLanguageKey.self] = newValue }
+    }
+}
+
 private struct HarborCatalogRegionKey: EnvironmentKey {
     static let defaultValue = ProfileConfiguration.defaultCatalogRegion
 }
@@ -84,10 +95,11 @@ struct RootView: View {
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @State private var selection: HarborTab = .home
     @State private var selectedForSession = false
-    @State private var welcomeReady = false
-    @State private var settingsEntry: HarborSettingsEntry?
+    @State private var showingSettings = false
     @State private var quickPicker = false
+    @Environment(\.layoutDirection) private var interfaceDirection
     @State private var measurements = Measurements()
+    @State private var mountedFlight: UUID?
     @State private var missingEndpoint: UUID?
     @State private var flight: Flight?
     @State private var destination: CGRect?
@@ -118,22 +130,23 @@ struct RootView: View {
         auth.isSignedIn && ((!selectedForSession && !skipsPickerForExistingTestFixtures) || quickPicker || flight?.direction == .chooserOut)
     }
 
-    var body: some View {
+    private var layers: some View {
         ZStack {
             if auth.isSignedIn {
                 if selectedForSession || skipsPickerForExistingTestFixtures {
-                    HarborTabs(selection: $selection, welcomeReady: welcomeReady || skipsPickerForExistingTestFixtures,
-                               obscured: settingsEntry != nil || showPicker || flight != nil,
-                               barHidden: settingsEntry != nil || flight?.direction.isSettings == true,
+                    HarborTabs(selection: $selection,
+                               obscured: showingSettings || showPicker || flight != nil,
+                               barHidden: showingSettings || flight?.direction.isSettings == true,
                                openSettings: openSettings)
                         .environment(\.harborOpenProfilePicker, openProfilePicker)
                         .environment(\.harborHiddenAvatar, flight?.avatar?.id)
                         .environment(\.harborCatalogRegion, profiles.activeCatalogRegion)
+                        .environment(\.harborContentLanguage, profiles.activeContentLanguage)
                         .id(profiles.activeID)
                         .harborMotionAnchor(.homeViewport(profiles.activeID))
                         .harborMotionAnchor(.tabsViewport)
-                        .allowsHitTesting(settingsEntry == nil && !showPicker && flight == nil)
-                        .accessibilityHidden(settingsEntry != nil || showPicker || flight != nil)
+                        .allowsHitTesting(!showingSettings && !showPicker && flight == nil)
+                        .accessibilityHidden(showingSettings || showPicker || flight != nil)
                 }
                 if showPicker {
                     HarborProfilesSheet(onRootSelection: chooseProfile, onRootClose: quickPicker ? closeProfilePicker : nil)
@@ -149,12 +162,11 @@ struct RootView: View {
                         }
                         .zIndex(1)
                 }
-                if let entry = settingsEntry {
-                    SettingsView(entry: entry, hidesBack: flight?.direction.isSettings == true, onClose: closeSettings) { id in
+                if showingSettings {
+                    SettingsView(hidesBack: flight?.direction.isSettings == true, onClose: closeSettings) { id in
                         finish(.settingsOut)
                         chooseProfile(id)
                     }
-                    .id(entry)
                     .harborMotionAnchor(.settingsViewport)
                     .background(Theme.background.ignoresSafeArea())
                     .opacity(layerOpacity(inward: .settingsIn, outward: .settingsOut))
@@ -167,14 +179,40 @@ struct RootView: View {
                 LoginView().id(profiles.activeID)
             }
         }
+    }
+
+    private func transitionOverlay(_ anchors: [HarborMotionAnchor: Anchor<CGRect>]) -> some View {
+        GeometryReader { proxy in
+            let frames: [HarborMotionAnchor: CGRect] = anchors.mapValues { proxy[$0] }
+            Color.clear.preference(key: HarborMotionFrames.self, value: frames)
+            if let flight {
+                sharedElement(flight)
+                    .onAppear {
+                        mountedFlight = flight.id
+                        animateIfReady()
+                    }
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    var body: some View {
+        layers
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .topLeading) { if let flight { sharedElement(flight) } }
-        .coordinateSpace(name: HarborMotionFrames.coordinateSpace)
+        .overlayPreferenceValue(HarborMotionBounds.self) { transitionOverlay($0) }
         .harborFont(.body)
         .onPreferenceChange(HarborMotionFrames.self) { values in
             measurements.frames = values
-            animateIfReady()
+            if let flight, let destination, let current = values[flight.end],
+               abs(current.midX - destination.midX) > 1 || abs(current.midY - destination.midY) > 1 {
+                // A rotation or a safe-area change invalidates the captured endpoint.
+                finish(flight.direction, id: flight.id)
+            } else {
+                animateIfReady()
+            }
         }
         .task(id: missingEndpoint) {
             guard let id = missingEndpoint else { return }
@@ -183,6 +221,12 @@ struct RootView: View {
             animateIfReady()
             if destination == nil { finish(current.direction, id: id) }
         }
+        .onDisappear {
+            if let flight { finish(flight.direction, id: flight.id) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            if let flight { finish(flight.direction, id: flight.id) }
+        }
         .onChange(of: profiles.activeID) { _ in
             selection = .home
             PerformanceDiagnostics.shared.resetSessionMeasurements()
@@ -190,10 +234,12 @@ struct RootView: View {
         .onChange(of: auth.isSignedIn) { signedIn in
             if !signedIn {
                 selectedForSession = false
-                welcomeReady = false
                 quickPicker = false
-                settingsEntry = nil
+                showingSettings = false
+                if let flight { PerformanceDiagnostics.shared.endTransition(id: flight.id) }
                 flight = nil
+                mountedFlight = nil
+                transitionStarted = nil
                 missingEndpoint = nil
                 destination = nil
                 progress = 0
@@ -201,7 +247,9 @@ struct RootView: View {
         }
     }
 
-    private func isUsable(_ frame: CGRect) -> Bool { !frame.isEmpty && !frame.isInfinite }
+    private func isUsable(_ frame: CGRect) -> Bool {
+        !frame.isEmpty && !frame.isInfinite && frame.midX.isFinite && frame.midY.isFinite
+    }
 
     private func layerOpacity(inward: Direction, outward: Direction) -> Double {
         if flight?.direction == inward { return Double(progress) }
@@ -209,25 +257,25 @@ struct RootView: View {
         return 1
     }
 
-    private func openSettings(_ entry: HarborSettingsEntry) {
-        guard settingsEntry == nil, flight == nil, !showPicker else { return }
+    private func openSettings() {
+        guard !showingSettings, flight == nil, !showPicker else { return }
         PerformanceDiagnostics.shared.tabSelectionStarted(id: HarborTab.settings.id)
-        if entry == .index { stage(.settingsIn, from: .tabBar, to: .settingsBack) }
-        settingsEntry = entry
+        stage(.settingsIn, from: .tabBar, to: .settingsBack)
+        showingSettings = true
         appearance.feedback()
         PerformanceDiagnostics.shared.tabSelectionChanged(id: HarborTab.settings.id)
         animateIfReady()
     }
 
     private func closeSettings() {
-        guard settingsEntry != nil, flight == nil else { return }
+        guard showingSettings, flight == nil else { return }
         stage(.settingsOut, from: .settingsBack, to: .tabBar)
         if flight == nil { finish(.settingsOut) }
         animateIfReady()
     }
 
     private func openProfilePicker() {
-        guard !showPicker, settingsEntry == nil, flight == nil else { return }
+        guard !showPicker, !showingSettings, flight == nil else { return }
         let profile = profiles.active
         stage(.chooserIn, from: .homeAvatar(profile.id), to: .pickerAvatar(profile.id), avatar: profile)
         quickPicker = true
@@ -246,7 +294,6 @@ struct RootView: View {
             PerformanceDiagnostics.shared.finishProfileChooser()
         }
         stage(.chooserOut, from: .pickerAvatar(id), to: .homeAvatar(id), avatar: profile)
-        welcomeReady = false
         selection = .home
         let activation = ProcessInfo.processInfo.systemUptime
         auth.switchProfile(to: id)
@@ -266,7 +313,7 @@ struct RootView: View {
     }
 
     private func animateIfReady() {
-        guard let flight, destination == nil else { return }
+        guard let flight, mountedFlight == flight.id, destination == nil else { return }
         guard let end = measurements.frames[flight.end], isUsable(end) else {
             if let viewport = flight.end.viewport, measurements.frames[viewport] != nil, missingEndpoint != flight.id {
                 missingEndpoint = flight.id
@@ -276,8 +323,10 @@ struct RootView: View {
         missingEndpoint = nil
         destination = end
         let kind: HarborMotion = flight.direction.isSettings ? .settings : .profile
+        guard canMove else { finish(flight.direction, id: flight.id); return }
+        PerformanceDiagnostics.shared.beginTransition(id: flight.id)
         if #available(iOS 17.0, *) {
-            withAnimation(appearance.animation(kind, enabled: canMove)) { progress = 1 } completion: {
+            withAnimation(appearance.animation(kind, enabled: canMove), completionCriteria: .removed) { progress = 1 } completion: {
                 finish(flight.direction, id: flight.id)
             }
         } else {
@@ -287,17 +336,19 @@ struct RootView: View {
 
     private func finish(_ direction: Direction, id: UUID? = nil) {
         if let id, flight?.id != id { return }
+        if let flight { PerformanceDiagnostics.shared.endTransition(id: flight.id) }
         if destination != nil, let transitionStarted {
             let label = direction.isSettings ? (direction == .settingsIn ? "Settings opening" : "Settings closing") : "Profile transition"
             PerformanceDiagnostics.shared.recordInteraction(label, since: transitionStarted)
         }
         transitionStarted = nil
         switch direction {
-        case .settingsOut: settingsEntry = nil
-        case .chooserOut: quickPicker = false; welcomeReady = true
+        case .settingsOut: showingSettings = false
+        case .chooserOut: quickPicker = false
         case .settingsIn, .chooserIn: break
         }
         flight = nil
+        mountedFlight = nil
         missingEndpoint = nil
         destination = nil
         progress = 0
@@ -307,13 +358,14 @@ struct RootView: View {
         HarborSharedGeometry(start: flight.start, end: destination ?? flight.start, progress: progress) { phase in
             if let avatar = flight.avatar {
                 HarborAvatarFace(profile: avatar)
-                    .scaleEffect(1 + sin(.pi * phase) * 0.07)
+                    .environment(\.layoutDirection, interfaceDirection)
             } else {
                 let opening = flight.direction == .settingsIn ? phase : 1 - phase
                 HarborFloatingSurface(radius: 27 - opening * 3)
                     .overlay {
                         Image(systemName: "chevron.backward")
                             .font(.system(size: 17, weight: .semibold))
+                            .environment(\.layoutDirection, interfaceDirection)
                             .opacity(Double(opening))
                     }
                     .overlay {
@@ -327,6 +379,7 @@ struct RootView: View {
                                 }
                             }
                             .padding(.horizontal, 5)
+                            .environment(\.layoutDirection, interfaceDirection)
                             .opacity(Double(1 - opening / 0.45))
                         }
                     }
@@ -364,38 +417,10 @@ private final class HarborTabModels: ObservableObject {
     }
 }
 
-@MainActor
-private final class HarborPresentationWindow {
-    weak var window: UIWindow?
-
-    func waitUntilAlertIsGone() async -> Bool {
-        while let presented = window?.rootViewController?.presentedViewController {
-            guard presented is UIAlertController || presented.isBeingDismissed, !Task.isCancelled else { return false }
-            try? await Task.sleep(nanoseconds: 16_000_000)
-        }
-        return !Task.isCancelled && window != nil
-    }
-}
-
-private struct HarborPresentationAnchor: UIViewRepresentable {
-    let reference: HarborPresentationWindow
-
-    func makeUIView(context: Context) -> Anchor {
-        let view = Anchor()
-        view.isUserInteractionEnabled = false
-        view.reference = reference
-        return view
-    }
-
-    func updateUIView(_ view: Anchor, context: Context) {}
-
-    final class Anchor: UIView {
-        weak var reference: HarborPresentationWindow?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            reference?.window = window
-        }
+private struct HarborBarHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
@@ -407,19 +432,12 @@ private struct HarborTabs: View {
     @StateObject private var models: HarborTabModels
     private var catalog: HomeViewModel { models.catalog }
     @Binding var selection: HarborTab
-    let welcomeReady: Bool
     let obscured: Bool
     let barHidden: Bool
-    let openSettings: (HarborSettingsEntry) -> Void
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var welcomeKind: HarborContentKind?
-    @State private var openMetadataAfterWelcome = false
-    @State private var presentationWindow = HarborPresentationWindow()
-
-    init(selection: Binding<HarborTab>, welcomeReady: Bool, obscured: Bool, barHidden: Bool,
-         openSettings: @escaping (HarborSettingsEntry) -> Void) {
+    let openSettings: () -> Void
+    init(selection: Binding<HarborTab>, obscured: Bool, barHidden: Bool,
+         openSettings: @escaping () -> Void) {
         _selection = selection
-        self.welcomeReady = welcomeReady
         self.obscured = obscured
         self.barHidden = barHidden
         self.openSettings = openSettings
@@ -430,6 +448,7 @@ private struct HarborTabs: View {
     @State private var visitOrder: [HarborTab] = [.home]
     @AppStorage("harbor.appearance.reducedEffects") private var reducedEffects = false
     @State private var paths: [HarborTab: NavigationPath] = [:]
+    @State private var measuredBarHeight: CGFloat = 0
     @State private var keyboardVisible = false
     @State private var reselections: [HarborTab: Int] = [:]
     @Environment(\.harborAppearance) private var appearance
@@ -443,10 +462,6 @@ private struct HarborTabs: View {
         (kinds.contains(.cinema) || kinds == [.anime]) ? HarborTab.allCases : [.home, .discover, .library, .settings]
     }
     private var selectedTab: HarborTab { visibleTabs.contains(selection) ? selection : .home }
-    private var mayShowWelcome: Bool {
-        welcomeReady && scenePhase == .active && !obscured && selectedTab == .home
-    }
-
     private var isPad: Bool {
         HarborAdaptiveLayout.resolve(
             userInterfaceIdiom: UIDevice.current.userInterfaceIdiom,
@@ -455,47 +470,16 @@ private struct HarborTabs: View {
     }
 
     var body: some View {
-        tabContent
-            .background {
-                HarborPresentationAnchor(reference: presentationWindow)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .task(id: mayShowWelcome) {
-                guard mayShowWelcome, welcomeKind == nil, !Task.isCancelled else { return }
-                welcomeKind = HarborProfiles.shared.takeWelcomeNotice(for: HarborProfiles.shared.activeID)
-            }
-            .alert(HarborLocalization.text(welcomeKind == .anime ? "Welcome to the world of anime" : "Your profile is ready!"),
-                   isPresented: Binding(get: { welcomeKind != nil }, set: { if !$0 { welcomeKind = nil } }),
-                   presenting: welcomeKind) { _ in
-                Button(HarborLocalization.text("Go to Settings")) {
-                    welcomeKind = nil
-                    openMetadataAfterWelcome = true
-                }
-                Button(HarborLocalization.text("Later"), role: .cancel) { welcomeKind = nil }
-            } message: { kind in
-                Text(HarborLocalization.text(kind == .anime
-                    ? "Make it yours by setting up anime metadata, ratings, and content sources."
-                    : "For a better viewing experience, set up metadata providers, ratings, and content sources in Settings."))
-            }
-            .task(id: openMetadataAfterWelcome) {
-                guard openMetadataAfterWelcome else { return }
-                defer { openMetadataAfterWelcome = false }
-                await Task.yield()
-                guard welcomeKind == nil, await presentationWindow.waitUntilAlertIsGone() else { return }
-                openSettings(.metadata)
-            }
-    }
-
-    private var tabContent: some View {
         HStack(spacing: 0) {
             if isPad { sidebar }
-            VStack(spacing: 0) {
             ZStack {
                 ForEach(visibleTabs.filter { $0 != .settings }) { tab in
                     if opened.contains(tab) || tab == selectedTab {
                         page(tab)
                             .id(locale.identifier)
+                            .transformPreference(HarborMotionBounds.self) { bounds in
+                                if tab != selectedTab { bounds.removeAll() }
+                            }
                             .scrollIndicators(.hidden)
                             .environment(\.harborTabActive, tab == selectedTab)
                             .environment(\.harborTabReselect, reselections[tab, default: 0])
@@ -512,9 +496,22 @@ private struct HarborTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showFloatingBar {
+                    Color.clear.frame(height: max(barHeight, measuredBarHeight) + 8)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .bottom) {
                 if showFloatingBar {
                     floatingBar
                         .harborMotionAnchor(.tabBar)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: HarborBarHeight.self, value: proxy.size.height)
+                            }
+                        }
                         .padding(.horizontal, 12)
                         .padding(.top, 4)
                         .padding(.bottom, 4)
@@ -525,6 +522,9 @@ private struct HarborTabs: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .onPreferenceChange(HarborBarHeight.self) { height in
+            if height > 0, measuredBarHeight != height { measuredBarHeight = height }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -580,7 +580,7 @@ private struct HarborTabs: View {
     private func select(_ tab: HarborTab) {
         guard !obscured else { return }
         if tab == .settings {
-            openSettings(.index)
+            openSettings()
             return
         }
         guard selectedTab != tab else {
@@ -616,7 +616,7 @@ private struct HarborTabs: View {
                             .background(tab == selectedTab ? Theme.surfaceSelected : .clear, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(tab == selectedTab ? .white : Theme.textSecondary)
+                    .foregroundStyle(tab == selectedTab ? Theme.textPrimary : Theme.textSecondary)
                     .accessibilityIdentifier("harbor.sidebar.\(tab.id)")
                     .accessibilityAddTraits(tab == selectedTab ? .isSelected : [])
                 }

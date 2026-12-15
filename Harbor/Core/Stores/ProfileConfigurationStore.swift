@@ -9,7 +9,6 @@ struct ProfileConfigurationStore {
         let schemaVersion: Int
         let profileID: UUID
         let catalogRegion: String
-        let setupState: ProfileConfiguration.SetupState
     }
 
     init(storage: UserDefaults) {
@@ -20,23 +19,28 @@ struct ProfileConfigurationStore {
         "harbor.profile-configuration.\(profileID.uuidString)"
     }
 
-    func configuration(
-        for profile: HarborProfile,
-        initialSetupState: ProfileConfiguration.SetupState = .existingProfile
-    ) -> ProfileConfiguration? {
+    func configuration(for profile: HarborProfile) -> ProfileConfiguration? {
         guard ProfileConfiguration.supports(profile) else { return nil }
         let key = Self.storageKey(for: profile.id)
         if let stored = storage.object(forKey: key) {
             guard let data = stored as? Data else { return nil }
             if let current = try? JSONDecoder().decode(ProfileConfiguration.self, from: data),
                current.schemaVersion == ProfileConfiguration.currentSchemaVersion, current.profileID == profile.id {
+                // Drop only obsolete fields from recognized records, preserving provider references.
+                if var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   fields["setupState"] != nil || fields["welcomeNotice"] != nil || fields["setupVersion"] != nil {
+                    fields.removeValue(forKey: "setupState")
+                    fields.removeValue(forKey: "setupVersion")
+                    fields.removeValue(forKey: "welcomeNotice")
+                    if let cleaned = try? JSONSerialization.data(withJSONObject: fields) {
+                        storage.set(cleaned, forKey: key)
+                    }
+                }
                 return current
             }
             guard let old = try? JSONDecoder().decode(VersionOne.self, from: data),
-                  old.schemaVersion == 1, old.profileID == profile.id,
-                  old.setupState == .pending || old.setupState == .existingProfile else { return nil }
+                  old.schemaVersion == 1, old.profileID == profile.id else { return nil }
             let migrated = ProfileConfiguration(profileID: old.profileID, catalogRegion: old.catalogRegion,
-                                                setupState: old.setupState,
                                                 providers: .defaults(for: profile.contentKind ?? .cinema))
             write(migrated)
             return migrated
@@ -44,8 +48,7 @@ struct ProfileConfigurationStore {
 
         let configuration = ProfileConfiguration(
             profileID: profile.id, catalogRegion: legacyRegion(for: profile.id),
-            setupState: initialSetupState, providers: .defaults(for: profile.contentKind ?? .cinema),
-            welcomeNotice: initialSetupState == .pending ? .pending : nil
+            providers: .defaults(for: profile.contentKind ?? .cinema)
         )
         write(configuration)
         return configuration

@@ -131,34 +131,31 @@ final class ProfileExperienceModel: ObservableObject {
         statuses = statuses.filter { $0.value != .checking }
     }
 
-    func recordSetup(_ state: ProfileConfiguration.SetupState) {
+    func setContentLanguage(_ language: ProfileConfiguration.ContentLanguage?) {
         guard canContinue else { return }
-        if profiles.updateConfiguration(for: profile.id, { $0.recordSetup(state) }) {
-            storageError = false
-            configuration = profiles.configuration(for: profile.id)
-        } else {
-            storageError = true
+        let previous = profiles.activeContentLanguage
+        let saved = profiles.updateConfiguration(for: profile.id) { $0.contentLanguage = language }
+        storageError = !saved
+        guard saved else { return }
+        configuration = profiles.configuration(for: profile.id)
+        if previous != profiles.activeContentLanguage, profiles === HarborProfiles.shared {
+            TMDBCatalogStore.shared.reset()
         }
     }
 
-    func setRegion(_ value: String, immediate: Bool) {
+    func setRegion(_ value: String) {
         guard canContinue else { return }
-        region = value
-        if immediate {
-            profiles.setCatalogRegion(value, for: profile.id)
-            configuration = profiles.configuration(for: profile.id)
-        }
+        profiles.setCatalogRegion(value, for: profile.id)
+        configuration = profiles.configuration(for: profile.id)
+        region = configuration?.catalogRegion ?? region
     }
 
     @discardableResult
-    func save(completeSetup: Bool) -> Bool {
+    func save() -> Bool {
         guard canContinue, canSave else { return false }
         let changedTMDB = edits[.tmdb] != nil
         do {
-            try credentials.commit(edits, to: profile.id) {
-                $0.catalogRegion = region
-                if completeSetup { $0.recordSetup(.completed) }
-            }
+            try credentials.commit(edits, to: profile.id) { _ in }
             for (provider, edit) in edits {
                 if case .detach = edit { statuses[provider] = nil }
             }

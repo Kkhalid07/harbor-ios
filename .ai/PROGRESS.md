@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## الحركة واستقرار التشغيل وتنظيف الإعدادات
+
+اكتمل تعديل HarborMotion وRootView وHarborLaunchOverlay والشريط والمظهر في Theme وHarborApp والواجهات. حُدّثت PlayerScreen وPlayerSubtitlePanel وVLCPlayerController وHarborPlaybackActivity وPerformanceDiagnostics. تغيّرت ProfileConfiguration ومخازن الملفات وTMDBClient وTMDBStore وواجهات المحتوى والإعدادات والاختبارات وموارد اللغتين. حُذف ProfileQuickSetupView.swift ونُقلت اختبارات التنقل إلى ProfileNavigationUITests.swift. يتضمن docs/ADVANCED_PLAYBACK_UI.md الأسباب والفحص المطلوب. لم يُشغّل بناء خارجي.
+
 ## إصلاح ترجمة لوحة الترجمة في Release
 
 أبلغ Codemagic عن تجاوز مهلة فحص الأنواع عند دمج صفوف الترجمات وفرزها في تعبير واحد على Xcode 26.3 وiPhoneOS SDK 26.2 (Release، ARM64، خروج 65). قسّم `Harbor/Views/Player/PlayerSubtitlePanel.swift` توليد الصفوف ودمجها وحساب أولويتها وفرزها إلى مراحل ذات أنواع صريحة. بسّط شرط الفلترة مع بقاء ترتيب المعايير وحالة التحديد والاستيراد والتوقيت كما هي. شملت المراجعة ملفات Swift من الدفعة السابقة والمكوّنين المرتبطين PlayerHostView وHarborChrome. لم يظهر خطأ إضافي مؤكد في المراجعة الساكنة.

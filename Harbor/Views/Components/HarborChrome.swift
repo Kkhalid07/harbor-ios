@@ -10,7 +10,7 @@ struct HarborWordmark: View {
                 .renderingMode(.template)
                 .scaledToFit()
                 .frame(width: compact ? 25 : 31, height: compact ? 25 : 31)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.textPrimary)
 
             Text("Harbor")
                 .font(.system(size: compact ? 23 : 29, weight: .bold))
@@ -86,10 +86,10 @@ struct HarborFilterPill: View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundColor(selected ? .black : Theme.textSecondary)
+                .foregroundColor(selected ? Theme.onAccent : Theme.textSecondary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .background(selected ? Color.white : Theme.surface, in: Capsule())
+                .background(selected ? Theme.accent : Theme.surface, in: Capsule())
                 .overlay(Capsule().stroke(selected ? .clear : Theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -130,10 +130,10 @@ struct HarborPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.bold))
-            .foregroundColor(.black)
+            .foregroundColor(Theme.onAccent)
             .padding(.horizontal, 18)
             .frame(minHeight: Theme.touchTarget)
-            .background(Color.white.opacity(configuration.isPressed ? 0.78 : 1), in: Capsule())
+            .background(Theme.accent.opacity(configuration.isPressed ? 0.78 : 1), in: Capsule())
 
     }
 }
@@ -157,7 +157,6 @@ extension View {
             .toolbar(.visible, for: .navigationBar)
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }
 
@@ -191,7 +190,7 @@ struct HarborIconButton: View {
                 .frame(width: Theme.touchTarget, height: Theme.touchTarget)
                 .harborControlSurface()
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.textPrimary)
         .buttonStyle(.plain)
         .accessibilityLabel(title)
     }

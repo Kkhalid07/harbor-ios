@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import Harbor
 
@@ -45,18 +46,13 @@ final class ProviderRegistryTests: XCTestCase {
         let migrated = try XCTUnwrap(profiles.configuration(for: anime.id))
         XCTAssertEqual(migrated.schemaVersion, ProfileConfiguration.currentSchemaVersion)
         XCTAssertEqual(migrated.catalogRegion, "JP")
-        XCTAssertEqual(migrated.setupState, .pending)
         XCTAssertEqual(migrated.providers.enabled, [.tmdb])
 
         XCTAssertTrue(profiles.updateConfiguration(for: anime.id) { config in
             config.providers.disabled.insert(.tmdb)
-            config.setupState = .skipped
-            config.setupVersion = 1
         })
         let reopened = HarborProfiles(storage: storage)
         XCTAssertEqual(reopened.configuration(for: anime.id)?.providers.disabled, [.tmdb])
-        XCTAssertEqual(reopened.configuration(for: anime.id)?.setupState, .skipped)
-        XCTAssertEqual(reopened.configuration(for: anime.id)?.setupVersion, 1)
         XCTAssertEqual(reopened.configuration(for: HarborProfile.primaryID)?.providers.enabled, [.cinemeta, .tmdb])
         XCTAssertEqual(reopened.configuration(for: HarborProfile.primaryID)?.providers.disabled, [])
     }

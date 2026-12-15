@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct DetailHeroView: View {
@@ -48,7 +49,7 @@ struct DetailHeroView: View {
                     if let story {
                         Text(story)
                             .harborFont(.secondary)
-                            .foregroundColor(.white.opacity(0.72))
+                            .foregroundColor(Theme.textSecondary)
                             .lineLimit(3)
                             .frame(maxWidth: 340, alignment: .leading)
                     }
@@ -73,6 +74,7 @@ struct DetailHeroView: View {
                         .clipped()
                     LinearGradient(colors: [.clear, .black.opacity(0.95)], startPoint: .center, endPoint: .bottom)
                     mediaEyebrow
+                        .environment(\.colorScheme, .dark)
                         .padding(Theme.contentPadding)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 22))
@@ -82,7 +84,7 @@ struct DetailHeroView: View {
 
             Text(meta.name)
                 .harborFont(.page)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
@@ -145,7 +147,7 @@ struct DetailHeroView: View {
                 HStack(spacing: 3) {
                     Text("IMDb")
                         .font(.system(size: 8, weight: .black))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.textPrimary)
                         .padding(.horizontal, 3)
                         .padding(.vertical, 2)
                         .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 2))

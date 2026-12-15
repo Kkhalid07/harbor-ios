@@ -467,21 +467,8 @@
 "Could not access the saved credential." = "Could not access the saved credential.";
 
 "Saved credential %@" = "Saved credential %@";
-"Quick setup" = "Quick setup";
-"Set up your anime profile" = "Set up your anime profile";
-"Set up your movies and series profile" = "Set up your movies and series profile";
-"Choose the sources available for your anime catalog." = "Choose the sources available for your anime catalog.";
-"Choose the sources available for films and series." = "Choose the sources available for films and series.";
-"Step %@ of %@" = "Step %@ of %@";
-"Continue" = "Continue";
-"Finish setup" = "Finish setup";
 "Verify the new key or remove it before saving." = "Verify the new key or remove it before saving.";
 "Back" = "Back";
-"Recommended setup" = "Recommended setup";
-"Custom setup" = "Custom setup";
-"Set up later" = "Set up later";
-"You can start without an external key." = "You can start without an external key.";
-"Match Harbor appearance" = "Match Harbor appearance";
 "Light appearance" = "Light appearance";
 "Dark appearance" = "Dark appearance";
 "Could not save or read these profile settings." = "Could not save or read these profile settings.";
@@ -494,7 +481,6 @@
 "Selected: %@" = "Selected: %@";
 "Unlink this profile's credential" = "Unlink this profile's credential";
 "The credential will be unlinked when you save." = "The credential will be unlinked when you save.";
-"New key in this setup draft." = "New key in this setup draft.";
 "Discard credential change" = "Discard credential change";
 "Hide key" = "Hide key";
 "Show key" = "Show key";
@@ -514,16 +500,9 @@
 "No profile is using this credential." = "No profile is using this credential.";
 "This will unlink the credential from: %@" = "This will unlink the credential from: %@";
 "Content preferences" = "Content preferences";
-"Content language follows the app language where supported." = "Content language follows the app language where supported.";
 "Available rating sources" = "Available rating sources";
 "Manage profile addons" = "Manage profile addons";
-"Resume setup" = "Resume setup";
-"Open quick setup" = "Open quick setup";
 
-"Profile setup is pending" = "Profile setup is pending";
-"Profile setup is incomplete" = "Profile setup is incomplete";
-"Profile setup was deferred" = "Profile setup was deferred";
-"Profile setup is complete" = "Profile setup is complete";
 "Account and setup" = "Account and setup";
 "Languages" = "Languages";
 "Sources and library" = "Sources and library";
@@ -540,11 +519,6 @@
 "Refresh library" = "Refresh library";
 "Profile limit reached" = "Profile limit reached";
 "You can have up to %@ profiles. Remove a profile before adding another." = "You can have up to %@ profiles. Remove a profile before adding another.";
-"Your profile is ready!" = "Your profile is ready!";
-"Welcome to the world of anime" = "Welcome to the world of anime";
-"Make it yours by setting up anime metadata, ratings, and content sources." = "Make it yours by setting up anime metadata, ratings, and content sources.";
-"For a better viewing experience, set up metadata providers, ratings, and content sources in Settings." = "For a better viewing experience, set up metadata providers, ratings, and content sources in Settings.";
-"Go to Settings" = "Go to Settings";
 "Delete %@?" = "Delete %@?";
 "Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged." = "Some local profile data could not be cleared. Your other profiles and Stremio account are unchanged.";
 "Later" = "Later";
@@ -661,3 +635,11 @@
 "Imported" = "Imported";
 "Bold subtitles" = "Bold subtitles";
 "Outline thickness %@" = "Outline thickness %@";
+"New key awaiting verification." = "New key awaiting verification.";
+"Content language" = "Content language";
+"Follow app language" = "Follow app language";
+"Arabic" = "Arabic";
+"English" = "English";
+"System appearance" = "System appearance";
+"Switch to light mode" = "Switch to light mode";
+"Switch to dark mode" = "Switch to dark mode";

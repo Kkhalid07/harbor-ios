@@ -1,3 +1,5 @@
+import Foundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Harbor
@@ -106,6 +108,23 @@ final class ExperienceUpgradeTests: XCTestCase {
         XCTAssertEqual(PlayerCustomization.load(for: otherProfile, storage: defaults).group(for: .audio), .right)
     }
 
+    @MainActor
+    func testColorModeUsesDarkByDefaultAndRestoresExplicitChoices() throws {
+        let suite = "HarborAppearanceTests.\(UUID())"
+        let storage = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        let preference = AppStorage(wrappedValue: HarborColorMode.dark, HarborColorMode.key, store: storage)
+        XCTAssertEqual(preference.wrappedValue, .dark)
+        for mode in HarborColorMode.allCases {
+            preference.wrappedValue = mode
+            let restored = AppStorage(wrappedValue: HarborColorMode.dark, HarborColorMode.key, store: storage)
+            XCTAssertEqual(restored.wrappedValue, mode)
+        }
+        XCTAssertNil(HarborColorMode.system.scheme)
+        XCTAssertEqual(HarborColorMode.light.scheme, .light)
+        XCTAssertEqual(HarborColorMode.dark.scheme, .dark)
+    }
+
     func testInterfaceAppearanceBoundsSavedValuesAndDefaultsToIconsOnly() {
         var settings = HarborAppearance()
         XCTAssertFalse(settings.showsLabels)
@@ -187,12 +206,16 @@ final class ExperienceUpgradeTests: XCTestCase {
 
         XCTAssertTrue(activity.begin(owner: first))
         XCTAssertTrue(activity.begin(owner: first))
+        XCTAssertTrue(activity.owns(first))
+        XCTAssertFalse(activity.owns(second))
         XCTAssertFalse(activity.begin(owner: second))
         activity.end(owner: second)
         XCTAssertTrue(activity.isPlaying)
         activity.end(owner: first)
         XCTAssertFalse(activity.isPlaying)
         XCTAssertTrue(activity.begin(owner: second))
+        XCTAssertFalse(activity.owns(first))
+        XCTAssertTrue(activity.owns(second))
         activity.end(owner: first)
         XCTAssertTrue(activity.isPlaying)
         activity.end(owner: second)
