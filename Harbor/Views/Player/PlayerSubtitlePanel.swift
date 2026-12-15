@@ -74,6 +74,9 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
         }
     }
 
+    private typealias RowPriority = (language: Int, episode: Int, release: Int, history: Int, source: Int)
+    private typealias RankedRow = (row: Row, priority: RowPriority)
+
     init(player: Engine, engine: SubtitleEngine, imported: Binding<[ImportedPlayerSubtitle]>,
          target: StreamTarget, releaseName: String?, use: SubtitleUse, profileID: UUID, onClose: @escaping () -> Void) {
         self.player = player
@@ -169,9 +172,10 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
     }
 
     private func tracks(_ list: [Row], wide: Bool) -> some View {
-        let filtered = list.filter { row in
-            matches(row, filter) && (language == nil || row.language == language)
-                && (query.isEmpty || row.name.localizedCaseInsensitiveContains(query) || row.detail.localizedCaseInsensitiveContains(query))
+        let filtered: [Row] = list.filter { row in
+            guard matches(row, filter), language == nil || row.language == language else { return false }
+            return query.isEmpty || row.name.localizedCaseInsensitiveContains(query)
+                || row.detail.localizedCaseInsensitiveContains(query)
         }
         let selected = selectedRow(in: list)
         return VStack(spacing: 0) {
@@ -375,33 +379,51 @@ struct PlayerSubtitlePanel<Engine: PlaybackEngine>: View {
     }
 
     private var rows: [Row] {
-        let embedded = player.subtitleTracks.filter { $0.id >= 0 }.map {
-            let code = SubtitleLanguages.code(forTrackName: $0.name)
-            let description = [code.map { SubtitleLanguages.displayName(for: $0) },
-                               HarborLocalization.text("Embedded")].compactMap { $0 }.joined(separator: " · ")
-            return Row(id: "track-\($0.id)", name: $0.name, language: code, detail: description, selectionLabel: nil, item: .embedded($0))
+        let embeddedTracks = player.subtitleTracks.filter { $0.id >= 0 }
+        let embedded: [Row] = embeddedTracks.map { track -> Row in
+            let code = SubtitleLanguages.code(forTrackName: track.name)
+            let languageName = code.map { SubtitleLanguages.displayName(for: $0) }
+            let labels: [String?] = [languageName, HarborLocalization.text("Embedded")]
+            let description = labels.compactMap { $0 }.joined(separator: " · ")
+            return Row(id: "track-\(track.id)", name: track.name, language: code,
+                       detail: description, selectionLabel: nil, item: .embedded(track))
         }
-        let external = engine.subtitles.map {
-            let format = URL(string: $0.raw.url)?.pathExtension.uppercased()
-            let detail = [SubtitleLanguages.displayName(for: $0.languageCode), $0.addonName, format ?? ""]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
-            return Row(id: "addon-\($0.id)", name: $0.displayName, language: $0.languageCode,
-                       detail: detail, selectionLabel: $0.selectedLabel, item: .addon($0))
+        let external: [Row] = engine.subtitles.map { subtitle -> Row in
+            let format = URL(string: subtitle.raw.url)?.pathExtension.uppercased()
+            let labels = [SubtitleLanguages.displayName(for: subtitle.languageCode), subtitle.addonName, format ?? ""]
+            let detail = labels.filter { !$0.isEmpty }.joined(separator: " · ")
+            return Row(id: "addon-\(subtitle.id)", name: subtitle.displayName, language: subtitle.languageCode,
+                       detail: detail, selectionLabel: subtitle.selectedLabel, item: .addon(subtitle))
         }
-        let local = imported.map {
-            Row(id: $0.id.uuidString, name: $0.name, language: nil,
-                detail: HarborLocalization.text("Imported") + " · " + $0.file.pathExtension.uppercased(),
-                selectionLabel: $0.name, item: .imported($0))
+        let local: [Row] = imported.map { subtitle -> Row in
+            let detail = HarborLocalization.text("Imported") + " · " + subtitle.file.pathExtension.uppercased()
+            return Row(id: subtitle.id.uuidString, name: subtitle.name, language: nil,
+                       detail: detail, selectionLabel: subtitle.name, item: .imported(subtitle))
         }
-        let known = Set(history)
-        return (embedded + external + local).map { row in
-            let ranking = (row.language == preferred ? 0 : 1, episodeRank(row), releaseRank(row),
-                           !known.isEmpty && row.selectionLabel.map { known.contains(historyID($0)) } == true ? 0 : 1,
-                           row.isEmbedded ? 0 : 1)
-            return (row, ranking)
-        }.sorted { lhs, rhs in
-            lhs.1 == rhs.1 ? (lhs.0.name, lhs.0.id) < (rhs.0.name, rhs.0.id) : lhs.1 < rhs.1
-        }.map { $0.0 }
+
+        var allRows: [Row] = embedded
+        allRows.append(contentsOf: external)
+        allRows.append(contentsOf: local)
+
+        let known: Set<String> = Set(history)
+        let ranked: [RankedRow] = allRows.map { row -> RankedRow in
+            (row: row, priority: priority(for: row, known: known))
+        }
+        let ordered: [RankedRow] = ranked.sorted { lhs, rhs -> Bool in
+            if lhs.priority != rhs.priority { return lhs.priority < rhs.priority }
+            if lhs.row.name != rhs.row.name { return lhs.row.name < rhs.row.name }
+            return lhs.row.id < rhs.row.id
+        }
+        return ordered.map { $0.row }
+    }
+
+    private func priority(for row: Row, known: Set<String>) -> RowPriority {
+        let language = row.language == preferred ? 0 : 1
+        let episode = episodeRank(row)
+        let release = releaseRank(row)
+        let wasUsed = !known.isEmpty && row.selectionLabel.map { known.contains(historyID($0)) } == true
+        let source = row.isEmbedded ? 0 : 1
+        return (language: language, episode: episode, release: release, history: wasUsed ? 0 : 1, source: source)
     }
 
     private func releaseRank(_ row: Row) -> Int {

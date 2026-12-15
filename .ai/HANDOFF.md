@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## إصلاح ترجمة لوحة الترجمة في Release
+
+نقطة الاستئناف هي الالتزام `fix: resolve subtitle panel type-checking compilation failure` على الفرع التجريبي. الخطوة التالية التي ينفذها المستخدم هي أرشفة Release يدويًا على Codemagic عبر Harbor Fast Build أو Harbor Full Build بإصدار Xcode 26.3، مع اختبار اللوحة في Full. تحقق من ترتيب المدمج والخارجي والمستورد، وثبات التحديد بعد الفلترة والبحث، وفتح التوقيت والمظهر، ثم سجّل رابط البناء والنتيجة. لا يوجد تشغيل خارجي لهذه الدفعة.
+
 ## Harbor Advanced UI, Player Responsiveness & Subtitle Experience
 
 نقطة الاستئناف هي الالتزام `feat: refine navigation animations, playback responsiveness and subtitle experience` على الفرع التجريبي. أعد بناء Harbor Full Build يدويًا، ثم افحص الفيديو والبدائل على iOS 16 وiOS 26. اختبر التقديم المتكرر، وفتح اللوحة مع مسار مدمج وخارجي، واستيراد ملف من Files، وتطبيق المزامنة على جملة عربية مختلطة، ونهاية الصفحات من دون تداخل الشريط. قارن النتائج في Instruments على الجهاز نفسه واحتفظ بتقرير الأداء بعد إغلاق المشغّل.

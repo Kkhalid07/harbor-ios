@@ -1,5 +1,9 @@
 ## Harbor Final UI Polish & Profile Experience
 
+## إصلاح ترجمة لوحة الترجمة في Release
+
+اجتاز `git diff --check` والتحليل النحوي لـ23 ملف Swift ومطابقة 651 مفتاحًا بين العربية والإنجليزية وجرد 146 دالة اختبار. اجتاز فحص actionlint المسارين وفحص Bash ثلاثة سكربتات. قارن نموذج Python قواعد الفرز في 16,384 زوجًا و32 حالة فلترة، وتحقق من تطابق بقية أقسام اللوحة المعنية. هذه فحوص محلية ساكنة ومقارنة منطقية. لا يتوفر Swift/Xcode أو SDK الخاص بـiOS على Windows، لذلك لم يُنفذ فحص أنواع Swift أو XCTest أو أرشفة Release. لم يُشغّل بناء سحابي.
+
 ## Harbor Advanced UI, Player Responsiveness & Subtitle Experience
 
 اجتاز التحليل النحوي 23 ملف Swift، وتطابقت 651 ترجمة في كل لغة، و`git diff --check`، واجتاز كلا مساري GitHub Actions فحص actionlint وثلاثة سكربتات فحص Bash. جرد 146 دالة XCTest بعد إضافة اختبارات تفسير الجمل، والاستيراد المقيد، وخط الوقت المتفائل، مع تحديث معرض الواجهة. قرأ FFprobe على Windows توقيت عينات SRT وVTT وASS وSSA مستقلاً. لم تتوفر ترجمة Swift أو Xcode أو تشغيل XCTest على Windows. لم يتغير سير البناء ولم يُشغّل أي بناء سحابي.
